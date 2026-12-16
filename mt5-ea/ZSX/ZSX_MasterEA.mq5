@@ -6,7 +6,7 @@
 //|   05: 4-Part Session Box (Dominasi Body + 3-Layer Dynamic TP)    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "1.20"
+#property version   "1.21"
 #property description "Master EA 5-Modul (Grid Scalper, RSI Averaging, Trend Breakout, Recovery Hedge, 4-Part Box) dengan Graceful Switch, Mode Aman, Equity Guard & Web Dashboard Sync."
 
 #include <Trade\Trade.mqh>
@@ -338,6 +338,8 @@ void RenderHud()
    g_tel.equityGuardTriggered = g_equityGuardTriggered;
    g_tel.lastAckCommandId     = g_lastAckCommandId;
    g_tel.trimProfitPool       = g_trimProfitPool;
+   if(MQLInfoInteger(MQL_TESTER) && !MQLInfoInteger(MQL_VISUAL_MODE))
+      return;
    ZSX_UpdateHud(g_tel, g_cfg);
 }
 
@@ -398,12 +400,12 @@ int OnInit()
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
    g_tel.lastSyncTime   = 0;
 
-   int syncSec = MathMax(1, InpSyncIntervalSec);
-   EventSetTimer(syncSec);
-
    RefreshTelemetry();
    if(!MQLInfoInteger(MQL_TESTER))
    {
+      int syncSec = MathMax(1, InpSyncIntervalSec);
+      EventSetTimer(syncSec);
+
       string syncMsg = "";
       if(ZSX_SyncWithServer(InpServerUrl, InpApiKey, InpHttpTimeoutMs, g_tel, g_cfg, syncMsg))
       {
@@ -414,7 +416,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v1.20 aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v1.21 aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }

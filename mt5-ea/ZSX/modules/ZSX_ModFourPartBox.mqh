@@ -41,6 +41,8 @@ private:
    int             m_cachedEmaPeriod;
    datetime        m_lastOrderTime;
    datetime        m_lastCycleCloseTime;
+   datetime        m_lastBoxCalcTime;
+   datetime        m_lastBoxBarTime;
    int             m_prevOpenCount;
    ZSXBoxSnapshot  m_box;
 
@@ -63,6 +65,7 @@ private:
          m_emaHandle       = iMA(m_symbol, tf, emaP, 0, MODE_EMA, PRICE_CLOSE);
          m_cachedTF        = tf;
          m_cachedEmaPeriod = emaP;
+         m_lastBoxCalcTime = 0;
       }
       return (m_emaHandle != INVALID_HANDLE);
    }
@@ -108,9 +111,10 @@ private:
 
    void RenderBoxOnChart(const ZSXFourPartParams &p)
    {
-      if(!p.drawBoxOnChart || !m_box.valid || MQLInfoInteger(MQL_TESTER))
+      bool fastHeadlessTester = (MQLInfoInteger(MQL_TESTER) && !MQLInfoInteger(MQL_VISUAL_MODE));
+      if(!p.drawBoxOnChart || !m_box.valid || fastHeadlessTester)
       {
-         if(!p.drawBoxOnChart) DeleteChartObjects();
+         if(!p.drawBoxOnChart && !fastHeadlessTester) DeleteChartObjects();
          return;
       }
 
@@ -384,7 +388,8 @@ public:
    CModFourPartBox()
       : m_symbol(""), m_magic(0), m_emaHandle(INVALID_HANDLE),
         m_cachedTF(PERIOD_M15), m_cachedEmaPeriod(0),
-        m_lastOrderTime(0), m_lastCycleCloseTime(0), m_prevOpenCount(0)
+        m_lastOrderTime(0), m_lastCycleCloseTime(0),
+        m_lastBoxCalcTime(0), m_lastBoxBarTime(0), m_prevOpenCount(0)
    {
       m_box.valid = false;
    }
@@ -395,6 +400,8 @@ public:
       m_magic              = magic;
       m_lastOrderTime      = 0;
       m_lastCycleCloseTime = 0;
+      m_lastBoxCalcTime    = 0;
+      m_lastBoxBarTime     = 0;
       m_prevOpenCount      = 0;
       m_box.valid          = false;
    }
@@ -426,15 +433,29 @@ public:
    {
       if(!EnsureHandles(p)) return;
 
-      if(!ComputeSessionBox(p)) return;
-      RenderBoxOnChart(p);
+      datetime now = TimeCurrent();
+      datetime curBar = iTime(m_symbol, m_cachedTF, 0);
+      double   curBid = SymbolInfoDouble(m_symbol, SYMBOL_BID);
+      bool     needRecalc = (!m_box.valid ||
+                             curBar != m_lastBoxBarTime ||
+                             (now - m_lastBoxCalcTime) >= 15 ||
+                             curBid > m_box.high100 ||
+                             curBid < m_box.low0);
+      if(needRecalc)
+      {
+         if(!ComputeSessionBox(p)) return;
+         m_lastBoxCalcTime = now;
+         m_lastBoxBarTime  = curBar;
+         RenderBoxOnChart(p);
+      }
+
+      if(!m_box.valid) return;
 
       int    buyCount = 0, sellCount = 0;
       double totalLots = 0.0, weightedAvg = 0.0, totalPL = 0.0;
       InspectOpenCycle(buyCount, sellCount, totalLots, weightedAvg, totalPL);
 
       int totalOpen = buyCount + sellCount;
-      datetime now  = TimeCurrent();
 
       // Catat waktu penutupan siklus untuk jeda cooldown sebelum buka siklus baru
       if(m_prevOpenCount > 0 && totalOpen == 0)
