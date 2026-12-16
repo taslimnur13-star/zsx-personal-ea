@@ -3,10 +3,11 @@
 //|           ZS-X Personal Multi-Module Master EA for MT5           |
 //|   01: Grid Limit Scalper     | 02: RSI Smart Averaging           |
 //|   03: Trend Breakout (SL/TS) | 04: Recovery Hedge (Takeover)     |
+//|   05: 4-Part Session Box (Dominasi Body + 3-Layer Dynamic TP)    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "1.10"
-#property description "Master EA 4-Modul (Grid Scalper, RSI Averaging, Trend Breakout, Recovery Hedge) dengan Graceful Switch, Mode Aman, Equity Guard & Web Dashboard Sync."
+#property version   "1.20"
+#property description "Master EA 5-Modul (Grid Scalper, RSI Averaging, Trend Breakout, Recovery Hedge, 4-Part Box) dengan Graceful Switch, Mode Aman, Equity Guard & Web Dashboard Sync."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -17,6 +18,7 @@
 #include "modules/ZSX_ModRsiAveraging.mqh"
 #include "modules/ZSX_ModTrendBreakout.mqh"
 #include "modules/ZSX_ModRecoveryHedge.mqh"
+#include "modules/ZSX_ModFourPartBox.mqh"
 #include "modules/ZSX_Hud.mqh"
 
 //--- 1. Koneksi Web Dashboard
@@ -38,7 +40,7 @@ input bool                  InpEquityGuardEnabled = true;                 // Akt
 input double                InpEquityGuardMaxDD   = 25.0;                 // Max Drawdown (%)
 input ENUM_ZSX_GUARD_ACTION InpEquityGuardAction  = GUARD_CLOSE_AND_LOCK; // Aksi saat Equity Guard aktif
 input bool                  InpScheduleEnabled    = false;                // Aktifkan Jadwal ON/OFF
-input int                   InpUtcOffsetHours     = 7;                    // Zona Waktu (7 = WIB)
+input int                   InpUtcOffsetHours     = 7;                    // Zona Waktu Jadwal Global (7 = WIB)
 input string                InpScheduleStart      = "07:00";              // Jam Mulai (HH:MM)
 input string                InpScheduleEnd        = "19:00";              // Jam Selesai (HH:MM)
 
@@ -101,12 +103,38 @@ input int    InpRecHedgeCooldownSec   = 30;   // Jeda antar Order Hedge (detik)
 input double InpRecTrimBuffer         = 1.0;  // Buffer Surplus sebelum Pangkas Layer Terjauh
 input double InpRecBasketExitProfit   = 5.0;  // Tutup Semua Serentak jika Total Profit >= angka ini
 
+//--- 7. Modul 05: 4-Part Session Box (Dominasi Box + 3-Layer Dobel)
+input group "=== 7. MODUL 05: 4-PART SESSION BOX ==="
+input double InpFpBaseLot             = 0.03;    // Lot Layer 1
+input double InpFpLotMultiplier       = 2.0;     // Pengali Lot (2.0 = Dobel: 0.03 -> 0.06 -> 0.12)
+input double InpFpMaxLot              = 0.50;    // Batas Lot Maksimal per Layer
+input int    InpFpMaxLayers           = 3;       // Maksimal Layer per Siklus (default 3)
+input int    InpFpTimeframeMin        = 15;      // Timeframe Candle Box (default 15 = M15)
+input int    InpFpUtcOffset           = 8;       // Zona Waktu Box (default +8 = WITA / UTC+8)
+input string InpFpBoxStart            = "07:00"; // Jam Mulai Box (HH:MM)
+input string InpFpBoxEnd              = "23:00"; // Jam Selesai Box (HH:MM)
+input string InpFpEntryStart          = "10:00"; // Jam Mulai Entry Siklus Baru (HH:MM)
+input string InpFpEntryEnd            = "17:00"; // Jam Batas Entry Siklus Baru (HH:MM)
+input double InpFpMinDominancePct     = 51.0;    // Minimal % Dominasi Box (default 51%)
+input double InpFpLayer2LossUSC       = 50.0;    // Floating Loss Trigger Layer 2 (default 50 USC)
+input double InpFpLayer3LossUSC       = 100.0;   // Floating Loss Trigger Layer 3 (default 100 USC)
+input double InpFpLayer2TpPct         = 50.0;    // TP Layer 2 (% Box, default 50%)
+input double InpFpLayer3SellTpPct     = 70.0;    // TP Layer 3 SELL (% Box, default 70% | BUY 30%)
+input double InpFpMinTpRoomUSD        = 1.00;    // Jarak Minimal ke TP Layer 1 (USD)
+input int    InpFpCycleCooldownSec    = 60;      // Jeda Detik setelah TP sebelum Siklus Baru
+input bool   InpFpUseEmaFilter        = false;   // Filter Tambahan EMA 20 (opsional)
+input int    InpFpEmaPeriod           = 20;      // Periode EMA Filter
+input bool   InpFpAllowRecInSafe      = true;    // Izinkan Layer 2/3 saat Mode Aman
+input bool   InpFpEnsureProfitTp      = false;   // Paksa TP Minimal di Atas Harga Rata-Rata
+input bool   InpFpDrawBoxOnChart      = true;    // Gambar Kotak 4-Part & Garis di Chart MT5
+
 //--- Global Objects & State
 CTrade            g_trade;
 CModGridScalper   g_modGrid;
 CModRsiAveraging  g_modRsi;
 CModTrendBreakout g_modTrend;
 CModRecoveryHedge g_modRecovery;
+CModFourPartBox   g_modFourPart;
 
 ZSXRemoteConfig   g_cfg;
 ZSXTelemetry      g_tel;
@@ -195,6 +223,33 @@ void LoadDefaultConfigFromInputs()
    g_cfg.recovery.hedgeCooldownSec  = InpRecHedgeCooldownSec;
    g_cfg.recovery.trimBufferAmount  = InpRecTrimBuffer;
    g_cfg.recovery.basketExitProfit  = InpRecBasketExitProfit;
+
+   g_cfg.fourPart.baseLot             = InpFpBaseLot;
+   g_cfg.fourPart.lotMultiplier       = InpFpLotMultiplier;
+   g_cfg.fourPart.maxLot              = InpFpMaxLot;
+   g_cfg.fourPart.maxLayers           = InpFpMaxLayers;
+   g_cfg.fourPart.timeframeMinutes    = InpFpTimeframeMin;
+   g_cfg.fourPart.utcOffsetHours      = InpFpUtcOffset;
+   g_cfg.fourPart.boxStartHour        = 7;  g_cfg.fourPart.boxStartMinute   = 0;
+   g_cfg.fourPart.boxEndHour          = 23; g_cfg.fourPart.boxEndMinute     = 0;
+   g_cfg.fourPart.entryStartHour      = 10; g_cfg.fourPart.entryStartMinute = 0;
+   g_cfg.fourPart.entryEndHour        = 17; g_cfg.fourPart.entryEndMinute   = 0;
+   ZSX_ParseHHMM(InpFpBoxStart,   g_cfg.fourPart.boxStartHour,   g_cfg.fourPart.boxStartMinute);
+   ZSX_ParseHHMM(InpFpBoxEnd,     g_cfg.fourPart.boxEndHour,     g_cfg.fourPart.boxEndMinute);
+   ZSX_ParseHHMM(InpFpEntryStart, g_cfg.fourPart.entryStartHour, g_cfg.fourPart.entryStartMinute);
+   ZSX_ParseHHMM(InpFpEntryEnd,   g_cfg.fourPart.entryEndHour,   g_cfg.fourPart.entryEndMinute);
+   g_cfg.fourPart.minDominancePct     = InpFpMinDominancePct;
+   g_cfg.fourPart.layer2LossUSC       = InpFpLayer2LossUSC;
+   g_cfg.fourPart.layer3LossUSC       = InpFpLayer3LossUSC;
+   g_cfg.fourPart.layer2TpPct         = InpFpLayer2TpPct;
+   g_cfg.fourPart.layer3SellTpPct     = InpFpLayer3SellTpPct;
+   g_cfg.fourPart.minTpRoomUSD        = InpFpMinTpRoomUSD;
+   g_cfg.fourPart.cycleCooldownSec    = InpFpCycleCooldownSec;
+   g_cfg.fourPart.useEmaFilter        = InpFpUseEmaFilter;
+   g_cfg.fourPart.emaPeriod           = InpFpEmaPeriod;
+   g_cfg.fourPart.allowRecoveryInSafe = InpFpAllowRecInSafe;
+   g_cfg.fourPart.ensureProfitTp      = InpFpEnsureProfitTp;
+   g_cfg.fourPart.drawBoxOnChart      = InpFpDrawBoxOnChart;
 
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
@@ -291,6 +346,9 @@ void RenderHud()
 //+------------------------------------------------------------------+
 void ExecuteActiveModule(const bool manageOnly, const bool spreadOk)
 {
+   if(g_activeModule != MOD_FOUR_PART_BOX)
+      g_modFourPart.ClearVisuals();
+
    if(g_activeModule == MOD_GRID_SCALPER)
       g_modGrid.OnTick(g_trade, g_cfg.grid, manageOnly, spreadOk, g_trimProfitPool);
    else if(g_activeModule == MOD_RSI_AVERAGING)
@@ -299,6 +357,8 @@ void ExecuteActiveModule(const bool manageOnly, const bool spreadOk)
       g_modTrend.OnTick(g_trade, g_cfg.trend, manageOnly, spreadOk);
    else if(g_activeModule == MOD_RECOVERY_HEDGE)
       g_modRecovery.OnTick(g_trade, g_cfg.recovery, manageOnly, spreadOk, g_trimProfitPool);
+   else if(g_activeModule == MOD_FOUR_PART_BOX)
+      g_modFourPart.OnTick(g_trade, g_cfg.fourPart, manageOnly, spreadOk);
 }
 
 //+------------------------------------------------------------------+
@@ -318,7 +378,7 @@ int OnInit()
    if(!MQLInfoInteger(MQL_TESTER) && GlobalVariableCheck(g_gvModuleKey))
    {
       int savedMod = (int)GlobalVariableGet(g_gvModuleKey);
-      if(savedMod >= (int)MOD_GRID_SCALPER && savedMod <= (int)MOD_RECOVERY_HEDGE)
+      if(savedMod >= (int)MOD_GRID_SCALPER && savedMod <= (int)MOD_FOUR_PART_BOX)
       {
          g_activeModule     = (ENUM_ZSX_MODULE)savedMod;
          g_cfg.targetModule = g_activeModule;
@@ -333,6 +393,7 @@ int OnInit()
    g_modRsi.Init(_Symbol, InpMagicNumber);
    g_modTrend.Init(_Symbol, InpMagicNumber);
    g_modRecovery.Init(_Symbol, InpMagicNumber);
+   g_modFourPart.Init(_Symbol, InpMagicNumber);
 
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
    g_tel.lastSyncTime   = 0;
@@ -353,7 +414,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v1.10 aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v1.20 aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -366,6 +427,7 @@ void OnDeinit(const int reason)
    EventKillTimer();
    g_modRsi.Deinit();
    g_modTrend.Deinit();
+   g_modFourPart.Deinit();
    Comment("");
 }
 
@@ -480,6 +542,8 @@ void OnTick()
       {
          g_activeModule = g_cfg.targetModule;
          if(openPos == 0) g_trimProfitPool = 0.0;
+         if(g_activeModule != MOD_FOUR_PART_BOX)
+            g_modFourPart.ClearVisuals();
          if(!MQLInfoInteger(MQL_TESTER))
             GlobalVariableSet(g_gvModuleKey, (double)g_activeModule);
          PrintFormat("[ZS-X Switch] %s -> Modul aktif: %s",
@@ -535,15 +599,18 @@ void OnTick()
    }
 
    // 5. MODE NORMAL (ONLINE & AKTIF)
-   g_state       = STATE_RUNNING;
+   g_state = STATE_RUNNING;
+   ExecuteActiveModule(false, spreadOk);
+
    if(!spreadOk)
       g_stateReason = StringFormat("Menunggu spread turun (%.1f > %.0f)", g_tel.spreadPoints, g_cfg.maxSpreadPoints);
    else if(g_activeModule == MOD_RECOVERY_HEDGE && openPos == 0)
       g_stateReason = "Recovery Standby (0 posisi terbuka)";
+   else if(g_activeModule == MOD_FOUR_PART_BOX)
+      g_stateReason = g_modFourPart.BuildSummaryText();
    else
       g_stateReason = "Berjalan normal";
 
-   ExecuteActiveModule(false, spreadOk);
    RenderHud();
 }
 //+------------------------------------------------------------------+

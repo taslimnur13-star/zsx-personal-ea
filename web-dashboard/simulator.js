@@ -160,7 +160,8 @@ async function tick() {
         MOD_GRID_SCALPER: 'ZS-X GRID SCALPER',
         MOD_RSI_AVERAGING: 'ZS-X RSI AVERAGING',
         MOD_TREND_BREAKOUT: 'ZS-X TREND BREAKOUT',
-        MOD_RECOVERY_HEDGE: 'ZS-X RECOVERY HEDGE'
+        MOD_RECOVERY_HEDGE: 'ZS-X RECOVERY HEDGE',
+        MOD_FOUR_PART_BOX: 'ZS-X 4-PART BOX'
       };
       const targetLabel = LABELS[targetModule] || targetModule;
       const instantTakeover = targetModule === 'MOD_RECOVERY_HEDGE';
@@ -284,6 +285,18 @@ async function tick() {
           todayProfit += 4.5;
           balance += 4.5;
         }
+      }
+    } else if (activeModule === 'MOD_FOUR_PART_BOX') {
+      const fp = cfg.params.MOD_FOUR_PART_BOX;
+      pendingCount = 0;
+      stateReason = `Box 3707.67/3670.64 | Dom M:60% (H:64.2 vs M:96.9) | Bag.1 (${fp.entryStartTime}-${fp.entryEndTime})`;
+      if (openSell.length === 0 && openBuy.length === 0 && Math.random() < 0.4) {
+        openSell.push({ entry: bid, lot: fp.baseLot });
+      } else if (openSell.length > 0 && Math.random() < 0.45) {
+        const gain = Number((fp.baseLot * 100 * 3.5).toFixed(2));
+        todayProfit += gain;
+        balance += gain;
+        openSell = [];
       }
     }
   } catch (err) {

@@ -137,8 +137,12 @@ function summarizeActiveParams(modId, cfg) {
     const t = cfg.params.MOD_TREND_BREAKOUT;
     return `Lot ${t.baseLot} • M${t.timeframeMinutes} Donchian(${t.lookbackBars}) • SL ${t.minSlUSD} USD • RR 1:${t.rrRatio}`;
   }
-  const rec = cfg.params.MOD_RECOVERY_HEDGE;
-  return `Hedge ${Math.round(rec.hedgeRatio * 100)}% • TP ${rec.hedgeTpUSD} USD • SL ${rec.hedgeSlUSD > 0 ? rec.hedgeSlUSD + ' USD' : 'Lock'} • Exit +${rec.basketExitProfit}`;
+  if (modId === 'MOD_RECOVERY_HEDGE') {
+    const rec = cfg.params.MOD_RECOVERY_HEDGE;
+    return `Hedge ${Math.round(rec.hedgeRatio * 100)}% • TP ${rec.hedgeTpUSD} USD • SL ${rec.hedgeSlUSD > 0 ? rec.hedgeSlUSD + ' USD' : 'Lock'} • Exit +${rec.basketExitProfit}`;
+  }
+  const fp = cfg.params.MOD_FOUR_PART_BOX;
+  return `Lot ${fp.baseLot} (x${fp.lotMultiplier}) • Entry ${fp.entryStartTime}–${fp.entryEndTime} UTC+${fp.utcOffsetHours} • L2 -${fp.layer2LossUSC} / L3 -${fp.layer3LossUSC}`;
 }
 
 function renderDashboard(data) {
@@ -600,7 +604,7 @@ function openTuneModal() {
         closeModal();
       };
     });
-  } else {
+  } else if (activeModId === 'MOD_RECOVERY_HEDGE') {
     const rec = cfg.params.MOD_RECOVERY_HEDGE;
     const currency = currentState.telemetry?.accountCurrency || 'USC';
     openModal('TUNE • ZS-X RECOVERY HEDGE', `
@@ -674,6 +678,151 @@ function openTuneModal() {
             }
           }
         }, 'Parameter Recovery Hedge diperbarui!');
+        closeModal();
+      };
+    });
+  } else {
+    const fp = cfg.params.MOD_FOUR_PART_BOX;
+    const currency = currentState.telemetry?.accountCurrency || 'USC';
+    openModal('TUNE • ZS-X 4-PART BOX', `
+      <form id="tune-form" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">BASE LOT (L1)</label>
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${fp.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">PENGALI LOT (2=DOBEL)</label>
+            <input type="number" step="0.1" min="1.0" max="4.0" class="input-dark" name="lotMultiplier" value="${fp.lotMultiplier}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX LAYERS</label>
+            <input type="number" step="1" min="1" max="5" class="input-dark" name="maxLayers" value="${fp.maxLayers}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX LOT / LAYER</label>
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="maxLot" value="${fp.maxLot}" required />
+          </div>
+          <div>
+            <label class="field-label">TIMEFRAME BOX</label>
+            <select class="select-dark" name="timeframeMinutes">
+              ${[5, 15, 30, 60].map((m) => `<option value="${m}" ${fp.timeframeMinutes === m ? 'selected' : ''}>M${m}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="field-label">ZONA WAKTU BOX</label>
+            <select class="select-dark" name="utcOffsetHours">
+              <option value="7" ${fp.utcOffsetHours === 7 ? 'selected' : ''}>WIB (UTC+7)</option>
+              <option value="8" ${fp.utcOffsetHours === 8 ? 'selected' : ''}>WITA (UTC+8)</option>
+              <option value="9" ${fp.utcOffsetHours === 9 ? 'selected' : ''}>WIT (UTC+9)</option>
+              <option value="0" ${fp.utcOffsetHours === 0 ? 'selected' : ''}>UTC+0</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">JAM MULAI BOX</label>
+            <input type="time" class="input-dark" name="boxStartTime" value="${fp.boxStartTime}" required />
+          </div>
+          <div>
+            <label class="field-label">JAM SELESAI BOX</label>
+            <input type="time" class="input-dark" name="boxEndTime" value="${fp.boxEndTime}" required />
+          </div>
+          <div>
+            <label class="field-label">JAM MULAI ENTRY</label>
+            <input type="time" class="input-dark" name="entryStartTime" value="${fp.entryStartTime}" required />
+          </div>
+          <div>
+            <label class="field-label">JAM BATAS ENTRY</label>
+            <input type="time" class="input-dark" name="entryEndTime" value="${fp.entryEndTime}" required />
+          </div>
+          <div>
+            <label class="field-label">TRIGGER L2 (-${currency})</label>
+            <input type="number" step="1" min="1" class="input-dark" name="layer2LossUSC" value="${fp.layer2LossUSC}" required />
+          </div>
+          <div>
+            <label class="field-label">TRIGGER L3 (-${currency})</label>
+            <input type="number" step="1" min="1" class="input-dark" name="layer3LossUSC" value="${fp.layer3LossUSC}" required />
+          </div>
+          <div>
+            <label class="field-label">TP LAYER 2 (% BOX)</label>
+            <input type="number" step="1" min="10" max="90" class="input-dark" name="layer2TpPct" value="${fp.layer2TpPct}" required />
+          </div>
+          <div>
+            <label class="field-label">TP L3 SELL % (BUY=100-X)</label>
+            <input type="number" step="1" min="50" max="95" class="input-dark" name="layer3SellTpPct" value="${fp.layer3SellTpPct}" required />
+          </div>
+          <div>
+            <label class="field-label">MIN DOMINASI (%)</label>
+            <input type="number" step="1" min="50" max="90" class="input-dark" name="minDominancePct" value="${fp.minDominancePct}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX SPREAD (PTS)</label>
+            <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+          </div>
+          <div>
+            <label class="field-label">MIN RUANG TP L1 (USD)</label>
+            <input type="number" step="0.1" min="0.1" class="input-dark" name="minTpRoomUSD" value="${fp.minTpRoomUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">COOLDOWN SIKLUS (DTK)</label>
+            <input type="number" step="5" min="5" max="3600" class="input-dark" name="cycleCooldownSec" value="${fp.cycleCooldownSec}" required />
+          </div>
+        </div>
+        <label class="toggle-row">
+          <span>Gambar Kotak 4-Part &amp; Garis di Chart MT5</span>
+          <input type="checkbox" name="drawBoxOnChart" ${fp.drawBoxOnChart ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Filter Tren EMA (${fp.emaPeriod}) Opsional</span>
+          <input type="checkbox" name="useEmaFilter" ${fp.useEmaFilter ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Izinkan Layer 2/3 saat Mode Aman</span>
+          <input type="checkbox" name="allowRecoveryInSafe" ${fp.allowRecoveryInSafe ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Cegah TP di Zona Rugi (Ensure Profit)</span>
+          <input type="checkbox" name="ensureProfitTp" ${fp.ensureProfitTp ? 'checked' : ''} />
+        </label>
+        <p class="helper-note">L1 ikut Dominasi Box (TP 100% BUY / 0% SELL) &rarr; L2 (-${fp.layer2LossUSC}) dobel lot, TP geser ke ${fp.layer2TpPct}% &rarr; L3 (-${fp.layer3LossUSC}) dobel lot, TP geser ke ${fp.layer3SellTpPct}% (SELL) / ${100 - fp.layer3SellTpPct}% (BUY).</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_FOUR_PART_BOX: {
+              ...fp,
+              baseLot: Number(f.get('baseLot')),
+              lotMultiplier: Number(f.get('lotMultiplier')),
+              maxLayers: Number(f.get('maxLayers')),
+              maxLot: Number(f.get('maxLot')),
+              timeframeMinutes: Number(f.get('timeframeMinutes')),
+              utcOffsetHours: Number(f.get('utcOffsetHours')),
+              boxStartTime: String(f.get('boxStartTime')),
+              boxEndTime: String(f.get('boxEndTime')),
+              entryStartTime: String(f.get('entryStartTime')),
+              entryEndTime: String(f.get('entryEndTime')),
+              layer2LossUSC: Number(f.get('layer2LossUSC')),
+              layer3LossUSC: Number(f.get('layer3LossUSC')),
+              layer2TpPct: Number(f.get('layer2TpPct')),
+              layer3SellTpPct: Number(f.get('layer3SellTpPct')),
+              minDominancePct: Number(f.get('minDominancePct')),
+              minTpRoomUSD: Number(f.get('minTpRoomUSD')),
+              cycleCooldownSec: Number(f.get('cycleCooldownSec')),
+              drawBoxOnChart: Boolean(f.get('drawBoxOnChart')),
+              useEmaFilter: Boolean(f.get('useEmaFilter')),
+              allowRecoveryInSafe: Boolean(f.get('allowRecoveryInSafe')),
+              ensureProfitTp: Boolean(f.get('ensureProfitTp'))
+            }
+          }
+        }, 'Parameter 4-Part Box diperbarui!');
         closeModal();
       };
     });

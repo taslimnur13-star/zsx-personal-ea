@@ -38,6 +38,14 @@ const MODULE_META = [
     shortTag: 'AMBIL ALIH INSTAN / HEDGE + TRIM',
     instantTakeover: true,
     description: 'Mengambil alih posisi floating secara instan, memasang hedge terukur, mencicil layer minus terjauh lewat profit pool, dan Basket Exit.'
+  },
+  {
+    id: 'MOD_FOUR_PART_BOX',
+    code: '05',
+    name: 'ZS-X 4-PART BOX',
+    shortTag: 'DOMINASI BOX / TP 100-50-70%',
+    instantTakeover: false,
+    description: 'Kotak sesi 4-Part (07:00–23:00), entry jam 10:00–17:00 ikuti Dominasi Box, 3 layer dobel (-50/-100) dengan TP dinamis 100%/0% -> 50% -> 30%/70%.'
   }
 ];
 
@@ -120,6 +128,30 @@ function createDefaultState() {
           hedgeCooldownSec: 30,
           trimBufferAmount: 1.0,
           basketExitProfit: 5.0
+        },
+        MOD_FOUR_PART_BOX: {
+          baseLot: 0.03,
+          lotMultiplier: 2.0,
+          maxLot: 0.5,
+          maxLayers: 3,
+          timeframeMinutes: 15,
+          utcOffsetHours: 8,
+          boxStartTime: '07:00',
+          boxEndTime: '23:00',
+          entryStartTime: '10:00',
+          entryEndTime: '17:00',
+          minDominancePct: 51,
+          layer2LossUSC: 50,
+          layer3LossUSC: 100,
+          layer2TpPct: 50,
+          layer3SellTpPct: 70,
+          minTpRoomUSD: 1.0,
+          cycleCooldownSec: 60,
+          useEmaFilter: false,
+          emaPeriod: 20,
+          allowRecoveryInSafe: true,
+          ensureProfitTp: false,
+          drawBoxOnChart: true
         }
       }
     },
@@ -372,6 +404,36 @@ class StateStore {
         rec.trimBufferAmount = clampNum(inc.trimBufferAmount, 0, 1000000, rec.trimBufferAmount);
         rec.basketExitProfit = clampNum(inc.basketExitProfit, 0, 10000000, rec.basketExitProfit);
         changes.push(`TUNE Recovery Hedge disimpan (Rasio ${Math.round(rec.hedgeRatio * 100)}%, TP ${rec.hedgeTpUSD} USD, Exit +${rec.basketExitProfit})`);
+      }
+
+      if (patch.params.MOD_FOUR_PART_BOX && typeof patch.params.MOD_FOUR_PART_BOX === 'object') {
+        const fp = cfg.params.MOD_FOUR_PART_BOX;
+        const inc = patch.params.MOD_FOUR_PART_BOX;
+        fp.baseLot = clampNum(inc.baseLot, 0.01, 50, fp.baseLot);
+        fp.lotMultiplier = clampNum(inc.lotMultiplier, 1.0, 4.0, fp.lotMultiplier);
+        fp.maxLot = clampNum(inc.maxLot, 0.01, 100, fp.maxLot);
+        fp.maxLayers = clampInt(inc.maxLayers, 1, 5, fp.maxLayers);
+        if ([1, 5, 15, 30, 60].includes(Number(inc.timeframeMinutes))) {
+          fp.timeframeMinutes = Number(inc.timeframeMinutes);
+        }
+        fp.utcOffsetHours = clampInt(inc.utcOffsetHours, -12, 14, fp.utcOffsetHours);
+        if (isValidHHMM(inc.boxStartTime)) fp.boxStartTime = inc.boxStartTime;
+        if (isValidHHMM(inc.boxEndTime)) fp.boxEndTime = inc.boxEndTime;
+        if (isValidHHMM(inc.entryStartTime)) fp.entryStartTime = inc.entryStartTime;
+        if (isValidHHMM(inc.entryEndTime)) fp.entryEndTime = inc.entryEndTime;
+        fp.minDominancePct = clampNum(inc.minDominancePct, 50, 90, fp.minDominancePct);
+        fp.layer2LossUSC = clampNum(inc.layer2LossUSC, 1, 10000000, fp.layer2LossUSC);
+        fp.layer3LossUSC = clampNum(inc.layer3LossUSC, 1, 10000000, fp.layer3LossUSC);
+        fp.layer2TpPct = clampNum(inc.layer2TpPct, 10, 90, fp.layer2TpPct);
+        fp.layer3SellTpPct = clampNum(inc.layer3SellTpPct, 50, 95, fp.layer3SellTpPct);
+        fp.minTpRoomUSD = clampNum(inc.minTpRoomUSD, 0.1, 50, fp.minTpRoomUSD);
+        fp.cycleCooldownSec = clampInt(inc.cycleCooldownSec, 5, 3600, fp.cycleCooldownSec);
+        if (typeof inc.useEmaFilter === 'boolean') fp.useEmaFilter = inc.useEmaFilter;
+        fp.emaPeriod = clampInt(inc.emaPeriod, 5, 500, fp.emaPeriod);
+        if (typeof inc.allowRecoveryInSafe === 'boolean') fp.allowRecoveryInSafe = inc.allowRecoveryInSafe;
+        if (typeof inc.ensureProfitTp === 'boolean') fp.ensureProfitTp = inc.ensureProfitTp;
+        if (typeof inc.drawBoxOnChart === 'boolean') fp.drawBoxOnChart = inc.drawBoxOnChart;
+        changes.push(`TUNE 4-Part Box disimpan (Lot ${fp.baseLot} x${fp.lotMultiplier}, Entry ${fp.entryStartTime}–${fp.entryEndTime}, L2 -${fp.layer2LossUSC}/L3 -${fp.layer3LossUSC})`);
       }
     }
 

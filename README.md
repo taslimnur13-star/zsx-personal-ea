@@ -1,11 +1,12 @@
 # ZS-X Personal MT5 EA System (`XAUUSDT` / `XAUUSDc` • Akun Cent 40K USC)
 
 Sistem trading pribadi bergaya **ZS-X** yang terdiri dari:
-1. **Master EA MQL5 Modular** (`mt5-ea/ZSX/`) dengan **4 modul inti**:
+1. **Master EA MQL5 Modular** (`mt5-ea/ZSX/`) dengan **5 modul inti**:
    - **Modul 01 — `ZS-X GRID SCALPER`**: Dual-Side Pending Limit Grid + *Auto-Trim* (memangkas layer terjauh memakai akumulasi profit grid).
    - **Modul 02 — `ZS-X RSI AVERAGING`**: Entry selektif `RSI` + filter tren `EMA` + jarak layer dinamis mengikuti `ATR` + *Unified Basket TP*.
    - **Modul 03 — `ZS-X TREND BREAKOUT`**: Single-entry Donchian Channel Breakout + filter `EMA` + *Stop Loss* keras berbasis `ATR` + *Auto-Breakeven* + *Trailing Stop* (non-grid, aman untuk sesi US & tren kuat).
    - **Modul 04 — `ZS-X RECOVERY HEDGE`**: *Instant Takeover* posisi floating aktif + *Hedge Lock* terukur + *Profit Pool Step-Trim* + *Unified Basket Exit*.
+   - **Modul 05 — `ZS-X 4-PART BOX`**: Kotak sesi 4-Part (`07:00–23:00 UTC+8`, otomatis digambar di chart MT5) + Dominasi Body + multi-siklus jam `10:00–17:00` + 3 layer dobel (`-50` / `-100 USC`) dengan TP dinamis (`100%/0%` -> `50%` -> `30%/70%`).
 2. **Backend API & Web Dashboard Dark-Mode** (`web-dashboard/`):
    - **Tanpa dependency eksternal** (*zero `npm install`*, cukup Node.js >= 18) sehingga sangat mudah dijalankan di VPS Windows maupun VPS Linux.
    - Fitur kontrol lengkap: **Live Telemetry**, **TUNE Parameter Live**, **Graceful Switch / Instant Takeover**, **System Core (`ONLINE`, `Mode Aman`, `Kunci Penuh`)**, **Close All Darurat**, **Jadwal ON/OFF (WIB)**, **Target Profit Harian (`1.000 USC`)**, dan **Equity Guard (Max DD %)**.
@@ -28,6 +29,7 @@ zsx-ea-system/
 │           ├── ZSX_ModRsiAveraging.mqh
 │           ├── ZSX_ModTrendBreakout.mqh
 │           ├── ZSX_ModRecoveryHedge.mqh
+│           ├── ZSX_ModFourPartBox.mqh
 │           └── ZSX_Hud.mqh
 └── web-dashboard/
     ├── package.json

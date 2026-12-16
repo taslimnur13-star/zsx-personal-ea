@@ -170,6 +170,37 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.recovery.trimBufferAmount  = ZSX_JsonGetDouble(recObj, "trimBufferAmount", cfg.recovery.trimBufferAmount);
          cfg.recovery.basketExitProfit  = ZSX_JsonGetDouble(recObj, "basketExitProfit", cfg.recovery.basketExitProfit);
       }
+
+      string fpObj = ZSX_JsonGetObject(paramsObj, "MOD_FOUR_PART_BOX");
+      if(fpObj != "")
+      {
+         cfg.fourPart.baseLot             = ZSX_JsonGetDouble(fpObj, "baseLot", cfg.fourPart.baseLot);
+         cfg.fourPart.lotMultiplier       = ZSX_JsonGetDouble(fpObj, "lotMultiplier", cfg.fourPart.lotMultiplier);
+         cfg.fourPart.maxLot              = ZSX_JsonGetDouble(fpObj, "maxLot", cfg.fourPart.maxLot);
+         cfg.fourPart.maxLayers           = ZSX_JsonGetInt(fpObj, "maxLayers", cfg.fourPart.maxLayers);
+         cfg.fourPart.timeframeMinutes    = ZSX_JsonGetInt(fpObj, "timeframeMinutes", cfg.fourPart.timeframeMinutes);
+         cfg.fourPart.utcOffsetHours      = ZSX_JsonGetInt(fpObj, "utcOffsetHours", cfg.fourPart.utcOffsetHours);
+         string bStart                    = ZSX_JsonGetString(fpObj, "boxStartTime", "");
+         string bEnd                      = ZSX_JsonGetString(fpObj, "boxEndTime", "");
+         string eStart                    = ZSX_JsonGetString(fpObj, "entryStartTime", "");
+         string eEnd                      = ZSX_JsonGetString(fpObj, "entryEndTime", "");
+         if(bStart != "") ZSX_ParseHHMM(bStart, cfg.fourPart.boxStartHour, cfg.fourPart.boxStartMinute);
+         if(bEnd   != "") ZSX_ParseHHMM(bEnd,   cfg.fourPart.boxEndHour,   cfg.fourPart.boxEndMinute);
+         if(eStart != "") ZSX_ParseHHMM(eStart, cfg.fourPart.entryStartHour, cfg.fourPart.entryStartMinute);
+         if(eEnd   != "") ZSX_ParseHHMM(eEnd,   cfg.fourPart.entryEndHour,   cfg.fourPart.entryEndMinute);
+         cfg.fourPart.minDominancePct     = ZSX_JsonGetDouble(fpObj, "minDominancePct", cfg.fourPart.minDominancePct);
+         cfg.fourPart.layer2LossUSC       = ZSX_JsonGetDouble(fpObj, "layer2LossUSC", cfg.fourPart.layer2LossUSC);
+         cfg.fourPart.layer3LossUSC       = ZSX_JsonGetDouble(fpObj, "layer3LossUSC", cfg.fourPart.layer3LossUSC);
+         cfg.fourPart.layer2TpPct         = ZSX_JsonGetDouble(fpObj, "layer2TpPct", cfg.fourPart.layer2TpPct);
+         cfg.fourPart.layer3SellTpPct     = ZSX_JsonGetDouble(fpObj, "layer3SellTpPct", cfg.fourPart.layer3SellTpPct);
+         cfg.fourPart.minTpRoomUSD        = ZSX_JsonGetDouble(fpObj, "minTpRoomUSD", cfg.fourPart.minTpRoomUSD);
+         cfg.fourPart.cycleCooldownSec    = ZSX_JsonGetInt(fpObj, "cycleCooldownSec", cfg.fourPart.cycleCooldownSec);
+         cfg.fourPart.useEmaFilter        = ZSX_JsonGetBool(fpObj, "useEmaFilter", cfg.fourPart.useEmaFilter);
+         cfg.fourPart.emaPeriod           = ZSX_JsonGetInt(fpObj, "emaPeriod", cfg.fourPart.emaPeriod);
+         cfg.fourPart.allowRecoveryInSafe = ZSX_JsonGetBool(fpObj, "allowRecoveryInSafe", cfg.fourPart.allowRecoveryInSafe);
+         cfg.fourPart.ensureProfitTp      = ZSX_JsonGetBool(fpObj, "ensureProfitTp", cfg.fourPart.ensureProfitTp);
+         cfg.fourPart.drawBoxOnChart      = ZSX_JsonGetBool(fpObj, "drawBoxOnChart", cfg.fourPart.drawBoxOnChart);
+      }
    }
 
    // Pending emergency command

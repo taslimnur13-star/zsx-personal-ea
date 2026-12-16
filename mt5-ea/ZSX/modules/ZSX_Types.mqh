@@ -10,7 +10,8 @@ enum ENUM_ZSX_MODULE
    MOD_GRID_SCALPER   = 0,  // 01: Grid Limit Scalper (Dual-Side + Auto-Trim)
    MOD_RSI_AVERAGING  = 1,  // 02: RSI Smart Averaging (Dynamic ATR + Basket TP)
    MOD_TREND_BREAKOUT = 2,  // 03: Trend Breakout (Donchian + EMA + SL/BE/Trailing)
-   MOD_RECOVERY_HEDGE = 3   // 04: Recovery Hedge (Instant Takeover + Hedge + Trim)
+   MOD_RECOVERY_HEDGE = 3,  // 04: Recovery Hedge (Instant Takeover + Hedge + Trim)
+   MOD_FOUR_PART_BOX  = 4   // 05: 4-Part Session Box + Dominasi Body + 3-Layer Dynamic TP
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -100,6 +101,36 @@ struct ZSXRecoveryParams
    double basketExitProfit;    // Tutup semua posisi serentak jika total floating >= angka ini
 };
 
+struct ZSXFourPartParams
+{
+   double baseLot;             // Lot awal Layer 1 (cth: 0.03)
+   double lotMultiplier;       // Pengali lot per layer (default 2.0 = dobel)
+   double maxLot;              // Batas lot maksimal per layer (cth: 0.50)
+   int    maxLayers;           // Maksimal layer per siklus (default 3)
+   int    timeframeMinutes;    // Timeframe candle box (default 15 = M15)
+   int    utcOffsetHours;      // Zona waktu box (default +8 = WITA / Vela UTC+8)
+   int    boxStartHour;        // Jam mulai hitung box (default 07:00)
+   int    boxStartMinute;
+   int    boxEndHour;          // Jam selesai hitung box (default 23:00)
+   int    boxEndMinute;
+   int    entryStartHour;      // Jam mulai entry siklus baru (default 10:00)
+   int    entryStartMinute;
+   int    entryEndHour;        // Jam batas entry siklus baru (default 17:00)
+   int    entryEndMinute;
+   double minDominancePct;     // Minimal % dominasi box untuk entry (default 51.0)
+   double layer2LossUSC;       // Trigger Layer 2 saat total floating <= -angka ini (default 50)
+   double layer3LossUSC;       // Trigger Layer 3 saat total floating <= -angka ini (default 100)
+   double layer2TpPct;         // Target TP Layer 2 dalam % Box (default 50%)
+   double layer3SellTpPct;     // Target TP Layer 3 SELL dalam % Box (default 70%, BUY simetris 30%)
+   double minTpRoomUSD;        // Jarak minimal harga ke TP Layer 1 (USD) agar tidak entry di ujung box
+   int    cycleCooldownSec;    // Jeda detik setelah siklus close sebelum buka siklus baru
+   bool   useEmaFilter;        // Opsional filter tren EMA 20
+   int    emaPeriod;           // Periode EMA (default 20)
+   bool   allowRecoveryInSafe; // Izinkan Layer 2/3 berjalan pada siklus aktif saat Mode Aman
+   bool   ensureProfitTp;      // Paksa TP minimal di atas rata-rata entry (cegah TP rugi)
+   bool   drawBoxOnChart;      // Gambar kotak 4-Part & garis 0/25/50/75/100% di chart MT5
+};
+
 struct ZSXScheduleConfig
 {
    bool   enabled;
@@ -126,6 +157,7 @@ struct ZSXRemoteConfig
    ZSXRsiParams          rsi;
    ZSXTrendParams        trend;
    ZSXRecoveryParams     recovery;
+   ZSXFourPartParams     fourPart;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
 };
@@ -167,6 +199,7 @@ string ModuleToId(ENUM_ZSX_MODULE m)
       case MOD_RSI_AVERAGING:  return "MOD_RSI_AVERAGING";
       case MOD_TREND_BREAKOUT: return "MOD_TREND_BREAKOUT";
       case MOD_RECOVERY_HEDGE: return "MOD_RECOVERY_HEDGE";
+      case MOD_FOUR_PART_BOX:  return "MOD_FOUR_PART_BOX";
       default:                 return "MOD_GRID_SCALPER";
    }
 }
@@ -178,6 +211,7 @@ string ModuleToLabel(ENUM_ZSX_MODULE m)
       case MOD_RSI_AVERAGING:  return "RSI SMART AVERAGING";
       case MOD_TREND_BREAKOUT: return "TREND BREAKOUT";
       case MOD_RECOVERY_HEDGE: return "RECOVERY HEDGE";
+      case MOD_FOUR_PART_BOX:  return "4-PART BOX";
       default:                 return "GRID LIMIT SCALPER";
    }
 }
@@ -188,6 +222,7 @@ ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
    if(id == "MOD_RSI_AVERAGING")  return MOD_RSI_AVERAGING;
    if(id == "MOD_TREND_BREAKOUT") return MOD_TREND_BREAKOUT;
    if(id == "MOD_RECOVERY_HEDGE") return MOD_RECOVERY_HEDGE;
+   if(id == "MOD_FOUR_PART_BOX")  return MOD_FOUR_PART_BOX;
    return fallback;
 }
 
