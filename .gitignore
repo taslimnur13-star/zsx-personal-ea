@@ -1,0 +1,11 @@
+# Secrets & runtime state (NEVER commit to GitHub)
+.env
+web-dashboard/.env
+web-dashboard/data/
+*.log
+
+# Compiled binaries & OS artifacts
+*.ex5
+node_modules/
+.DS_Store
+Thumbs.db

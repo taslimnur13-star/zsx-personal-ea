@@ -1,0 +1,13 @@
+{
+  "name": "zsx-ea-dashboard",
+  "version": "1.0.0",
+  "description": "ZS-X Personal MT5 EA Control Dashboard & Sync Backend (Zero-Dependency Node.js)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "sim": "node simulator.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

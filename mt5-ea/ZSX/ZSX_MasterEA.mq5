@@ -1,0 +1,472 @@
+//+------------------------------------------------------------------+
+//|                                                 ZSX_MasterEA.mq5 |
+//|           ZS-X Personal Multi-Module Master EA for MT5           |
+//|   Modul 1: Grid Limit Scalper | Modul 2: RSI Smart Averaging     |
+//+------------------------------------------------------------------+
+#property copyright "ZS-X Personal EA System"
+#property version   "1.00"
+#property description "Master EA Multi-Modul (Grid Limit Scalper & RSI Smart Averaging) dengan Graceful Switch, Mode Aman, Equity Guard & Web Dashboard Sync."
+
+#include <Trade\Trade.mqh>
+#include "modules/ZSX_Types.mqh"
+#include "modules/ZSX_Json.mqh"
+#include "modules/ZSX_TradeUtils.mqh"
+#include "modules/ZSX_ApiSync.mqh"
+#include "modules/ZSX_ModGridScalper.mqh"
+#include "modules/ZSX_ModRsiAveraging.mqh"
+#include "modules/ZSX_Hud.mqh"
+
+//--- 1. Koneksi Web Dashboard
+input group "=== 1. WEB DASHBOARD & SYNC ==="
+input string InpServerUrl       = "http://127.0.0.1:3080";     // URL Backend Web Dashboard
+input string InpApiKey          = "zsx-personal-key-2026";     // API Key (samakan dengan .env)
+input int    InpSyncIntervalSec = 3;                           // Interval sinkronisasi (detik)
+input int    InpHttpTimeoutMs   = 3000;                        // Timeout HTTP WebRequest (ms)
+
+//--- 2. Pengaturan Umum & Risiko (juga dipakai untuk Strategy Tester)
+input group "=== 2. PENGATURAN UMUM & PROTEKSI ==="
+input long                  InpMagicNumber        = 202607;             // Magic Number EA
+input ENUM_ZSX_MODULE       InpInitialModule      = MOD_GRID_SCALPER;   // Modul Awal
+input double                InpMaxSpreadPoints    = 80.0;               // Max Spread (points)
+input int                   InpSlippagePoints     = 30;                 // Max Slippage (points)
+input bool                  InpDailyTargetEnabled = true;               // Aktifkan Target Profit Harian
+input double                InpDailyTargetUSC     = 1000.0;             // Target Profit Harian (USC)
+input bool                  InpEquityGuardEnabled = true;               // Aktifkan Equity Guard (Max DD)
+input double                InpEquityGuardMaxDD   = 25.0;               // Max Drawdown (%)
+input ENUM_ZSX_GUARD_ACTION InpEquityGuardAction  = GUARD_CLOSE_AND_LOCK; // Aksi saat Equity Guard aktif
+input bool                  InpScheduleEnabled    = false;              // Aktifkan Jadwal ON/OFF
+input int                   InpUtcOffsetHours     = 7;                  // Zona Waktu (7 = WIB)
+input string                InpScheduleStart      = "07:00";            // Jam Mulai (HH:MM)
+input string                InpScheduleEnd        = "19:00";            // Jam Selesai (HH:MM)
+
+//--- 3. Modul 1: Grid Limit Scalper
+input group "=== 3. MODUL 1: GRID LIMIT SCALPER ==="
+input double InpGridBaseLot           = 0.03; // Lot per Grid Level
+input double InpGridStepUSD           = 1.00; // Jarak Grid (satuan harga Gold, misal 1.00)
+input double InpGridTpUSD             = 1.00; // Take Profit per Level (satuan harga Gold)
+input int    InpGridPendingLevels     = 6;    // Jumlah Antrean Pending per Sisi
+input int    InpGridMaxOpenPerSide    = 20;   // Maksimal Posisi Aktif per Sisi
+input bool   InpGridAutoTrim          = true; // Aktifkan Auto-Trim (Potong Layer Terjauh)
+input int    InpGridAutoTrimMinLayers = 6;    // Mulai Auto-Trim jika Layer >=
+input double InpGridAutoTrimBufferUSC = 1.0;  // Buffer Profit Surplus Auto-Trim (USC)
+
+//--- 4. Modul 2: RSI Smart Averaging
+input group "=== 4. MODUL 2: RSI SMART AVERAGING ==="
+input double InpRsiBaseLot             = 0.03;  // Lot Awal Layer 1
+input int    InpRsiTimeframeMin        = 5;     // Timeframe Indikator (1, 5, 15, 30, 60)
+input int    InpRsiPeriod              = 14;    // Periode RSI
+input double InpRsiOverbought          = 70.0;  // Level RSI Overbought (SELL)
+input double InpRsiOversold            = 30.0;  // Level RSI Oversold (BUY)
+input bool   InpRsiUseEmaFilter        = true;  // Filter Arah Tren dengan EMA
+input int    InpRsiEmaPeriod           = 200;   // Periode EMA Filter
+input int    InpRsiAtrPeriod           = 14;    // Periode ATR (Dynamic Step)
+input double InpRsiAtrMultiplier       = 1.8;   // Pengali ATR untuk Jarak Layer
+input double InpRsiMinStepUSD          = 2.00;  // Jarak Minimal antar Layer (USD)
+input double InpRsiLotMultiplier       = 1.25;  // Pengali Lot Halus (disarankan 1.15 - 1.35)
+input double InpRsiMaxLot              = 0.25;  // Batas Lot Maksimal per Layer
+input int    InpRsiMaxLayersPerSide    = 10;    // Maksimal Layer per Sisi
+input double InpRsiBasketTpUSD         = 1.20;  // Basket TP dari Harga Rata-Rata (USD)
+input double InpRsiBasketTpUSC         = 0.0;   // Target Basket TP Nominal USC (0 = pakai USD)
+input bool   InpRsiAllowRecoveryInSafe = true;  // Izinkan Recovery Layer saat Mode Aman
+
+//--- Global Objects & State
+CTrade            g_trade;
+CModGridScalper   g_modGrid;
+CModRsiAveraging  g_modRsi;
+
+ZSXRemoteConfig   g_cfg;
+ZSXTelemetry      g_tel;
+
+ENUM_ZSX_MODULE   g_activeModule         = MOD_GRID_SCALPER;
+ENUM_ZSX_STATE    g_state                = STATE_RUNNING;
+string            g_stateReason          = "";
+bool              g_equityGuardTriggered = false;
+long              g_lastAckCommandId     = 0;
+double            g_trimProfitPool       = 0.0;
+string            g_gvModuleKey          = "";
+
+//+------------------------------------------------------------------+
+//| Muat konfigurasi awal dari Input EA                              |
+//+------------------------------------------------------------------+
+void LoadDefaultConfigFromInputs()
+{
+   g_cfg.power               = true;
+   g_cfg.stopMode            = STOP_SAFE;
+   g_cfg.targetModule        = InpInitialModule;
+   g_cfg.maxSpreadPoints     = InpMaxSpreadPoints;
+
+   g_cfg.dailyTargetEnabled  = InpDailyTargetEnabled;
+   g_cfg.dailyTargetUSC      = InpDailyTargetUSC;
+
+   g_cfg.equityGuardEnabled  = InpEquityGuardEnabled;
+   g_cfg.equityGuardMaxDDPct = InpEquityGuardMaxDD;
+   g_cfg.equityGuardAction   = InpEquityGuardAction;
+
+   g_cfg.schedule.enabled        = InpScheduleEnabled;
+   g_cfg.schedule.utcOffsetHours = InpUtcOffsetHours;
+   g_cfg.schedule.startHour      = 7;
+   g_cfg.schedule.startMinute    = 0;
+   g_cfg.schedule.endHour        = 19;
+   g_cfg.schedule.endMinute      = 0;
+   ZSX_ParseHHMM(InpScheduleStart, g_cfg.schedule.startHour, g_cfg.schedule.startMinute);
+   ZSX_ParseHHMM(InpScheduleEnd,   g_cfg.schedule.endHour,   g_cfg.schedule.endMinute);
+
+   g_cfg.grid.baseLot           = InpGridBaseLot;
+   g_cfg.grid.gridStepUSD       = InpGridStepUSD;
+   g_cfg.grid.takeProfitUSD     = InpGridTpUSD;
+   g_cfg.grid.pendingLevels     = InpGridPendingLevels;
+   g_cfg.grid.maxOpenPerSide    = InpGridMaxOpenPerSide;
+   g_cfg.grid.autoTrimEnabled   = InpGridAutoTrim;
+   g_cfg.grid.autoTrimMinLayers = InpGridAutoTrimMinLayers;
+   g_cfg.grid.autoTrimBufferUSC = InpGridAutoTrimBufferUSC;
+
+   g_cfg.rsi.baseLot             = InpRsiBaseLot;
+   g_cfg.rsi.timeframeMinutes    = InpRsiTimeframeMin;
+   g_cfg.rsi.rsiPeriod           = InpRsiPeriod;
+   g_cfg.rsi.rsiOverbought       = InpRsiOverbought;
+   g_cfg.rsi.rsiOversold         = InpRsiOversold;
+   g_cfg.rsi.useEmaFilter        = InpRsiUseEmaFilter;
+   g_cfg.rsi.emaPeriod           = InpRsiEmaPeriod;
+   g_cfg.rsi.atrPeriod           = InpRsiAtrPeriod;
+   g_cfg.rsi.atrMultiplier       = InpRsiAtrMultiplier;
+   g_cfg.rsi.minStepUSD          = InpRsiMinStepUSD;
+   g_cfg.rsi.lotMultiplier       = InpRsiLotMultiplier;
+   g_cfg.rsi.maxLot              = InpRsiMaxLot;
+   g_cfg.rsi.maxLayersPerSide    = InpRsiMaxLayersPerSide;
+   g_cfg.rsi.basketTpUSD         = InpRsiBasketTpUSD;
+   g_cfg.rsi.basketTpUSC         = InpRsiBasketTpUSC;
+   g_cfg.rsi.allowRecoveryInSafe = InpRsiAllowRecoveryInSafe;
+
+   g_cfg.pendingCommandId   = 0;
+   g_cfg.pendingCommandType = "";
+}
+
+//+------------------------------------------------------------------+
+//| Perbarui snapshot telemetry akun & posisi                        |
+//+------------------------------------------------------------------+
+void RefreshTelemetry()
+{
+   int    bCnt = 0, sCnt = 0, pCnt = 0;
+   double bLots = 0.0, sLots = 0.0, fltPL = 0.0;
+   ZSX_CountExposure(_Symbol, InpMagicNumber, bCnt, sCnt, bLots, sLots, fltPL, pCnt);
+
+   if(bCnt + sCnt == 0)
+      g_trimProfitPool = 0.0;
+
+   double bal = AccountInfoDouble(ACCOUNT_BALANCE);
+   double eq  = AccountInfoDouble(ACCOUNT_EQUITY);
+   double dd  = (bal > 0.0 && fltPL < 0.0) ? (-fltPL / bal * 100.0) : 0.0;
+
+   g_tel.accountNumber        = AccountInfoInteger(ACCOUNT_LOGIN);
+   g_tel.accountCurrency      = AccountInfoString(ACCOUNT_CURRENCY);
+   g_tel.symbol               = _Symbol;
+   g_tel.bid                  = SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   g_tel.ask                  = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
+   g_tel.spreadPoints         = ZSX_CurrentSpreadPoints(_Symbol);
+   g_tel.balance              = bal;
+   g_tel.equity               = eq;
+   g_tel.freeMargin           = AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   g_tel.floatingPL           = fltPL;
+   g_tel.drawdownPct          = dd;
+   g_tel.todayProfit          = ZSX_CalculateTodayProfit(_Symbol, InpMagicNumber, g_cfg.schedule.utcOffsetHours);
+   g_tel.openBuyCount         = bCnt;
+   g_tel.openSellCount        = sCnt;
+   g_tel.pendingCount         = pCnt;
+   g_tel.openBuyLots          = bLots;
+   g_tel.openSellLots         = sLots;
+   g_tel.trimProfitPool       = g_trimProfitPool;
+   g_tel.activeModule         = g_activeModule;
+   g_tel.targetModule         = g_cfg.targetModule;
+   g_tel.state                = g_state;
+   g_tel.stateReason          = g_stateReason;
+   g_tel.equityGuardTriggered = g_equityGuardTriggered;
+   g_tel.lastAckCommandId     = g_lastAckCommandId;
+}
+
+//+------------------------------------------------------------------+
+//| Jalankan perintah darurat sekali-jalan dari Dashboard            |
+//+------------------------------------------------------------------+
+void ProcessPendingCommand()
+{
+   if(g_cfg.pendingCommandId <= 0 || g_cfg.pendingCommandId <= g_lastAckCommandId)
+      return;
+
+   if(g_cfg.pendingCommandType == "CLOSE_ALL")
+   {
+      int delOrd = ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
+      int clsPos = ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
+      g_trimProfitPool = 0.0;
+      g_cfg.power      = false;
+      g_cfg.stopMode   = STOP_HARD_LOCK;
+      g_state          = STATE_HARD_LOCK;
+      g_stateReason    = "Emergency Close All dari Dashboard";
+      PrintFormat("[ZS-X CMD] CLOSE_ALL dieksekusi: %d pending dihapus, %d posisi ditutup.", delOrd, clsPos);
+   }
+   else if(g_cfg.pendingCommandType == "RESET_GUARD")
+   {
+      g_equityGuardTriggered = false;
+      g_stateReason          = "Equity Guard di-reset oleh user";
+      Print("[ZS-X CMD] Equity Guard di-reset dari Dashboard.");
+   }
+
+   g_lastAckCommandId = g_cfg.pendingCommandId;
+}
+
+//+------------------------------------------------------------------+
+//| Sinkronkan state terbaru ke HUD                                  |
+//+------------------------------------------------------------------+
+void RenderHud()
+{
+   g_tel.activeModule         = g_activeModule;
+   g_tel.targetModule         = g_cfg.targetModule;
+   g_tel.state                = g_state;
+   g_tel.stateReason          = g_stateReason;
+   g_tel.equityGuardTriggered = g_equityGuardTriggered;
+   g_tel.lastAckCommandId     = g_lastAckCommandId;
+   g_tel.trimProfitPool       = g_trimProfitPool;
+   ZSX_UpdateHud(g_tel, g_cfg);
+}
+
+//+------------------------------------------------------------------+
+//| Eksekusi modul yang aktif                                        |
+//+------------------------------------------------------------------+
+void ExecuteActiveModule(const bool manageOnly, const bool spreadOk)
+{
+   if(g_activeModule == MOD_GRID_SCALPER)
+      g_modGrid.OnTick(g_trade, g_cfg.grid, manageOnly, spreadOk, g_trimProfitPool);
+   else if(g_activeModule == MOD_RSI_AVERAGING)
+      g_modRsi.OnTick(g_trade, g_cfg.rsi, manageOnly, spreadOk);
+}
+
+//+------------------------------------------------------------------+
+//| Inisialisasi EA                                                  |
+//+------------------------------------------------------------------+
+int OnInit()
+{
+   g_trade.SetExpertMagicNumber(InpMagicNumber);
+   g_trade.SetDeviationInPoints(InpSlippagePoints);
+   g_trade.SetTypeFillingBySymbol(_Symbol);
+
+   LoadDefaultConfigFromInputs();
+
+   // Pulihkan modul terakhir jika MT5 baru restart
+   g_gvModuleKey = StringFormat("ZSX_MOD_%I64d_%s_%I64d",
+                                AccountInfoInteger(ACCOUNT_LOGIN), _Symbol, InpMagicNumber);
+   if(!MQLInfoInteger(MQL_TESTER) && GlobalVariableCheck(g_gvModuleKey))
+   {
+      int savedMod = (int)GlobalVariableGet(g_gvModuleKey);
+      if(savedMod == (int)MOD_GRID_SCALPER || savedMod == (int)MOD_RSI_AVERAGING)
+      {
+         g_activeModule     = (ENUM_ZSX_MODULE)savedMod;
+         g_cfg.targetModule = g_activeModule;
+      }
+   }
+   else
+   {
+      g_activeModule = InpInitialModule;
+   }
+
+   g_modGrid.Init(_Symbol, InpMagicNumber);
+   g_modRsi.Init(_Symbol, InpMagicNumber);
+
+   g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
+   g_tel.lastSyncTime   = 0;
+
+   int syncSec = MathMax(1, InpSyncIntervalSec);
+   EventSetTimer(syncSec);
+
+   RefreshTelemetry();
+   if(!MQLInfoInteger(MQL_TESTER))
+   {
+      string syncMsg = "";
+      if(ZSX_SyncWithServer(InpServerUrl, InpApiKey, InpHttpTimeoutMs, g_tel, g_cfg, syncMsg))
+      {
+         g_tel.lastSyncTime = TimeCurrent();
+         ProcessPendingCommand();
+      }
+      g_tel.lastSyncStatus = syncMsg;
+   }
+
+   RenderHud();
+   PrintFormat("[ZS-X] Master EA aktif pada %s | Modul: %s | Magic: %I64d",
+               _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
+   return(INIT_SUCCEEDED);
+}
+
+//+------------------------------------------------------------------+
+//| Deinisialisasi EA                                                |
+//+------------------------------------------------------------------+
+void OnDeinit(const int reason)
+{
+   EventKillTimer();
+   g_modRsi.Deinit();
+   Comment("");
+}
+
+//+------------------------------------------------------------------+
+//| Sinkronisasi berkala dengan Web Dashboard                        |
+//+------------------------------------------------------------------+
+void OnTimer()
+{
+   RefreshTelemetry();
+
+   string syncMsg = "";
+   if(ZSX_SyncWithServer(InpServerUrl, InpApiKey, InpHttpTimeoutMs, g_tel, g_cfg, syncMsg))
+   {
+      g_tel.lastSyncTime = TimeCurrent();
+      ProcessPendingCommand();
+   }
+   g_tel.lastSyncStatus = syncMsg;
+
+   RefreshTelemetry();
+   RenderHud();
+}
+
+//+------------------------------------------------------------------+
+//| Catat profit realized Grid untuk kolam Auto-Trim                 |
+//+------------------------------------------------------------------+
+void OnTradeTransaction(const MqlTradeTransaction &trans,
+                        const MqlTradeRequest &request,
+                        const MqlTradeResult &result)
+{
+   if(trans.type != TRADE_TRANSACTION_DEAL_ADD || trans.deal == 0)
+      return;
+
+   if(g_activeModule != MOD_GRID_SCALPER || !g_cfg.grid.autoTrimEnabled)
+      return;
+
+   if(!HistoryDealSelect(trans.deal))
+      return;
+
+   if(HistoryDealGetString(trans.deal, DEAL_SYMBOL) != _Symbol) return;
+   if(HistoryDealGetInteger(trans.deal, DEAL_MAGIC) != InpMagicNumber) return;
+
+   ENUM_DEAL_ENTRY entry = (ENUM_DEAL_ENTRY)HistoryDealGetInteger(trans.deal, DEAL_ENTRY);
+   if(entry != DEAL_ENTRY_OUT && entry != DEAL_ENTRY_INOUT) return;
+
+   double netProfit = HistoryDealGetDouble(trans.deal, DEAL_PROFIT) +
+                      HistoryDealGetDouble(trans.deal, DEAL_SWAP) +
+                      HistoryDealGetDouble(trans.deal, DEAL_COMMISSION);
+
+   if(netProfit > 0.0 && ZSX_CountTotalPositions(_Symbol, InpMagicNumber) > 0)
+      g_trimProfitPool += netProfit;
+}
+
+//+------------------------------------------------------------------+
+//| Main State Machine di setiap Tick                                |
+//+------------------------------------------------------------------+
+void OnTick()
+{
+   RefreshTelemetry();
+   int openPos = g_tel.openBuyCount + g_tel.openSellCount;
+   bool spreadOk = (g_cfg.maxSpreadPoints <= 0.0 || g_tel.spreadPoints <= g_cfg.maxSpreadPoints);
+
+   // 1. PRIORITAS TERTINGGI: Equity Guard (Max Drawdown Protection)
+   if(g_cfg.equityGuardEnabled && !g_equityGuardTriggered &&
+      g_cfg.equityGuardMaxDDPct > 0.0 && g_tel.drawdownPct >= g_cfg.equityGuardMaxDDPct)
+   {
+      g_equityGuardTriggered = true;
+      ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
+
+      if(g_cfg.equityGuardAction == GUARD_CLOSE_AND_LOCK)
+      {
+         ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
+         g_trimProfitPool = 0.0;
+         g_stateReason = StringFormat("Max DD %.2f%% tercapai -> Close All & Lock", g_tel.drawdownPct);
+      }
+      else
+      {
+         g_stateReason = StringFormat("Max DD %.2f%% tercapai -> Kunci Penuh", g_tel.drawdownPct);
+      }
+
+      Print("[ZS-X EQUITY GUARD] ", g_stateReason);
+   }
+
+   if(g_equityGuardTriggered)
+   {
+      g_state = STATE_EQUITY_GUARD;
+      ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
+      RenderHud();
+      return;
+   }
+
+   // 2. KUNCI PENUH (INSTAN)
+   if(!g_cfg.power && g_cfg.stopMode == STOP_HARD_LOCK)
+   {
+      g_state       = STATE_HARD_LOCK;
+      g_stateReason = "System Core OFF (Kunci Penuh Instan)";
+      if(g_tel.pendingCount > 0)
+         ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
+      RenderHud();
+      return;
+   }
+
+   // 3. GRACEFUL SWITCH (Kawal floating modul lama hingga 0 posisi sebelum ganti)
+   if(g_activeModule != g_cfg.targetModule)
+   {
+      if(g_tel.pendingCount > 0)
+         ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
+
+      if(openPos == 0)
+      {
+         g_activeModule   = g_cfg.targetModule;
+         g_trimProfitPool = 0.0;
+         if(!MQLInfoInteger(MQL_TESTER))
+            GlobalVariableSet(g_gvModuleKey, (double)g_activeModule);
+         PrintFormat("[ZS-X Graceful Switch] Posisi 0 -> Beralih ke modul: %s", ModuleToLabel(g_activeModule));
+      }
+      else
+      {
+         g_state       = STATE_SWITCHING;
+         g_stateReason = StringFormat("Kawal %d posisi sebelum ganti ke %s",
+                                      openPos, ModuleToLabel(g_cfg.targetModule));
+         ExecuteActiveModule(true, spreadOk); // manageOnly = true
+         RenderHud();
+         return;
+      }
+   }
+
+   // 4. CEK KONDISI MODE AMAN (Power OFF Safe / Target Profit Harian / Jadwal OFF)
+   bool targetHit  = (g_cfg.dailyTargetEnabled && g_cfg.dailyTargetUSC > 0.0 && g_tel.todayProfit >= g_cfg.dailyTargetUSC);
+   bool outOfSched = !ZSX_IsWithinSchedule(g_cfg.schedule);
+   bool manualSafe = (!g_cfg.power && g_cfg.stopMode == STOP_SAFE);
+
+   if(manualSafe || targetHit || outOfSched)
+   {
+      if(g_tel.pendingCount > 0)
+         ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
+
+      if(targetHit)
+      {
+         g_state       = STATE_TARGET_HIT;
+         g_stateReason = StringFormat("Target %.0f USC tercapai (%.2f USC)", g_cfg.dailyTargetUSC, g_tel.todayProfit);
+      }
+      else if(outOfSched)
+      {
+         g_state       = STATE_SCHEDULE_PAUSE;
+         g_stateReason = StringFormat("Di luar jam aktif (%02d:%02d - %02d:%02d UTC%+d)",
+                                      g_cfg.schedule.startHour, g_cfg.schedule.startMinute,
+                                      g_cfg.schedule.endHour, g_cfg.schedule.endMinute,
+                                      g_cfg.schedule.utcOffsetHours);
+      }
+      else
+      {
+         g_state       = (openPos > 0) ? STATE_SAFE_STOP : STATE_STANDBY;
+         g_stateReason = (openPos > 0) ? StringFormat("Mode Aman: mengawal %d posisi hingga TP", openPos)
+                                       : "Mode Aman: 0 posisi (Standby)";
+      }
+
+      if(openPos > 0)
+         ExecuteActiveModule(true, spreadOk); // Kawal posisi sisa hingga TP
+
+      RenderHud();
+      return;
+   }
+
+   // 5. MODE NORMAL (ONLINE & AKTIF)
+   g_state       = STATE_RUNNING;
+   g_stateReason = spreadOk ? "Berjalan normal" : StringFormat("Menunggu spread turun (%.1f > %.0f)", g_tel.spreadPoints, g_cfg.maxSpreadPoints);
+   ExecuteActiveModule(false, spreadOk);
+   RenderHud();
+}
+//+------------------------------------------------------------------+
