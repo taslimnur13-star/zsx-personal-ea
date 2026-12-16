@@ -47,7 +47,7 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg)
    hud += StringFormat("Open BUY   : %d pos (%.2f lot)\n", t.openBuyCount, t.openBuyLots);
    hud += StringFormat("Open SELL  : %d pos (%.2f lot)\n", t.openSellCount, t.openSellLots);
    hud += StringFormat("Pending    : %d orders\n", t.pendingCount);
-   if(t.activeModule == MOD_GRID_SCALPER && cfg.grid.autoTrimEnabled)
+   if((t.activeModule == MOD_GRID_SCALPER && cfg.grid.autoTrimEnabled) || t.activeModule == MOD_RECOVERY_HEDGE)
       hud += StringFormat("Trim Pool  : %.2f %s\n", t.trimProfitPool, t.accountCurrency);
    hud += "----------------------------------------\n";
    hud += StringFormat("Jadwal     : %s\n", schedText);

@@ -7,8 +7,10 @@
 
 enum ENUM_ZSX_MODULE
 {
-   MOD_GRID_SCALPER  = 0,  // Grid Limit Scalper (Dual-Side + Auto-Trim)
-   MOD_RSI_AVERAGING = 1   // RSI Smart Averaging (Dynamic ATR + Basket TP)
+   MOD_GRID_SCALPER   = 0,  // 01: Grid Limit Scalper (Dual-Side + Auto-Trim)
+   MOD_RSI_AVERAGING  = 1,  // 02: RSI Smart Averaging (Dynamic ATR + Basket TP)
+   MOD_TREND_BREAKOUT = 2,  // 03: Trend Breakout (Donchian + EMA + SL/BE/Trailing)
+   MOD_RECOVERY_HEDGE = 3   // 04: Recovery Hedge (Instant Takeover + Hedge + Trim)
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -49,22 +51,53 @@ struct ZSXGridParams
 
 struct ZSXRsiParams
 {
-   double baseLot;           // Lot awal Layer 1 (cth: 0.03)
-   int    timeframeMinutes;  // Timeframe indikator: 1, 5, 15, 30, 60
-   int    rsiPeriod;         // Periode RSI (default 14)
-   double rsiOverbought;     // Level jenuh beli (default 70)
-   double rsiOversold;       // Level jenuh jual (default 30)
-   bool   useEmaFilter;      // Filter arah tren dengan EMA
-   int    emaPeriod;         // Periode EMA (default 200)
-   int    atrPeriod;         // Periode ATR untuk jarak layer dinamis
-   double atrMultiplier;     // Pengali ATR untuk jarak layer (default 1.8)
-   double minStepUSD;        // Jarak minimal antar layer (cth: 2.00)
-   double lotMultiplier;     // Pengali lot halus (cth: 1.25)
-   double maxLot;            // Batas lot maksimal per layer (cth: 0.25)
-   int    maxLayersPerSide;  // Maksimal layer per sisi (cth: 10)
-   double basketTpUSD;       // Jarak Basket TP dari harga rata-rata (cth: 1.20)
-   double basketTpUSC;       // Target Basket TP nominal USC (0 = pakai jarak USD)
+   double baseLot;             // Lot awal Layer 1 (cth: 0.03)
+   int    timeframeMinutes;    // Timeframe indikator: 1, 5, 15, 30, 60
+   int    rsiPeriod;           // Periode RSI (default 14)
+   double rsiOverbought;       // Level jenuh beli (default 70)
+   double rsiOversold;         // Level jenuh jual (default 30)
+   bool   useEmaFilter;        // Filter arah tren dengan EMA
+   int    emaPeriod;           // Periode EMA (default 200)
+   int    atrPeriod;           // Periode ATR untuk jarak layer dinamis
+   double atrMultiplier;       // Pengali ATR untuk jarak layer (default 1.8)
+   double minStepUSD;          // Jarak minimal antar layer (cth: 2.00)
+   double lotMultiplier;       // Pengali lot halus (cth: 1.25)
+   double maxLot;              // Batas lot maksimal per layer (cth: 0.25)
+   int    maxLayersPerSide;    // Maksimal layer per sisi (cth: 10)
+   double basketTpUSD;         // Jarak Basket TP dari harga rata-rata (cth: 1.20)
+   double basketTpUSC;         // Target Basket TP nominal (0 = pakai jarak USD)
    bool   allowRecoveryInSafe; // Izinkan averaging lanjutan pada basket aktif saat Mode Aman
+};
+
+struct ZSXTrendParams
+{
+   double baseLot;             // Lot single-entry (cth: 0.03)
+   int    timeframeMinutes;    // Timeframe breakout: 5, 15, 30, 60
+   int    lookbackBars;        // Jumlah candle Donchian High/Low (default 20)
+   bool   useEmaFilter;        // Filter arah tren dengan EMA
+   int    emaPeriod;           // Periode EMA tren (default 100)
+   int    atrPeriod;           // Periode ATR untuk SL dinamis (default 14)
+   double slAtrMultiplier;     // Pengali ATR untuk Stop Loss (default 1.8)
+   double minSlUSD;            // Jarak SL minimal dalam USD (default 3.0)
+   double rrRatio;             // Rasio TP terhadap SL (default 2.5 -> TP = 2.5x SL)
+   double breakevenTriggerUSD; // Geser SL ke BE setelah profit sekian USD (default 2.5)
+   double breakevenLockUSD;    // Kunci profit kecil di atas entry saat BE (default 0.3)
+   double trailingStartUSD;    // Mulai trailing stop setelah profit sekian USD (default 4.0)
+   double trailingDistUSD;     // Jarak trailing SL dari harga berjalan (default 2.0)
+   int    maxOpenPositions;    // Maksimal posisi Trend terbuka bersamaan (default 1)
+};
+
+struct ZSXRecoveryParams
+{
+   double hedgeRatio;          // Rasio lot hedging terhadap selisih lot nyangkut (0.25 - 1.0)
+   double maxHedgeLot;         // Batas maksimal lot per order hedge (cth: 0.30)
+   int    maxHedgeOrders;      // Maksimal order hedge aktif bersamaan (cth: 3)
+   double triggerLossAmount;   // Mulai hedge jika floating minus <= -angka ini (0 = langsung)
+   double hedgeTpUSD;          // TP order hedge untuk panen ke Trim Pool (cth: 2.5)
+   double hedgeSlUSD;          // SL order hedge jika harga balik arah (0 = tanpa SL / pure lock)
+   int    hedgeCooldownSec;    // Jeda minimal antar pembukaan order hedge (detik)
+   double trimBufferAmount;    // Buffer profit surplus sebelum pangkas layer terjauh
+   double basketExitProfit;    // Tutup semua posisi serentak jika total floating >= angka ini
 };
 
 struct ZSXScheduleConfig
@@ -91,6 +124,8 @@ struct ZSXRemoteConfig
    ZSXScheduleConfig     schedule;
    ZSXGridParams         grid;
    ZSXRsiParams          rsi;
+   ZSXTrendParams        trend;
+   ZSXRecoveryParams     recovery;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
 };
@@ -127,20 +162,32 @@ struct ZSXTelemetry
 
 string ModuleToId(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_RSI_AVERAGING) return "MOD_RSI_AVERAGING";
-   return "MOD_GRID_SCALPER";
+   switch(m)
+   {
+      case MOD_RSI_AVERAGING:  return "MOD_RSI_AVERAGING";
+      case MOD_TREND_BREAKOUT: return "MOD_TREND_BREAKOUT";
+      case MOD_RECOVERY_HEDGE: return "MOD_RECOVERY_HEDGE";
+      default:                 return "MOD_GRID_SCALPER";
+   }
 }
 
 string ModuleToLabel(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_RSI_AVERAGING) return "RSI SMART AVERAGING";
-   return "GRID LIMIT SCALPER";
+   switch(m)
+   {
+      case MOD_RSI_AVERAGING:  return "RSI SMART AVERAGING";
+      case MOD_TREND_BREAKOUT: return "TREND BREAKOUT";
+      case MOD_RECOVERY_HEDGE: return "RECOVERY HEDGE";
+      default:                 return "GRID LIMIT SCALPER";
+   }
 }
 
 ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
 {
-   if(id == "MOD_GRID_SCALPER")  return MOD_GRID_SCALPER;
-   if(id == "MOD_RSI_AVERAGING") return MOD_RSI_AVERAGING;
+   if(id == "MOD_GRID_SCALPER")   return MOD_GRID_SCALPER;
+   if(id == "MOD_RSI_AVERAGING")  return MOD_RSI_AVERAGING;
+   if(id == "MOD_TREND_BREAKOUT") return MOD_TREND_BREAKOUT;
+   if(id == "MOD_RECOVERY_HEDGE") return MOD_RECOVERY_HEDGE;
    return fallback;
 }
 

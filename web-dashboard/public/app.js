@@ -129,8 +129,16 @@ function summarizeActiveParams(modId, cfg) {
     const g = cfg.params.MOD_GRID_SCALPER;
     return `Lot ${g.baseLot} • Step ${g.gridStepUSD} USD • TP ${g.takeProfitUSD} USD • Trim ${g.autoTrimEnabled ? 'ON' : 'OFF'}`;
   }
-  const r = cfg.params.MOD_RSI_AVERAGING;
-  return `Lot ${r.baseLot} • M${r.timeframeMinutes} RSI(${r.rsiPeriod}) • Mult ${r.lotMultiplier}x • Basket ${r.basketTpUSD} USD`;
+  if (modId === 'MOD_RSI_AVERAGING') {
+    const r = cfg.params.MOD_RSI_AVERAGING;
+    return `Lot ${r.baseLot} • M${r.timeframeMinutes} RSI(${r.rsiPeriod}) • Mult ${r.lotMultiplier}x • Basket ${r.basketTpUSD} USD`;
+  }
+  if (modId === 'MOD_TREND_BREAKOUT') {
+    const t = cfg.params.MOD_TREND_BREAKOUT;
+    return `Lot ${t.baseLot} • M${t.timeframeMinutes} Donchian(${t.lookbackBars}) • SL ${t.minSlUSD} USD • RR 1:${t.rrRatio}`;
+  }
+  const rec = cfg.params.MOD_RECOVERY_HEDGE;
+  return `Hedge ${Math.round(rec.hedgeRatio * 100)}% • TP ${rec.hedgeTpUSD} USD • SL ${rec.hedgeSlUSD > 0 ? rec.hedgeSlUSD + ' USD' : 'Lock'} • Exit +${rec.basketExitProfit}`;
 }
 
 function renderDashboard(data) {
@@ -198,8 +206,9 @@ function renderDashboard(data) {
   $('switch-banner').classList.toggle('hidden', !isSwitching);
   if (isSwitching) {
     const destMeta = getModuleMeta(cfg.targetModule);
-    $('switch-banner-desc').textContent =
-      `Kawal ${totalOpen} posisi modul lama hingga 0 sebelum otomatis aktifkan ${destMeta.name}.`;
+    $('switch-banner-desc').textContent = destMeta.instantTakeover
+      ? `Mengambil alih ${totalOpen} posisi secara instan ke ${destMeta.name}...`
+      : `Kawal ${totalOpen} posisi modul lama hingga 0 sebelum otomatis aktifkan ${destMeta.name}.`;
   }
 
   // 4. Active Algorithm Card & Module List
@@ -214,6 +223,12 @@ function renderDashboard(data) {
   listEl.innerHTML = '';
   for (const mod of otherModules) {
     const isTarget = cfg.targetModule === mod.id && isSwitching;
+    const isInstant = Boolean(mod.instantTakeover);
+    const btnClass = isTarget ? 'active-switch' : (isInstant ? 'instant-takeover' : '');
+    const btnText = isTarget
+      ? 'ANTRIAN...'
+      : (isInstant ? 'AMBIL ALIH &rarr;' : 'PAKAI &rarr;');
+
     const row = document.createElement('div');
     row.className = `module-item ${isTarget ? 'pending-switch' : ''}`;
     row.innerHTML = `
@@ -222,15 +237,20 @@ function renderDashboard(data) {
         <span class="mod-title">${mod.name}</span>
         <span class="mod-tag">${mod.shortTag}</span>
       </div>
-      <button type="button" class="btn-pakai ${isTarget ? 'active-switch' : ''}">
-        ${isTarget ? 'ANTRIAN...' : 'PAKAI &rarr;'}
+      <button type="button" class="btn-pakai ${btnClass}">
+        ${btnText}
       </button>
     `;
     row.querySelector('.btn-pakai').addEventListener('click', () => {
       if (isTarget) {
-        patchConfig({ targetModule: activeModId }, `Graceful Switch ke ${mod.name} dibatalkan.`);
+        patchConfig({ targetModule: activeModId }, `Perpindahan ke ${mod.name} dibatalkan.`);
       } else {
-        patchConfig({ targetModule: mod.id }, `Graceful Switch ke ${mod.name} diaktifkan.`);
+        patchConfig(
+          { targetModule: mod.id },
+          isInstant
+            ? `Instant Takeover: ${mod.name} segera mengambil alih posisi aktif!`
+            : `Graceful Switch ke ${mod.name} diaktifkan.`
+        );
       }
     });
     listEl.appendChild(row);
@@ -388,7 +408,7 @@ function openTuneModal() {
         closeModal();
       };
     });
-  } else {
+  } else if (activeModId === 'MOD_RSI_AVERAGING') {
     const r = cfg.params.MOD_RSI_AVERAGING;
     openModal('TUNE • ZS-X RSI AVERAGING', `
       <form id="tune-form" class="modal-body">
@@ -483,6 +503,177 @@ function openTuneModal() {
             }
           }
         }, 'Parameter RSI Smart Averaging diperbarui!');
+        closeModal();
+      };
+    });
+  } else if (activeModId === 'MOD_TREND_BREAKOUT') {
+    const t = cfg.params.MOD_TREND_BREAKOUT;
+    openModal('TUNE • ZS-X TREND BREAKOUT', `
+      <form id="tune-form" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">BASE LOT</label>
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${t.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">TIMEFRAME</label>
+            <select class="select-dark" name="timeframeMinutes">
+              ${[5, 15, 30, 60, 240].map((m) => `<option value="${m}" ${t.timeframeMinutes === m ? 'selected' : ''}>${m >= 60 ? 'H' + (m / 60) : 'M' + m}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="field-label">DONCHIAN BARS</label>
+            <input type="number" min="5" max="200" class="input-dark" name="lookbackBars" value="${t.lookbackBars}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX SPREAD (PTS)</label>
+            <input type="number" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+          </div>
+          <div>
+            <label class="field-label">MIN SL (USD)</label>
+            <input type="number" step="0.5" min="0.5" class="input-dark" name="minSlUSD" value="${t.minSlUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">SL ATR MULT</label>
+            <input type="number" step="0.1" min="0.5" max="10" class="input-dark" name="slAtrMultiplier" value="${t.slAtrMultiplier}" required />
+          </div>
+          <div>
+            <label class="field-label">REWARD : RISK (RR)</label>
+            <input type="number" step="0.1" min="1.0" max="10" class="input-dark" name="rrRatio" value="${t.rrRatio}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX POSISI AKTIF</label>
+            <input type="number" min="1" max="5" class="input-dark" name="maxOpenPositions" value="${t.maxOpenPositions}" required />
+          </div>
+          <div>
+            <label class="field-label">BE TRIGGER (USD)</label>
+            <input type="number" step="0.1" min="0" class="input-dark" name="breakevenTriggerUSD" value="${t.breakevenTriggerUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">BE LOCK (USD)</label>
+            <input type="number" step="0.1" min="0" class="input-dark" name="breakevenLockUSD" value="${t.breakevenLockUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">TRAIL START (USD)</label>
+            <input type="number" step="0.1" min="0" class="input-dark" name="trailingStartUSD" value="${t.trailingStartUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">TRAIL JARAK (USD)</label>
+            <input type="number" step="0.1" min="0.3" class="input-dark" name="trailingDistUSD" value="${t.trailingDistUSD}" required />
+          </div>
+        </div>
+        <label class="toggle-row">
+          <span>Filter Tren EMA (${t.emaPeriod})</span>
+          <input type="checkbox" name="useEmaFilter" ${t.useEmaFilter ? 'checked' : ''} />
+        </label>
+        <p class="helper-note">Single-entry tanpa grid/martingale. Stop Loss keras otomatis geser ke Breakeven lalu mengikuti profit dengan Trailing Stop.</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_TREND_BREAKOUT: {
+              ...t,
+              baseLot: Number(f.get('baseLot')),
+              timeframeMinutes: Number(f.get('timeframeMinutes')),
+              lookbackBars: Number(f.get('lookbackBars')),
+              minSlUSD: Number(f.get('minSlUSD')),
+              slAtrMultiplier: Number(f.get('slAtrMultiplier')),
+              rrRatio: Number(f.get('rrRatio')),
+              maxOpenPositions: Number(f.get('maxOpenPositions')),
+              breakevenTriggerUSD: Number(f.get('breakevenTriggerUSD')),
+              breakevenLockUSD: Number(f.get('breakevenLockUSD')),
+              trailingStartUSD: Number(f.get('trailingStartUSD')),
+              trailingDistUSD: Number(f.get('trailingDistUSD')),
+              useEmaFilter: Boolean(f.get('useEmaFilter'))
+            }
+          }
+        }, 'Parameter Trend Breakout diperbarui!');
+        closeModal();
+      };
+    });
+  } else {
+    const rec = cfg.params.MOD_RECOVERY_HEDGE;
+    const currency = currentState.telemetry?.accountCurrency || 'USC';
+    openModal('TUNE • ZS-X RECOVERY HEDGE', `
+      <form id="tune-form" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">RASIO HEDGE (0.1 - 1.0)</label>
+            <input type="number" step="0.05" min="0.1" max="1.0" class="input-dark" name="hedgeRatio" value="${rec.hedgeRatio}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX HEDGE LOT</label>
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="maxHedgeLot" value="${rec.maxHedgeLot}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX ORDER HEDGE</label>
+            <input type="number" step="1" min="1" max="15" class="input-dark" name="maxHedgeOrders" value="${rec.maxHedgeOrders}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX SPREAD (PTS)</label>
+            <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+          </div>
+          <div>
+            <label class="field-label">TRIGGER LOSS (${currency})</label>
+            <input type="number" step="1" min="0" class="input-dark" name="triggerLossAmount" value="${rec.triggerLossAmount}" required />
+          </div>
+          <div>
+            <label class="field-label">COOLDOWN HEDGE (DTK)</label>
+            <input type="number" step="5" min="5" max="3600" class="input-dark" name="hedgeCooldownSec" value="${rec.hedgeCooldownSec}" required />
+          </div>
+          <div>
+            <label class="field-label">HEDGE TP (USD)</label>
+            <input type="number" step="0.1" min="0.3" class="input-dark" name="hedgeTpUSD" value="${rec.hedgeTpUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">HEDGE SL (USD, 0=LOCK)</label>
+            <input type="number" step="0.1" min="0" class="input-dark" name="hedgeSlUSD" value="${rec.hedgeSlUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">TRIM BUFFER (${currency})</label>
+            <input type="number" step="0.5" min="0" class="input-dark" name="trimBufferAmount" value="${rec.trimBufferAmount}" required />
+          </div>
+          <div>
+            <label class="field-label">BASKET EXIT (+${currency})</label>
+            <input type="number" step="1" min="0" class="input-dark" name="basketExitProfit" value="${rec.basketExitProfit}" required />
+          </div>
+        </div>
+        <p class="helper-note">Profit dari order Hedge masuk ke <strong>Trim Pool</strong> untuk mencicil layer minus terdalam. Jika total seluruh posisi + pool mencapai <strong>Basket Exit</strong>, semua posisi ditutup bersih.</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_RECOVERY_HEDGE: {
+              hedgeRatio: Number(f.get('hedgeRatio')),
+              maxHedgeLot: Number(f.get('maxHedgeLot')),
+              maxHedgeOrders: Number(f.get('maxHedgeOrders')),
+              triggerLossAmount: Number(f.get('triggerLossAmount')),
+              hedgeCooldownSec: Number(f.get('hedgeCooldownSec')),
+              hedgeTpUSD: Number(f.get('hedgeTpUSD')),
+              hedgeSlUSD: Number(f.get('hedgeSlUSD')),
+              trimBufferAmount: Number(f.get('trimBufferAmount')),
+              basketExitProfit: Number(f.get('basketExitProfit'))
+            }
+          }
+        }, 'Parameter Recovery Hedge diperbarui!');
         closeModal();
       };
     });

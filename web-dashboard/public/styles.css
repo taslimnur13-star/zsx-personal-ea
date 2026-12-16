@@ -689,6 +689,18 @@ html, body {
   color: var(--cyan);
 }
 
+.btn-pakai.instant-takeover {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fcd34d;
+}
+
+.btn-pakai.instant-takeover:hover {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: var(--amber);
+  color: #fff;
+}
+
 .graceful-footer {
   display: flex;
   align-items: center;

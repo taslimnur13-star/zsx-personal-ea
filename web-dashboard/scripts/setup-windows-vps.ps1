@@ -175,18 +175,39 @@ notepad C:\ZSX\web-dashboard\.env
 '@
 Set-Content -Path (Join-Path $Desktop '3-LIHAT-PASSWORD-APIKEY.bat') -Value $desktopEnv -Encoding ASCII
 
+$desktopUpdate = @'
+@echo off
+title Update ZS-X Terbaru dari GitHub
+echo Mengunduh versi terbaru ZS-X dari GitHub (.env dan setting tetap aman)...
+powershell -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm https://raw.githubusercontent.com/taslimnur13-star/zsx-personal-ea/main/web-dashboard/scripts/setup-windows-vps.ps1 -OutFile C:\install-zsx.ps1; & C:\install-zsx.ps1"
+pause
+'@
+Set-Content -Path (Join-Path $Desktop '4-UPDATE-ZSX-DARI-GITHUB.bat') -Value $desktopUpdate -Encoding ASCII
+
 # Daftarkan auto-start server saat Windows restart
 $startupDir = [Environment]::GetFolderPath('Startup')
 Copy-Item -Path (Join-Path $BaseDir 'run-server.bat') -Destination (Join-Path $startupDir 'ZSX-Server-AutoStart.bat') -Force
+
+# Hentikan wrapper run-server.bat & node.exe ZS-X lama (jika sedang update) agar versi terbaru langsung aktif
+try {
+    Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*run-server.bat*' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Get-Process -Name 'node' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -like 'C:\ZSX\*' } |
+        Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 1
+} catch {}
 
 Write-Host ''
 Write-Host 'SELESAI! Shortcut sudah dibuat di Desktop Windows:' -ForegroundColor Green
 Write-Host '  1. 1-JALANKAN-ZSX-DASHBOARD.bat  (Nyalakan server + link HTTPS iPad/HP)' -ForegroundColor White
 Write-Host '  2. 2-BUKA-FOLDER-EA-MT5.bat      (Folder file EA untuk di-copy ke MT5)' -ForegroundColor White
 Write-Host '  3. 3-LIHAT-PASSWORD-APIKEY.bat   (Cek/ubah password & API Key)' -ForegroundColor White
+Write-Host '  4. 4-UPDATE-ZSX-DARI-GITHUB.bat  (Update 1 klik ke versi terbaru)' -ForegroundColor White
 Write-Host ''
-Write-Host 'Menjalankan ZS-X Dashboard & Cloudflare Tunnel sekarang...' -ForegroundColor Cyan
+Write-Host 'Menjalankan ZS-X Dashboard Server (Port 3080)...' -ForegroundColor Cyan
 
 Start-Process -FilePath 'cmd.exe' -ArgumentList '/c C:\ZSX\run-server.bat' -WindowStyle Minimized
 Start-Sleep -Seconds 2
-Start-Process -FilePath 'cmd.exe' -ArgumentList '/k C:\ZSX\run-tunnel.bat'
+Write-Host 'Server ZS-X sudah aktif di Port 3080! (Akses via IP Port Forwarding atau jalankan run-tunnel.bat)' -ForegroundColor Green

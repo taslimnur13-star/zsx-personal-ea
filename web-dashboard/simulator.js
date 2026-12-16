@@ -153,22 +153,28 @@ async function tick() {
       return;
     }
 
-    // Graceful Switch
+    // Graceful Switch (atau Instant Takeover khusus ke MOD_RECOVERY_HEDGE)
     if (activeModule !== targetModule) {
       pendingCount = 0;
-      const targetLabel = targetModule === 'MOD_RSI_AVERAGING' ? 'ZS-X RSI AVERAGING' : 'ZS-X GRID SCALPER';
-      if (totalOpen === 0) {
+      const LABELS = {
+        MOD_GRID_SCALPER: 'ZS-X GRID SCALPER',
+        MOD_RSI_AVERAGING: 'ZS-X RSI AVERAGING',
+        MOD_TREND_BREAKOUT: 'ZS-X TREND BREAKOUT',
+        MOD_RECOVERY_HEDGE: 'ZS-X RECOVERY HEDGE'
+      };
+      const targetLabel = LABELS[targetModule] || targetModule;
+      const instantTakeover = targetModule === 'MOD_RECOVERY_HEDGE';
+      if (totalOpen === 0 || instantTakeover) {
         activeModule = targetModule;
-        trimProfitPool = 0;
+        if (totalOpen === 0) trimProfitPool = 0;
         state = 'RUNNING';
         stateLabel = 'ONLINE (AKTIF)';
-        stateReason = `Beralih ke ${targetLabel}`;
-        console.log(`[SIM] Graceful Switch selesai -> ${targetLabel}`);
+        stateReason = `${instantTakeover ? 'Instant Takeover' : 'Beralih'} ke ${targetLabel}`;
+        console.log(`[SIM] Switch selesai -> ${targetLabel}`);
       } else {
         state = 'SWITCHING';
         stateLabel = 'GRACEFUL SWITCH';
         stateReason = `Kawal ${totalOpen} posisi sebelum ganti ke ${targetLabel}`;
-        // Simulasikan posisi berangsur TP saat Graceful Switch
         if (openBuy.length > 0) {
           openBuy.pop();
           todayProfit += 3.0;
@@ -241,7 +247,7 @@ async function tick() {
       } else if (openSell.length > 1 && Math.random() < 0.4) {
         openSell.pop();
       }
-    } else {
+    } else if (activeModule === 'MOD_RSI_AVERAGING') {
       const rp = cfg.params.MOD_RSI_AVERAGING;
       pendingCount = 0;
       if (openBuy.length === 0 && Math.random() < 0.35) {
@@ -251,6 +257,33 @@ async function tick() {
         todayProfit += gain;
         balance += gain;
         openBuy = [];
+      }
+    } else if (activeModule === 'MOD_TREND_BREAKOUT') {
+      const tp = cfg.params.MOD_TREND_BREAKOUT;
+      pendingCount = 0;
+      if (openBuy.length + openSell.length === 0 && Math.random() < 0.3) {
+        openBuy.push({ entry: ask, lot: tp.baseLot });
+      } else if (openBuy.length > 0 && Math.random() < 0.4) {
+        const gain = Number((tp.baseLot * 100 * tp.minSlUSD * 1.5).toFixed(2));
+        todayProfit += gain;
+        balance += gain;
+        openBuy = [];
+      }
+    } else if (activeModule === 'MOD_RECOVERY_HEDGE') {
+      pendingCount = 0;
+      if (totalOpen === 0) {
+        stateReason = 'Recovery Standby (0 posisi terbuka)';
+      } else {
+        stateReason = `Recovery aktif mengawal ${totalOpen} posisi (Trim Pool ${trimProfitPool.toFixed(1)} USC)`;
+        if (openBuy.length > 0 && Math.random() < 0.4) {
+          openBuy.pop();
+          todayProfit += 4.5;
+          balance += 4.5;
+        } else if (openSell.length > 0 && Math.random() < 0.4) {
+          openSell.pop();
+          todayProfit += 4.5;
+          balance += 4.5;
+        }
       }
     }
   } catch (err) {

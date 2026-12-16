@@ -137,6 +137,39 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.rsi.basketTpUSC         = ZSX_JsonGetDouble(rsiObj, "basketTpUSC", cfg.rsi.basketTpUSC);
          cfg.rsi.allowRecoveryInSafe = ZSX_JsonGetBool(rsiObj, "allowRecoveryInSafe", cfg.rsi.allowRecoveryInSafe);
       }
+
+      string trendObj = ZSX_JsonGetObject(paramsObj, "MOD_TREND_BREAKOUT");
+      if(trendObj != "")
+      {
+         cfg.trend.baseLot             = ZSX_JsonGetDouble(trendObj, "baseLot", cfg.trend.baseLot);
+         cfg.trend.timeframeMinutes    = ZSX_JsonGetInt(trendObj, "timeframeMinutes", cfg.trend.timeframeMinutes);
+         cfg.trend.lookbackBars        = ZSX_JsonGetInt(trendObj, "lookbackBars", cfg.trend.lookbackBars);
+         cfg.trend.useEmaFilter        = ZSX_JsonGetBool(trendObj, "useEmaFilter", cfg.trend.useEmaFilter);
+         cfg.trend.emaPeriod           = ZSX_JsonGetInt(trendObj, "emaPeriod", cfg.trend.emaPeriod);
+         cfg.trend.atrPeriod           = ZSX_JsonGetInt(trendObj, "atrPeriod", cfg.trend.atrPeriod);
+         cfg.trend.slAtrMultiplier     = ZSX_JsonGetDouble(trendObj, "slAtrMultiplier", cfg.trend.slAtrMultiplier);
+         cfg.trend.minSlUSD            = ZSX_JsonGetDouble(trendObj, "minSlUSD", cfg.trend.minSlUSD);
+         cfg.trend.rrRatio             = ZSX_JsonGetDouble(trendObj, "rrRatio", cfg.trend.rrRatio);
+         cfg.trend.breakevenTriggerUSD = ZSX_JsonGetDouble(trendObj, "breakevenTriggerUSD", cfg.trend.breakevenTriggerUSD);
+         cfg.trend.breakevenLockUSD    = ZSX_JsonGetDouble(trendObj, "breakevenLockUSD", cfg.trend.breakevenLockUSD);
+         cfg.trend.trailingStartUSD    = ZSX_JsonGetDouble(trendObj, "trailingStartUSD", cfg.trend.trailingStartUSD);
+         cfg.trend.trailingDistUSD     = ZSX_JsonGetDouble(trendObj, "trailingDistUSD", cfg.trend.trailingDistUSD);
+         cfg.trend.maxOpenPositions    = ZSX_JsonGetInt(trendObj, "maxOpenPositions", cfg.trend.maxOpenPositions);
+      }
+
+      string recObj = ZSX_JsonGetObject(paramsObj, "MOD_RECOVERY_HEDGE");
+      if(recObj != "")
+      {
+         cfg.recovery.hedgeRatio        = ZSX_JsonGetDouble(recObj, "hedgeRatio", cfg.recovery.hedgeRatio);
+         cfg.recovery.maxHedgeLot       = ZSX_JsonGetDouble(recObj, "maxHedgeLot", cfg.recovery.maxHedgeLot);
+         cfg.recovery.maxHedgeOrders    = ZSX_JsonGetInt(recObj, "maxHedgeOrders", cfg.recovery.maxHedgeOrders);
+         cfg.recovery.triggerLossAmount = ZSX_JsonGetDouble(recObj, "triggerLossAmount", cfg.recovery.triggerLossAmount);
+         cfg.recovery.hedgeTpUSD        = ZSX_JsonGetDouble(recObj, "hedgeTpUSD", cfg.recovery.hedgeTpUSD);
+         cfg.recovery.hedgeSlUSD        = ZSX_JsonGetDouble(recObj, "hedgeSlUSD", cfg.recovery.hedgeSlUSD);
+         cfg.recovery.hedgeCooldownSec  = ZSX_JsonGetInt(recObj, "hedgeCooldownSec", cfg.recovery.hedgeCooldownSec);
+         cfg.recovery.trimBufferAmount  = ZSX_JsonGetDouble(recObj, "trimBufferAmount", cfg.recovery.trimBufferAmount);
+         cfg.recovery.basketExitProfit  = ZSX_JsonGetDouble(recObj, "basketExitProfit", cfg.recovery.basketExitProfit);
+      }
    }
 
    // Pending emergency command

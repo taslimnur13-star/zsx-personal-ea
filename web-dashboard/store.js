@@ -12,6 +12,7 @@ const MODULE_META = [
     code: '01',
     name: 'ZS-X GRID SCALPER',
     shortTag: 'SIDEWAYS / AUTO-TRIM',
+    instantTakeover: false,
     description: 'Dual-Side Pending Limit Grid dengan Auto-Trim pemotong layer terjauh. Cocok untuk sesi Asia & market berayun.'
   },
   {
@@ -19,9 +20,28 @@ const MODULE_META = [
     code: '02',
     name: 'ZS-X RSI AVERAGING',
     shortTag: 'DYNAMIC ATR / BASKET TP',
+    instantTakeover: false,
     description: 'Entry selektif RSI + filter tren EMA, jarak averaging dinamis mengikuti ATR, dan penutupan serentak Basket TP.'
+  },
+  {
+    id: 'MOD_TREND_BREAKOUT',
+    code: '03',
+    name: 'ZS-X TREND BREAKOUT',
+    shortTag: 'NON-GRID / SL + TRAILING',
+    instantTakeover: false,
+    description: 'Single-entry Donchian Breakout + EMA + ATR Stop Loss keras, Auto-Breakeven, dan Trailing Stop. Aman untuk sesi US & tren kencang.'
+  },
+  {
+    id: 'MOD_RECOVERY_HEDGE',
+    code: '04',
+    name: 'ZS-X RECOVERY HEDGE',
+    shortTag: 'AMBIL ALIH INSTAN / HEDGE + TRIM',
+    instantTakeover: true,
+    description: 'Mengambil alih posisi floating secara instan, memasang hedge terukur, mencicil layer minus terjauh lewat profit pool, dan Basket Exit.'
   }
 ];
+
+const VALID_MODULE_IDS = new Set(MODULE_META.map((m) => m.id));
 
 function createDefaultState() {
   return {
@@ -29,7 +49,7 @@ function createDefaultState() {
       power: true,
       stopMode: 'SAFE', // 'SAFE' | 'HARD_LOCK'
       targetModule: 'MOD_GRID_SCALPER',
-      maxSpreadPoints: 80,
+      maxSpreadPoints: 400,
       dailyTarget: {
         enabled: true,
         targetUSC: 1000
@@ -73,6 +93,33 @@ function createDefaultState() {
           basketTpUSD: 1.2,
           basketTpUSC: 0,
           allowRecoveryInSafe: true
+        },
+        MOD_TREND_BREAKOUT: {
+          baseLot: 0.03,
+          timeframeMinutes: 15,
+          lookbackBars: 20,
+          useEmaFilter: true,
+          emaPeriod: 100,
+          atrPeriod: 14,
+          slAtrMultiplier: 1.8,
+          minSlUSD: 3.0,
+          rrRatio: 2.5,
+          breakevenTriggerUSD: 2.5,
+          breakevenLockUSD: 0.3,
+          trailingStartUSD: 4.0,
+          trailingDistUSD: 2.0,
+          maxOpenPositions: 1
+        },
+        MOD_RECOVERY_HEDGE: {
+          hedgeRatio: 0.5,
+          maxHedgeLot: 0.3,
+          maxHedgeOrders: 3,
+          triggerLossAmount: 50,
+          hedgeTpUSD: 2.5,
+          hedgeSlUSD: 3.5,
+          hedgeCooldownSec: 30,
+          trimBufferAmount: 1.0,
+          basketExitProfit: 5.0
         }
       }
     },
@@ -84,7 +131,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard siap. Menunggu sinkronisasi dari MT5 Master EA.'
+        message: 'Sistem ZS-X Personal Dashboard (4 Modul) siap. Menunggu sinkronisasi dari MT5 Master EA.'
       }
     ]
   };
@@ -195,11 +242,12 @@ class StateStore {
       }
     }
 
-    if (patch.targetModule === 'MOD_GRID_SCALPER' || patch.targetModule === 'MOD_RSI_AVERAGING') {
+    if (VALID_MODULE_IDS.has(patch.targetModule)) {
       if (patch.targetModule !== cfg.targetModule) {
         cfg.targetModule = patch.targetModule;
         const meta = MODULE_META.find((m) => m.id === cfg.targetModule);
-        changes.push(`Graceful Switch diminta -> ${meta ? meta.name : cfg.targetModule}`);
+        const modeTxt = meta?.instantTakeover ? 'Instant Takeover' : 'Graceful Switch';
+        changes.push(`${modeTxt} diminta -> ${meta ? meta.name : cfg.targetModule}`);
       }
     }
 
@@ -216,9 +264,9 @@ class StateStore {
         cfg.dailyTarget.enabled = patch.dailyTarget.enabled;
       }
       if (patch.dailyTarget.targetUSC !== undefined) {
-        cfg.dailyTarget.targetUSC = clampNum(patch.dailyTarget.targetUSC, 10, 10000000, cfg.dailyTarget.targetUSC);
+        cfg.dailyTarget.targetUSC = clampNum(patch.dailyTarget.targetUSC, 10, 100000000, cfg.dailyTarget.targetUSC);
       }
-      changes.push(`Target Harian: ${cfg.dailyTarget.enabled ? cfg.dailyTarget.targetUSC + ' USC' : 'NONAKTIF'}`);
+      changes.push(`Target Harian: ${cfg.dailyTarget.enabled ? cfg.dailyTarget.targetUSC : 'NONAKTIF'}`);
     }
 
     if (patch.equityGuard && typeof patch.equityGuard === 'object') {
@@ -261,7 +309,7 @@ class StateStore {
         g.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 100, g.maxOpenPerSide);
         if (typeof inc.autoTrimEnabled === 'boolean') g.autoTrimEnabled = inc.autoTrimEnabled;
         g.autoTrimMinLayers = clampInt(inc.autoTrimMinLayers, 2, 50, g.autoTrimMinLayers);
-        g.autoTrimBufferUSC = clampNum(inc.autoTrimBufferUSC, 0, 10000, g.autoTrimBufferUSC);
+        g.autoTrimBufferUSC = clampNum(inc.autoTrimBufferUSC, 0, 100000, g.autoTrimBufferUSC);
         changes.push(`TUNE Grid Scalper disimpan (Lot ${g.baseLot}, Step ${g.gridStepUSD} USD, TP ${g.takeProfitUSD} USD)`);
       }
 
@@ -284,9 +332,46 @@ class StateStore {
         r.maxLot = clampNum(inc.maxLot, 0.01, 100, r.maxLot);
         r.maxLayersPerSide = clampInt(inc.maxLayersPerSide, 1, 30, r.maxLayersPerSide);
         r.basketTpUSD = clampNum(inc.basketTpUSD, 0.1, 100, r.basketTpUSD);
-        r.basketTpUSC = clampNum(inc.basketTpUSC, 0, 100000, r.basketTpUSC);
+        r.basketTpUSC = clampNum(inc.basketTpUSC, 0, 1000000, r.basketTpUSC);
         if (typeof inc.allowRecoveryInSafe === 'boolean') r.allowRecoveryInSafe = inc.allowRecoveryInSafe;
         changes.push(`TUNE RSI Averaging disimpan (Lot ${r.baseLot}, M${r.timeframeMinutes}, Mult ${r.lotMultiplier}x)`);
+      }
+
+      if (patch.params.MOD_TREND_BREAKOUT && typeof patch.params.MOD_TREND_BREAKOUT === 'object') {
+        const t = cfg.params.MOD_TREND_BREAKOUT;
+        const inc = patch.params.MOD_TREND_BREAKOUT;
+        t.baseLot = clampNum(inc.baseLot, 0.01, 50, t.baseLot);
+        if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
+          t.timeframeMinutes = Number(inc.timeframeMinutes);
+        }
+        t.lookbackBars = clampInt(inc.lookbackBars, 5, 200, t.lookbackBars);
+        if (typeof inc.useEmaFilter === 'boolean') t.useEmaFilter = inc.useEmaFilter;
+        t.emaPeriod = clampInt(inc.emaPeriod, 10, 500, t.emaPeriod);
+        t.atrPeriod = clampInt(inc.atrPeriod, 2, 100, t.atrPeriod);
+        t.slAtrMultiplier = clampNum(inc.slAtrMultiplier, 0.5, 10, t.slAtrMultiplier);
+        t.minSlUSD = clampNum(inc.minSlUSD, 0.5, 100, t.minSlUSD);
+        t.rrRatio = clampNum(inc.rrRatio, 1.0, 10, t.rrRatio);
+        t.breakevenTriggerUSD = clampNum(inc.breakevenTriggerUSD, 0, 100, t.breakevenTriggerUSD);
+        t.breakevenLockUSD = clampNum(inc.breakevenLockUSD, 0, 50, t.breakevenLockUSD);
+        t.trailingStartUSD = clampNum(inc.trailingStartUSD, 0, 100, t.trailingStartUSD);
+        t.trailingDistUSD = clampNum(inc.trailingDistUSD, 0.3, 100, t.trailingDistUSD);
+        t.maxOpenPositions = clampInt(inc.maxOpenPositions, 1, 5, t.maxOpenPositions);
+        changes.push(`TUNE Trend Breakout disimpan (Lot ${t.baseLot}, M${t.timeframeMinutes}, RR 1:${t.rrRatio})`);
+      }
+
+      if (patch.params.MOD_RECOVERY_HEDGE && typeof patch.params.MOD_RECOVERY_HEDGE === 'object') {
+        const rec = cfg.params.MOD_RECOVERY_HEDGE;
+        const inc = patch.params.MOD_RECOVERY_HEDGE;
+        rec.hedgeRatio = clampNum(inc.hedgeRatio, 0.1, 1.0, rec.hedgeRatio);
+        rec.maxHedgeLot = clampNum(inc.maxHedgeLot, 0.01, 50, rec.maxHedgeLot);
+        rec.maxHedgeOrders = clampInt(inc.maxHedgeOrders, 1, 15, rec.maxHedgeOrders);
+        rec.triggerLossAmount = clampNum(inc.triggerLossAmount, 0, 10000000, rec.triggerLossAmount);
+        rec.hedgeTpUSD = clampNum(inc.hedgeTpUSD, 0.3, 100, rec.hedgeTpUSD);
+        rec.hedgeSlUSD = clampNum(inc.hedgeSlUSD, 0, 100, rec.hedgeSlUSD);
+        rec.hedgeCooldownSec = clampInt(inc.hedgeCooldownSec, 5, 3600, rec.hedgeCooldownSec);
+        rec.trimBufferAmount = clampNum(inc.trimBufferAmount, 0, 1000000, rec.trimBufferAmount);
+        rec.basketExitProfit = clampNum(inc.basketExitProfit, 0, 10000000, rec.basketExitProfit);
+        changes.push(`TUNE Recovery Hedge disimpan (Rasio ${Math.round(rec.hedgeRatio * 100)}%, TP ${rec.hedgeTpUSD} USD, Exit +${rec.basketExitProfit})`);
       }
     }
 
@@ -309,7 +394,6 @@ class StateStore {
     };
 
     if (type === 'CLOSE_ALL') {
-      // Langsung matikan power & kunci penuh agar EA tidak membuka posisi baru setelah Close All
       this.state.config.power = false;
       this.state.config.stopMode = 'HARD_LOCK';
       this.addLog('warn', 'Perintah darurat CLOSE ALL dikirim ke MT5 (System Core dikunci).');
@@ -324,6 +408,9 @@ class StateStore {
   ingestTelemetry(payload) {
     const prev = this.state.telemetry;
     const now = Date.now();
+
+    const activeMod = VALID_MODULE_IDS.has(payload.activeModule) ? payload.activeModule : 'MOD_GRID_SCALPER';
+    const targetMod = VALID_MODULE_IDS.has(payload.targetModule) ? payload.targetModule : 'MOD_GRID_SCALPER';
 
     const clean = {
       accountNumber: Number(payload.accountNumber) || 0,
@@ -344,8 +431,8 @@ class StateStore {
       openBuyLots: Number(payload.openBuyLots) || 0,
       openSellLots: Number(payload.openSellLots) || 0,
       trimProfitPool: Number(payload.trimProfitPool) || 0,
-      activeModule: payload.activeModule === 'MOD_RSI_AVERAGING' ? 'MOD_RSI_AVERAGING' : 'MOD_GRID_SCALPER',
-      targetModule: payload.targetModule === 'MOD_RSI_AVERAGING' ? 'MOD_RSI_AVERAGING' : 'MOD_GRID_SCALPER',
+      activeModule: activeMod,
+      targetModule: targetMod,
       state: String(payload.state || 'RUNNING').slice(0, 32),
       stateLabel: String(payload.stateLabel || 'ONLINE').slice(0, 64),
       stateReason: String(payload.stateReason || '').slice(0, 160),
@@ -354,13 +441,13 @@ class StateStore {
       receivedAt: now
     };
 
-    // Deteksi transisi penting untuk dicatat di log aktivitas
     if (!prev) {
       this.addLog('success', `MT5 terhubung: Akun #${clean.accountNumber} (${clean.symbol}, Balance ${clean.balance.toFixed(2)} ${clean.accountCurrency}).`);
     } else {
       if (prev.activeModule !== clean.activeModule) {
         const meta = MODULE_META.find((m) => m.id === clean.activeModule);
-        this.addLog('success', `Graceful Switch selesai! Modul aktif sekarang: ${meta ? meta.name : clean.activeModule}.`);
+        const switchLabel = meta?.instantTakeover ? 'Instant Takeover aktif' : 'Graceful Switch selesai';
+        this.addLog('success', `${switchLabel}! Modul aktif sekarang: ${meta ? meta.name : clean.activeModule}.`);
       }
       if (!prev.equityGuardTriggered && clean.equityGuardTriggered) {
         this.addLog('danger', `EQUITY GUARD AKTIF! ${clean.stateReason || 'Batas Max Drawdown tersentuh.'}`);
@@ -370,7 +457,6 @@ class StateStore {
       }
     }
 
-    // Hapus pendingCommand jika EA sudah konfirmasi eksekusi
     if (this.state.pendingCommand && clean.lastAckCommandId >= this.state.pendingCommand.id) {
       this.addLog('success', `Perintah ${this.state.pendingCommand.type} dikonfirmasi selesai oleh MT5.`);
       this.state.pendingCommand = null;

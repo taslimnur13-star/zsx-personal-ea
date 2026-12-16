@@ -1,11 +1,12 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
 //|           ZS-X Personal Multi-Module Master EA for MT5           |
-//|   Modul 1: Grid Limit Scalper | Modul 2: RSI Smart Averaging     |
+//|   01: Grid Limit Scalper     | 02: RSI Smart Averaging           |
+//|   03: Trend Breakout (SL/TS) | 04: Recovery Hedge (Takeover)     |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "1.00"
-#property description "Master EA Multi-Modul (Grid Limit Scalper & RSI Smart Averaging) dengan Graceful Switch, Mode Aman, Equity Guard & Web Dashboard Sync."
+#property version   "1.10"
+#property description "Master EA 4-Modul (Grid Scalper, RSI Averaging, Trend Breakout, Recovery Hedge) dengan Graceful Switch, Mode Aman, Equity Guard & Web Dashboard Sync."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -14,6 +15,8 @@
 #include "modules/ZSX_ApiSync.mqh"
 #include "modules/ZSX_ModGridScalper.mqh"
 #include "modules/ZSX_ModRsiAveraging.mqh"
+#include "modules/ZSX_ModTrendBreakout.mqh"
+#include "modules/ZSX_ModRecoveryHedge.mqh"
 #include "modules/ZSX_Hud.mqh"
 
 //--- 1. Koneksi Web Dashboard
@@ -25,22 +28,22 @@ input int    InpHttpTimeoutMs   = 3000;                        // Timeout HTTP W
 
 //--- 2. Pengaturan Umum & Risiko (juga dipakai untuk Strategy Tester)
 input group "=== 2. PENGATURAN UMUM & PROTEKSI ==="
-input long                  InpMagicNumber        = 202607;             // Magic Number EA
-input ENUM_ZSX_MODULE       InpInitialModule      = MOD_GRID_SCALPER;   // Modul Awal
-input double                InpMaxSpreadPoints    = 80.0;               // Max Spread (points)
-input int                   InpSlippagePoints     = 30;                 // Max Slippage (points)
-input bool                  InpDailyTargetEnabled = true;               // Aktifkan Target Profit Harian
-input double                InpDailyTargetUSC     = 1000.0;             // Target Profit Harian (USC)
-input bool                  InpEquityGuardEnabled = true;               // Aktifkan Equity Guard (Max DD)
-input double                InpEquityGuardMaxDD   = 25.0;               // Max Drawdown (%)
+input long                  InpMagicNumber        = 202607;               // Magic Number EA
+input ENUM_ZSX_MODULE       InpInitialModule      = MOD_GRID_SCALPER;     // Modul Awal
+input double                InpMaxSpreadPoints    = 400.0;                // Max Spread (points - Exness 3 digit: 400)
+input int                   InpSlippagePoints     = 30;                   // Max Slippage (points)
+input bool                  InpDailyTargetEnabled = true;                 // Aktifkan Target Profit Harian
+input double                InpDailyTargetUSC     = 1000.0;               // Target Profit Harian (USC)
+input bool                  InpEquityGuardEnabled = true;                 // Aktifkan Equity Guard (Max DD)
+input double                InpEquityGuardMaxDD   = 25.0;                 // Max Drawdown (%)
 input ENUM_ZSX_GUARD_ACTION InpEquityGuardAction  = GUARD_CLOSE_AND_LOCK; // Aksi saat Equity Guard aktif
-input bool                  InpScheduleEnabled    = false;              // Aktifkan Jadwal ON/OFF
-input int                   InpUtcOffsetHours     = 7;                  // Zona Waktu (7 = WIB)
-input string                InpScheduleStart      = "07:00";            // Jam Mulai (HH:MM)
-input string                InpScheduleEnd        = "19:00";            // Jam Selesai (HH:MM)
+input bool                  InpScheduleEnabled    = false;                // Aktifkan Jadwal ON/OFF
+input int                   InpUtcOffsetHours     = 7;                    // Zona Waktu (7 = WIB)
+input string                InpScheduleStart      = "07:00";              // Jam Mulai (HH:MM)
+input string                InpScheduleEnd        = "19:00";              // Jam Selesai (HH:MM)
 
-//--- 3. Modul 1: Grid Limit Scalper
-input group "=== 3. MODUL 1: GRID LIMIT SCALPER ==="
+//--- 3. Modul 01: Grid Limit Scalper
+input group "=== 3. MODUL 01: GRID LIMIT SCALPER ==="
 input double InpGridBaseLot           = 0.03; // Lot per Grid Level
 input double InpGridStepUSD           = 1.00; // Jarak Grid (satuan harga Gold, misal 1.00)
 input double InpGridTpUSD             = 1.00; // Take Profit per Level (satuan harga Gold)
@@ -50,8 +53,8 @@ input bool   InpGridAutoTrim          = true; // Aktifkan Auto-Trim (Potong Laye
 input int    InpGridAutoTrimMinLayers = 6;    // Mulai Auto-Trim jika Layer >=
 input double InpGridAutoTrimBufferUSC = 1.0;  // Buffer Profit Surplus Auto-Trim (USC)
 
-//--- 4. Modul 2: RSI Smart Averaging
-input group "=== 4. MODUL 2: RSI SMART AVERAGING ==="
+//--- 4. Modul 02: RSI Smart Averaging
+input group "=== 4. MODUL 02: RSI SMART AVERAGING ==="
 input double InpRsiBaseLot             = 0.03;  // Lot Awal Layer 1
 input int    InpRsiTimeframeMin        = 5;     // Timeframe Indikator (1, 5, 15, 30, 60)
 input int    InpRsiPeriod              = 14;    // Periode RSI
@@ -66,13 +69,44 @@ input double InpRsiLotMultiplier       = 1.25;  // Pengali Lot Halus (disarankan
 input double InpRsiMaxLot              = 0.25;  // Batas Lot Maksimal per Layer
 input int    InpRsiMaxLayersPerSide    = 10;    // Maksimal Layer per Sisi
 input double InpRsiBasketTpUSD         = 1.20;  // Basket TP dari Harga Rata-Rata (USD)
-input double InpRsiBasketTpUSC         = 0.0;   // Target Basket TP Nominal USC (0 = pakai USD)
+input double InpRsiBasketTpUSC         = 0.0;   // Target Basket TP Nominal (0 = pakai USD)
 input bool   InpRsiAllowRecoveryInSafe = true;  // Izinkan Recovery Layer saat Mode Aman
+
+//--- 5. Modul 03: Trend Breakout (Non-Grid, SL + Breakeven + Trailing)
+input group "=== 5. MODUL 03: TREND BREAKOUT ==="
+input double InpTrendBaseLot          = 0.03; // Lot Single-Entry
+input int    InpTrendTimeframeMin     = 15;   // Timeframe Breakout (5, 15, 30, 60)
+input int    InpTrendLookbackBars     = 20;   // Jumlah Candle Donchian High/Low
+input bool   InpTrendUseEmaFilter     = true; // Filter Arah Tren dengan EMA
+input int    InpTrendEmaPeriod        = 100;  // Periode EMA Filter
+input int    InpTrendAtrPeriod        = 14;   // Periode ATR untuk SL Dinamis
+input double InpTrendSlAtrMult        = 1.8;  // Pengali ATR untuk Stop Loss
+input double InpTrendMinSlUSD         = 3.00; // Jarak SL Minimal (USD)
+input double InpTrendRrRatio          = 2.5;  // Rasio Reward:Risk (TP = SL x Rasio)
+input double InpTrendBeTriggerUSD     = 2.50; // Profit Trigger Auto-Breakeven (USD)
+input double InpTrendBeLockUSD        = 0.30; // Profit Terkunci saat Breakeven (USD)
+input double InpTrendTrailStartUSD    = 4.00; // Profit Trigger Trailing Stop (USD)
+input double InpTrendTrailDistUSD     = 2.00; // Jarak Trailing SL (USD)
+input int    InpTrendMaxOpenPos       = 1;    // Maksimal Posisi Trend Aktif
+
+//--- 6. Modul 04: Recovery Hedge (Instant Takeover + Hedge + Step-Trim)
+input group "=== 6. MODUL 04: RECOVERY HEDGE ==="
+input double InpRecHedgeRatio         = 0.50; // Rasio Lot Hedge (0.5 = 50% dari selisih lot)
+input double InpRecMaxHedgeLot        = 0.30; // Batas Lot Maksimal per Order Hedge
+input int    InpRecMaxHedgeOrders     = 3;    // Maksimal Order Hedge Aktif
+input double InpRecTriggerLoss        = 50.0; // Mulai Hedge jika Floating <= -angka ini (0 = langsung)
+input double InpRecHedgeTpUSD         = 2.50; // Take Profit Order Hedge ke Trim Pool (USD)
+input double InpRecHedgeSlUSD         = 3.50; // Stop Loss Order Hedge (0 = Pure Lock tanpa SL)
+input int    InpRecHedgeCooldownSec   = 30;   // Jeda antar Order Hedge (detik)
+input double InpRecTrimBuffer         = 1.0;  // Buffer Surplus sebelum Pangkas Layer Terjauh
+input double InpRecBasketExitProfit   = 5.0;  // Tutup Semua Serentak jika Total Profit >= angka ini
 
 //--- Global Objects & State
 CTrade            g_trade;
 CModGridScalper   g_modGrid;
 CModRsiAveraging  g_modRsi;
+CModTrendBreakout g_modTrend;
+CModRecoveryHedge g_modRecovery;
 
 ZSXRemoteConfig   g_cfg;
 ZSXTelemetry      g_tel;
@@ -136,6 +170,31 @@ void LoadDefaultConfigFromInputs()
    g_cfg.rsi.basketTpUSD         = InpRsiBasketTpUSD;
    g_cfg.rsi.basketTpUSC         = InpRsiBasketTpUSC;
    g_cfg.rsi.allowRecoveryInSafe = InpRsiAllowRecoveryInSafe;
+
+   g_cfg.trend.baseLot             = InpTrendBaseLot;
+   g_cfg.trend.timeframeMinutes    = InpTrendTimeframeMin;
+   g_cfg.trend.lookbackBars        = InpTrendLookbackBars;
+   g_cfg.trend.useEmaFilter        = InpTrendUseEmaFilter;
+   g_cfg.trend.emaPeriod           = InpTrendEmaPeriod;
+   g_cfg.trend.atrPeriod           = InpTrendAtrPeriod;
+   g_cfg.trend.slAtrMultiplier     = InpTrendSlAtrMult;
+   g_cfg.trend.minSlUSD            = InpTrendMinSlUSD;
+   g_cfg.trend.rrRatio             = InpTrendRrRatio;
+   g_cfg.trend.breakevenTriggerUSD = InpTrendBeTriggerUSD;
+   g_cfg.trend.breakevenLockUSD    = InpTrendBeLockUSD;
+   g_cfg.trend.trailingStartUSD    = InpTrendTrailStartUSD;
+   g_cfg.trend.trailingDistUSD     = InpTrendTrailDistUSD;
+   g_cfg.trend.maxOpenPositions    = InpTrendMaxOpenPos;
+
+   g_cfg.recovery.hedgeRatio        = InpRecHedgeRatio;
+   g_cfg.recovery.maxHedgeLot       = InpRecMaxHedgeLot;
+   g_cfg.recovery.maxHedgeOrders    = InpRecMaxHedgeOrders;
+   g_cfg.recovery.triggerLossAmount = InpRecTriggerLoss;
+   g_cfg.recovery.hedgeTpUSD        = InpRecHedgeTpUSD;
+   g_cfg.recovery.hedgeSlUSD        = InpRecHedgeSlUSD;
+   g_cfg.recovery.hedgeCooldownSec  = InpRecHedgeCooldownSec;
+   g_cfg.recovery.trimBufferAmount  = InpRecTrimBuffer;
+   g_cfg.recovery.basketExitProfit  = InpRecBasketExitProfit;
 
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
@@ -236,6 +295,10 @@ void ExecuteActiveModule(const bool manageOnly, const bool spreadOk)
       g_modGrid.OnTick(g_trade, g_cfg.grid, manageOnly, spreadOk, g_trimProfitPool);
    else if(g_activeModule == MOD_RSI_AVERAGING)
       g_modRsi.OnTick(g_trade, g_cfg.rsi, manageOnly, spreadOk);
+   else if(g_activeModule == MOD_TREND_BREAKOUT)
+      g_modTrend.OnTick(g_trade, g_cfg.trend, manageOnly, spreadOk);
+   else if(g_activeModule == MOD_RECOVERY_HEDGE)
+      g_modRecovery.OnTick(g_trade, g_cfg.recovery, manageOnly, spreadOk, g_trimProfitPool);
 }
 
 //+------------------------------------------------------------------+
@@ -255,7 +318,7 @@ int OnInit()
    if(!MQLInfoInteger(MQL_TESTER) && GlobalVariableCheck(g_gvModuleKey))
    {
       int savedMod = (int)GlobalVariableGet(g_gvModuleKey);
-      if(savedMod == (int)MOD_GRID_SCALPER || savedMod == (int)MOD_RSI_AVERAGING)
+      if(savedMod >= (int)MOD_GRID_SCALPER && savedMod <= (int)MOD_RECOVERY_HEDGE)
       {
          g_activeModule     = (ENUM_ZSX_MODULE)savedMod;
          g_cfg.targetModule = g_activeModule;
@@ -268,6 +331,8 @@ int OnInit()
 
    g_modGrid.Init(_Symbol, InpMagicNumber);
    g_modRsi.Init(_Symbol, InpMagicNumber);
+   g_modTrend.Init(_Symbol, InpMagicNumber);
+   g_modRecovery.Init(_Symbol, InpMagicNumber);
 
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
    g_tel.lastSyncTime   = 0;
@@ -288,7 +353,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v1.10 aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -300,6 +365,7 @@ void OnDeinit(const int reason)
 {
    EventKillTimer();
    g_modRsi.Deinit();
+   g_modTrend.Deinit();
    Comment("");
 }
 
@@ -323,7 +389,7 @@ void OnTimer()
 }
 
 //+------------------------------------------------------------------+
-//| Catat profit realized Grid untuk kolam Auto-Trim                 |
+//| Catat profit realized untuk kolam Auto-Trim (Grid & Recovery)    |
 //+------------------------------------------------------------------+
 void OnTradeTransaction(const MqlTradeTransaction &trans,
                         const MqlTradeRequest &request,
@@ -332,7 +398,9 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    if(trans.type != TRADE_TRANSACTION_DEAL_ADD || trans.deal == 0)
       return;
 
-   if(g_activeModule != MOD_GRID_SCALPER || !g_cfg.grid.autoTrimEnabled)
+   bool trackPool = ((g_activeModule == MOD_GRID_SCALPER && g_cfg.grid.autoTrimEnabled) ||
+                     g_activeModule == MOD_RECOVERY_HEDGE);
+   if(!trackPool)
       return;
 
    if(!HistoryDealSelect(trans.deal))
@@ -401,19 +469,22 @@ void OnTick()
       return;
    }
 
-   // 3. GRACEFUL SWITCH (Kawal floating modul lama hingga 0 posisi sebelum ganti)
+   // 3. GRACEFUL SWITCH (atau INSTANT TAKEOVER khusus ke Modul 04 Recovery Hedge)
    if(g_activeModule != g_cfg.targetModule)
    {
       if(g_tel.pendingCount > 0)
          ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
 
-      if(openPos == 0)
+      bool instantTakeover = (g_cfg.targetModule == MOD_RECOVERY_HEDGE);
+      if(openPos == 0 || instantTakeover)
       {
-         g_activeModule   = g_cfg.targetModule;
-         g_trimProfitPool = 0.0;
+         g_activeModule = g_cfg.targetModule;
+         if(openPos == 0) g_trimProfitPool = 0.0;
          if(!MQLInfoInteger(MQL_TESTER))
             GlobalVariableSet(g_gvModuleKey, (double)g_activeModule);
-         PrintFormat("[ZS-X Graceful Switch] Posisi 0 -> Beralih ke modul: %s", ModuleToLabel(g_activeModule));
+         PrintFormat("[ZS-X Switch] %s -> Modul aktif: %s",
+                     instantTakeover ? "Instant Takeover" : "Graceful Switch (0 pos)",
+                     ModuleToLabel(g_activeModule));
       }
       else
       {
@@ -439,7 +510,7 @@ void OnTick()
       if(targetHit)
       {
          g_state       = STATE_TARGET_HIT;
-         g_stateReason = StringFormat("Target %.0f USC tercapai (%.2f USC)", g_cfg.dailyTargetUSC, g_tel.todayProfit);
+         g_stateReason = StringFormat("Target %.0f tercapai (%.2f)", g_cfg.dailyTargetUSC, g_tel.todayProfit);
       }
       else if(outOfSched)
       {
@@ -465,7 +536,13 @@ void OnTick()
 
    // 5. MODE NORMAL (ONLINE & AKTIF)
    g_state       = STATE_RUNNING;
-   g_stateReason = spreadOk ? "Berjalan normal" : StringFormat("Menunggu spread turun (%.1f > %.0f)", g_tel.spreadPoints, g_cfg.maxSpreadPoints);
+   if(!spreadOk)
+      g_stateReason = StringFormat("Menunggu spread turun (%.1f > %.0f)", g_tel.spreadPoints, g_cfg.maxSpreadPoints);
+   else if(g_activeModule == MOD_RECOVERY_HEDGE && openPos == 0)
+      g_stateReason = "Recovery Standby (0 posisi terbuka)";
+   else
+      g_stateReason = "Berjalan normal";
+
    ExecuteActiveModule(false, spreadOk);
    RenderHud();
 }
