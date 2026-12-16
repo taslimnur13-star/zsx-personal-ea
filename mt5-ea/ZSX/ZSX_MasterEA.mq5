@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
 //|           ZS-X Personal Multi-Module Master EA for MT5           |
-//|   01: Grid Limit Scalper     | 02: Trend Breakout (SL/BE/Trail)  |
+//|  01: Grid Stop Scalper | 02: Trend Breakout | 03: Candle Momentum|
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "1.30"
-#property description "Master EA 2-Modul Fokus (Grid Limit Scalper & Trend Breakout) dengan Auto Close All saat Target Harian Tercapai, Graceful Switch, Mode Aman, Equity Guard & Web Dashboard Sync."
+#property version   "1.40"
+#property description "Master EA 3-Modul Fokus (Grid Stop Scalper 3-Layer, Trend Breakout & Candle Momentum) dengan Auto Close All saat Target Harian Tercapai, Graceful Switch, Mode Aman, Equity Guard & Web Dashboard Sync."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -14,6 +14,7 @@
 #include "modules/ZSX_ApiSync.mqh"
 #include "modules/ZSX_ModGridScalper.mqh"
 #include "modules/ZSX_ModTrendBreakout.mqh"
+#include "modules/ZSX_ModCandleMomentum.mqh"
 #include "modules/ZSX_Hud.mqh"
 
 //--- 1. Koneksi Web Dashboard
@@ -39,16 +40,15 @@ input int                   InpUtcOffsetHours     = 7;                    // Zon
 input string                InpScheduleStart      = "07:00";              // Jam Mulai (HH:MM)
 input string                InpScheduleEnd        = "19:00";              // Jam Selesai (HH:MM)
 
-//--- 3. Modul 01: Grid Limit Scalper
-input group "=== 3. MODUL 01: GRID LIMIT SCALPER ==="
-input double InpGridBaseLot           = 0.03; // Lot per Grid Level
-input double InpGridStepUSD           = 1.00; // Jarak Grid (satuan harga Gold, misal 1.00)
-input double InpGridTpUSD             = 1.00; // Take Profit per Level (satuan harga Gold)
-input int    InpGridPendingLevels     = 6;    // Jumlah Antrean Pending per Sisi
-input int    InpGridMaxOpenPerSide    = 20;   // Maksimal Posisi Aktif per Sisi
-input bool   InpGridAutoTrim          = true; // Aktifkan Auto-Trim (Potong Layer Terjauh)
-input int    InpGridAutoTrimMinLayers = 6;    // Mulai Auto-Trim jika Layer >=
-input double InpGridAutoTrimBufferUSC = 1.0;  // Buffer Profit Surplus Auto-Trim (USC)
+//--- 3. Modul 01: Grid Stop Scalper (Buy Stop & Sell Stop 3-Layer + Auto-Clear)
+input group "=== 3. MODUL 01: GRID STOP SCALPER ==="
+input double InpGridBaseLot         = 0.03; // Lot Layer 1 (Gold 10 pips = 1.00)
+input double InpGridLotMultiplier   = 2.0;  // Multiplier Lot per Layer (1.0 = Flat, 2.0 = Dobel)
+input int    InpGridLayersPerSide   = 3;    // Jumlah Layer per Sisi (Buy Stop & Sell Stop)
+input double InpGridStepPips        = 10.0; // Jarak Antar Layer (Pips, Gold: 10 pips = 1.00)
+input double InpGridTpAfterLastPips = 5.0;  // TP Setelah Melewati Layer Terakhir (Pips, 5 pips = 0.50)
+input double InpGridSlPips          = 10.0; // Stop Loss di Belakang Layer 1 (Pips, 0 = OFF)
+input int    InpGridCooldownSec     = 3;    // Jeda Detik Setelah Kena TP/SL Sebelum Siklus Baru
 
 //--- 4. Modul 02: Trend Breakout (Non-Grid, SL + Breakeven + Trailing)
 input group "=== 4. MODUL 02: TREND BREAKOUT ==="
@@ -67,25 +67,44 @@ input double InpTrendTrailStartUSD    = 4.00; // Profit Trigger Trailing Stop (U
 input double InpTrendTrailDistUSD     = 2.00; // Jarak Trailing SL (USD)
 input int    InpTrendMaxOpenPos       = 1;    // Maksimal Posisi Trend Aktif
 
+//--- 5. Modul 03: Candle Momentum (Body Momentum + TP/SL + Trailing)
+input group "=== 5. MODUL 03: CANDLE MOMENTUM ==="
+input double InpMomBaseLot            = 0.03;  // Lot per Entry Momentum
+input int    InpMomTimeframeMin       = 5;     // Timeframe Candle Momentum (1, 5, 15, 30, 60)
+input double InpMomMinBodyPips        = 15.0;  // Minimal Panjang Body Candle (Pips, Gold: 15p = 1.50)
+input double InpMomMinBodyRatioPct    = 65.0;  // Minimal % Body Solid vs Total High-Low
+input int    InpMomAvgBodyBars        = 10;    // Jumlah Candle Pembanding Rata-Rata Body
+input double InpMomBodyMultiplier     = 1.5;   // Body Harus >= X Kali Rata-Rata (1.0 = OFF)
+input bool   InpMomUseEmaFilter       = true;  // Filter Arah Tren dengan EMA
+input int    InpMomEmaPeriod          = 50;    // Periode EMA Filter
+input double InpMomTpPips             = 15.0;  // Take Profit (Pips, bisa diatur)
+input double InpMomSlPips             = 10.0;  // Stop Loss (Pips, bisa diatur)
+input bool   InpMomTrailingEnabled    = true;  // Aktifkan Trailing SL Mengikuti Momentum
+input double InpMomTrailStartPips     = 8.0;   // Mulai Trailing Setelah Profit (Pips)
+input double InpMomTrailDistPips      = 5.0;   // Jarak Trailing SL di Belakang Harga (Pips)
+input bool   InpMomCloseOnOpposite    = false; // Tutup Posisi jika Muncul Momentum Balik
+input int    InpMomMaxOpenPos         = 1;     // Maksimal Posisi Momentum Aktif
+
 //--- Global Objects & State
-CTrade            g_trade;
-CModGridScalper   g_modGrid;
-CModTrendBreakout g_modTrend;
+CTrade             g_trade;
+CModGridScalper    g_modGrid;
+CModTrendBreakout  g_modTrend;
+CModCandleMomentum g_modMom;
 
-ZSXRemoteConfig   g_cfg;
-ZSXTelemetry      g_tel;
+ZSXRemoteConfig    g_cfg;
+ZSXTelemetry       g_tel;
 
-ENUM_ZSX_MODULE   g_activeModule          = MOD_GRID_SCALPER;
-ENUM_ZSX_STATE    g_state                 = STATE_RUNNING;
-string            g_stateReason           = "";
-bool              g_equityGuardTriggered  = false;
-long              g_lastAckCommandId      = 0;
-double            g_trimProfitPool        = 0.0;
-string            g_gvModuleKey           = "";
-string            g_gvTargetDayKey        = "";
-string            g_gvTargetValKey        = "";
-int               g_dailyTargetReachedDay = 0;   // YYYYMMDD lokal saat target harian tercapai
-double            g_dailyTargetHitAmount  = 0.0; // Nilai target saat tercapai (reset jika user menaikkan target)
+ENUM_ZSX_MODULE    g_activeModule          = MOD_GRID_SCALPER;
+ENUM_ZSX_STATE     g_state                 = STATE_RUNNING;
+string             g_stateReason           = "";
+bool               g_equityGuardTriggered  = false;
+long               g_lastAckCommandId      = 0;
+double             g_trimProfitPool        = 0.0;
+string             g_gvModuleKey           = "";
+string             g_gvTargetDayKey        = "";
+string             g_gvTargetValKey        = "";
+int                g_dailyTargetReachedDay = 0;   // YYYYMMDD lokal saat target harian tercapai
+double             g_dailyTargetHitAmount  = 0.0; // Nilai target saat tercapai (reset jika user menaikkan target)
 
 //+------------------------------------------------------------------+
 //| Hitung kode tanggal lokal (YYYYMMDD) sesuai zona waktu user      |
@@ -124,14 +143,13 @@ void LoadDefaultConfigFromInputs()
    ZSX_ParseHHMM(InpScheduleStart, g_cfg.schedule.startHour, g_cfg.schedule.startMinute);
    ZSX_ParseHHMM(InpScheduleEnd,   g_cfg.schedule.endHour,   g_cfg.schedule.endMinute);
 
-   g_cfg.grid.baseLot           = InpGridBaseLot;
-   g_cfg.grid.gridStepUSD       = InpGridStepUSD;
-   g_cfg.grid.takeProfitUSD     = InpGridTpUSD;
-   g_cfg.grid.pendingLevels     = InpGridPendingLevels;
-   g_cfg.grid.maxOpenPerSide    = InpGridMaxOpenPerSide;
-   g_cfg.grid.autoTrimEnabled   = InpGridAutoTrim;
-   g_cfg.grid.autoTrimMinLayers = InpGridAutoTrimMinLayers;
-   g_cfg.grid.autoTrimBufferUSC = InpGridAutoTrimBufferUSC;
+   g_cfg.grid.baseLot         = InpGridBaseLot;
+   g_cfg.grid.lotMultiplier   = InpGridLotMultiplier;
+   g_cfg.grid.layersPerSide   = InpGridLayersPerSide;
+   g_cfg.grid.stepPips        = InpGridStepPips;
+   g_cfg.grid.tpAfterLastPips = InpGridTpAfterLastPips;
+   g_cfg.grid.slPips          = InpGridSlPips;
+   g_cfg.grid.cooldownSec     = InpGridCooldownSec;
 
    g_cfg.trend.baseLot             = InpTrendBaseLot;
    g_cfg.trend.timeframeMinutes    = InpTrendTimeframeMin;
@@ -148,6 +166,22 @@ void LoadDefaultConfigFromInputs()
    g_cfg.trend.trailingDistUSD     = InpTrendTrailDistUSD;
    g_cfg.trend.maxOpenPositions    = InpTrendMaxOpenPos;
 
+   g_cfg.momentum.baseLot               = InpMomBaseLot;
+   g_cfg.momentum.timeframeMinutes      = InpMomTimeframeMin;
+   g_cfg.momentum.minBodyPips           = InpMomMinBodyPips;
+   g_cfg.momentum.minBodyRatioPct       = InpMomMinBodyRatioPct;
+   g_cfg.momentum.avgBodyBars           = InpMomAvgBodyBars;
+   g_cfg.momentum.bodyMultiplier        = InpMomBodyMultiplier;
+   g_cfg.momentum.useEmaFilter          = InpMomUseEmaFilter;
+   g_cfg.momentum.emaPeriod             = InpMomEmaPeriod;
+   g_cfg.momentum.tpPips                = InpMomTpPips;
+   g_cfg.momentum.slPips                = InpMomSlPips;
+   g_cfg.momentum.trailingEnabled       = InpMomTrailingEnabled;
+   g_cfg.momentum.trailingStartPips     = InpMomTrailStartPips;
+   g_cfg.momentum.trailingDistPips      = InpMomTrailDistPips;
+   g_cfg.momentum.closeOnOppositeCandle = InpMomCloseOnOpposite;
+   g_cfg.momentum.maxOpenPositions      = InpMomMaxOpenPos;
+
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
 }
@@ -160,9 +194,6 @@ void RefreshTelemetry()
    int    bCnt = 0, sCnt = 0, pCnt = 0;
    double bLots = 0.0, sLots = 0.0, fltPL = 0.0;
    ZSX_CountExposure(_Symbol, InpMagicNumber, bCnt, sCnt, bLots, sLots, fltPL, pCnt);
-
-   if(bCnt + sCnt == 0)
-      g_trimProfitPool = 0.0;
 
    double bal = AccountInfoDouble(ACCOUNT_BALANCE);
    double eq  = AccountInfoDouble(ACCOUNT_EQUITY);
@@ -204,6 +235,7 @@ void ProcessPendingCommand()
 
    if(g_cfg.pendingCommandType == "CLOSE_ALL")
    {
+      g_modGrid.ResetCycle();
       int delOrd = ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
       int clsPos = ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
       g_trimProfitPool = 0.0;
@@ -246,9 +278,11 @@ void RenderHud()
 void ExecuteActiveModule(const bool manageOnly, const bool spreadOk)
 {
    if(g_activeModule == MOD_GRID_SCALPER)
-      g_modGrid.OnTick(g_trade, g_cfg.grid, manageOnly, spreadOk, g_trimProfitPool);
+      g_modGrid.OnTick(g_trade, g_cfg.grid, manageOnly, spreadOk);
    else if(g_activeModule == MOD_TREND_BREAKOUT)
       g_modTrend.OnTick(g_trade, g_cfg.trend, manageOnly, spreadOk);
+   else if(g_activeModule == MOD_CANDLE_MOMENTUM)
+      g_modMom.OnTick(g_trade, g_cfg.momentum, manageOnly, spreadOk);
 }
 
 //+------------------------------------------------------------------+
@@ -284,11 +318,13 @@ int OnInit()
    g_gvTargetDayKey  = gvPrefix + "_TGTDAY";
    g_gvTargetValKey  = gvPrefix + "_TGTVAL";
 
-   // Pulihkan modul terakhir (fallback ke Grid Scalper jika sebelumnya di modul yang dihapus)
+   // Pulihkan modul terakhir (fallback ke Grid Stop Scalper jika tidak valid)
    if(!MQLInfoInteger(MQL_TESTER) && GlobalVariableCheck(g_gvModuleKey))
    {
       int savedMod = (int)GlobalVariableGet(g_gvModuleKey);
-      if(savedMod == (int)MOD_GRID_SCALPER || savedMod == (int)MOD_TREND_BREAKOUT)
+      if(savedMod == (int)MOD_GRID_SCALPER ||
+         savedMod == (int)MOD_TREND_BREAKOUT ||
+         savedMod == (int)MOD_CANDLE_MOMENTUM)
       {
          g_activeModule     = (ENUM_ZSX_MODULE)savedMod;
          g_cfg.targetModule = g_activeModule;
@@ -317,6 +353,7 @@ int OnInit()
 
    g_modGrid.Init(_Symbol, InpMagicNumber);
    g_modTrend.Init(_Symbol, InpMagicNumber);
+   g_modMom.Init(_Symbol, InpMagicNumber);
 
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
    g_tel.lastSyncTime   = 0;
@@ -337,7 +374,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v1.30 aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v1.40 aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -349,6 +386,7 @@ void OnDeinit(const int reason)
 {
    EventKillTimer();
    g_modTrend.Deinit();
+   g_modMom.Deinit();
    Comment("");
 }
 
@@ -372,7 +410,7 @@ void OnTimer()
 }
 
 //+------------------------------------------------------------------+
-//| Catat profit realized Grid untuk kolam Auto-Trim                 |
+//| Deteksi TP / SL pada Modul 01 (Grid Stop Scalper)                |
 //+------------------------------------------------------------------+
 void OnTradeTransaction(const MqlTradeTransaction &trans,
                         const MqlTradeRequest &request,
@@ -381,7 +419,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    if(trans.type != TRADE_TRANSACTION_DEAL_ADD || trans.deal == 0)
       return;
 
-   if(g_activeModule != MOD_GRID_SCALPER || !g_cfg.grid.autoTrimEnabled)
+   if(g_activeModule != MOD_GRID_SCALPER)
       return;
 
    if(!HistoryDealSelect(trans.deal))
@@ -393,12 +431,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    ENUM_DEAL_ENTRY entry = (ENUM_DEAL_ENTRY)HistoryDealGetInteger(trans.deal, DEAL_ENTRY);
    if(entry != DEAL_ENTRY_OUT && entry != DEAL_ENTRY_INOUT) return;
 
-   double netProfit = HistoryDealGetDouble(trans.deal, DEAL_PROFIT) +
-                      HistoryDealGetDouble(trans.deal, DEAL_SWAP) +
-                      HistoryDealGetDouble(trans.deal, DEAL_COMMISSION);
-
-   if(netProfit > 0.0 && ZSX_CountTotalPositions(_Symbol, InpMagicNumber) > 0)
-      g_trimProfitPool += netProfit;
+   ENUM_DEAL_REASON reason = (ENUM_DEAL_REASON)HistoryDealGetInteger(trans.deal, DEAL_REASON);
+   g_modGrid.NotifyDealClosed(reason);
 }
 
 //+------------------------------------------------------------------+
@@ -415,6 +449,7 @@ void OnTick()
       g_cfg.equityGuardMaxDDPct > 0.0 && g_tel.drawdownPct >= g_cfg.equityGuardMaxDDPct)
    {
       g_equityGuardTriggered = true;
+      g_modGrid.ResetCycle();
       ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
 
       if(g_cfg.equityGuardAction == GUARD_CLOSE_AND_LOCK)
@@ -434,7 +469,8 @@ void OnTick()
    if(g_equityGuardTriggered)
    {
       g_state = STATE_EQUITY_GUARD;
-      ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
+      if(g_tel.pendingCount > 0)
+         ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
       RenderHud();
       return;
    }
@@ -486,6 +522,7 @@ void OnTick()
 
       if(g_dailyTargetReachedDay == todayKey)
       {
+         g_modGrid.ResetCycle();
          if(g_tel.pendingCount > 0)
             ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
          if(openPos > 0)
@@ -510,6 +547,8 @@ void OnTick()
       g_stateReason = "System Core OFF (Kunci Penuh Instan)";
       if(g_tel.pendingCount > 0)
          ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
+      if(openPos == 0)
+         g_modGrid.ResetCycle();
       RenderHud();
       return;
    }
@@ -524,6 +563,7 @@ void OnTick()
       {
          g_activeModule   = g_cfg.targetModule;
          g_trimProfitPool = 0.0;
+         g_modGrid.ResetCycle();
          if(!MQLInfoInteger(MQL_TESTER))
             GlobalVariableSet(g_gvModuleKey, (double)g_activeModule);
          PrintFormat("[ZS-X Graceful Switch] Posisi 0 -> Beralih ke modul: %s", ModuleToLabel(g_activeModule));
@@ -559,12 +599,14 @@ void OnTick()
       else
       {
          g_state       = (openPos > 0) ? STATE_SAFE_STOP : STATE_STANDBY;
-         g_stateReason = (openPos > 0) ? StringFormat("Mode Aman: mengawal %d posisi hingga TP", openPos)
+         g_stateReason = (openPos > 0) ? StringFormat("Mode Aman: mengawal %d posisi hingga TP/SL", openPos)
                                        : "Mode Aman: 0 posisi (Standby)";
       }
 
       if(openPos > 0)
          ExecuteActiveModule(true, spreadOk);
+      else
+         g_modGrid.ResetCycle();
 
       RenderHud();
       return;

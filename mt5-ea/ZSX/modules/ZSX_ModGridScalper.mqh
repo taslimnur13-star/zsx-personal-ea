@@ -1,6 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                          ZSX_ModGridScalper.mqh  |
-//|         Modul 1: Dual-Side Pending Limit Grid + Auto-Trim        |
+//|  Modul 01: Dual-Side Buy Stop & Sell Stop 3-Layer + Auto-Clear   |
+//|  - Pasang Buy Stop & Sell Stop bersamaan (N layer, jarak P pips) |
+//|  - Lot bertingkat / multiplier per layer (1x -> Mx)              |
+//|  - TP = X pips setelah melewati layer terakhir                   |
+//|  - SL = Y pips di belakang Layer 1 (harga awal siklus)           |
+//|  - Kena TP atau SL -> hapus semua sisa pending & tutup semua     |
 //+------------------------------------------------------------------+
 #ifndef __ZSX_MODGRIDSCALPER_MQH__
 #define __ZSX_MODGRIDSCALPER_MQH__
@@ -14,68 +19,27 @@ class CModGridScalper
 private:
    string   m_symbol;
    long     m_magic;
-   datetime m_lastGridCheck;
+
+   bool     m_cycleArmed;
+   bool     m_cycleHadOpen;
+   bool     m_cycleCloseHit;
+   string   m_lastCloseReason;
+   int      m_placedPendingCount;
+   int      m_prevOpenCount;
+   datetime m_cooldownUntil;
+
+   // Cache parameter untuk deteksi perubahan live lewat tombol TUNE
    double   m_lastLot;
-   double   m_lastStep;
-   double   m_lastTp;
+   double   m_lastMult;
+   int      m_lastLayers;
+   double   m_lastStepPips;
+   double   m_lastTpPips;
+   double   m_lastSlPips;
 
-   bool HasLevelOrderOrPosition(ENUM_POSITION_TYPE side, double levelPrice, double tolerance)
+   bool HasObsoleteLimitOrders()
    {
-      // Cek posisi aktif
-      int totalPos = PositionsTotal();
-      for(int i = 0; i < totalPos; i++)
-      {
-         ulong ticket = PositionGetTicket(i);
-         if(ticket == 0 || !PositionSelectByTicket(ticket)) continue;
-         if(PositionGetString(POSITION_SYMBOL) != m_symbol) continue;
-         if(PositionGetInteger(POSITION_MAGIC) != m_magic) continue;
-         if((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE) != side) continue;
-
-         double openPrice = PositionGetDouble(POSITION_PRICE_OPEN);
-         if(MathAbs(openPrice - levelPrice) <= tolerance)
-            return true;
-      }
-
-      // Cek pending order limit
-      ENUM_ORDER_TYPE targetOrdType = (side == POSITION_TYPE_BUY) ? ORDER_TYPE_BUY_LIMIT : ORDER_TYPE_SELL_LIMIT;
-      int totalOrd = OrdersTotal();
-      for(int i = 0; i < totalOrd; i++)
-      {
-         ulong ticket = OrderGetTicket(i);
-         if(ticket == 0 || !OrderSelect(ticket)) continue;
-         if(OrderGetString(ORDER_SYMBOL) != m_symbol) continue;
-         if(OrderGetInteger(ORDER_MAGIC) != m_magic) continue;
-         if((ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE) != targetOrdType) continue;
-
-         double ordPrice = OrderGetDouble(ORDER_PRICE_OPEN);
-         if(MathAbs(ordPrice - levelPrice) <= tolerance)
-            return true;
-      }
-      return false;
-   }
-
-   int CountSidePositions(ENUM_POSITION_TYPE side)
-   {
-      int cnt = 0;
-      int total = PositionsTotal();
-      for(int i = 0; i < total; i++)
-      {
-         ulong ticket = PositionGetTicket(i);
-         if(ticket == 0 || !PositionSelectByTicket(ticket)) continue;
-         if(PositionGetString(POSITION_SYMBOL) != m_symbol) continue;
-         if(PositionGetInteger(POSITION_MAGIC) != m_magic) continue;
-         if((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE) == side)
-            cnt++;
-      }
-      return cnt;
-   }
-
-   // Hapus pending order yang sudah terlalu jauh dari harga aktif agar antrean selalu rapi
-   void PruneDistantPending(CTrade &trade, double bid, double ask, double step, int levels)
-   {
-      double maxDist = (levels + 2.5) * step;
       int total = OrdersTotal();
-      for(int i = total - 1; i >= 0; i--)
+      for(int i = 0; i < total; i++)
       {
          ulong ticket = OrderGetTicket(i);
          if(ticket == 0 || !OrderSelect(ticket)) continue;
@@ -83,200 +47,293 @@ private:
          if(OrderGetInteger(ORDER_MAGIC) != m_magic) continue;
 
          ENUM_ORDER_TYPE otype = (ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
-         double oprice = OrderGetDouble(ORDER_PRICE_OPEN);
-
-         if(otype == ORDER_TYPE_BUY_LIMIT && (bid - oprice) > maxDist)
-            trade.OrderDelete(ticket);
-         else if(otype == ORDER_TYPE_SELL_LIMIT && (oprice - ask) > maxDist)
-            trade.OrderDelete(ticket);
+         if(otype == ORDER_TYPE_BUY_LIMIT || otype == ORDER_TYPE_SELL_LIMIT)
+            return true;
       }
+      return false;
    }
 
-   // Pastikan setiap posisi terbuka memiliki TP (pengaman jika terjadi slippage/re-attach)
-   void EnsureTakeProfits(CTrade &trade, double tpUSD)
+   void CleanupCycle(CTrade &trade, const int cooldownSec, const string reasonText)
    {
-      if(tpUSD <= 0.0) return;
-      double minDist = ZSX_MinStopDistance(m_symbol);
+      m_cycleArmed         = false;
+      m_cycleHadOpen       = false;
+      m_cycleCloseHit      = false;
+      m_lastCloseReason    = "";
+      m_placedPendingCount = 0;
+      m_prevOpenCount      = 0;
+      m_cooldownUntil      = TimeCurrent() + MathMax(0, cooldownSec);
+
+      int delOrd = ZSX_DeleteAllPending(trade, m_symbol, m_magic);
+      int clsPos = ZSX_CloseAllPositions(trade, m_symbol, m_magic);
+
+      PrintFormat("[ZS-X Grid Stop] Siklus selesai (%s) -> %d pending dihapus, %d sisa layer ditutup. Cooldown %ds.",
+                  reasonText, delOrd, clsPos, MathMax(0, cooldownSec));
+   }
+
+   void ArmDualStopCycle(CTrade &trade, const ZSXGridParams &p)
+   {
       double bid     = SymbolInfoDouble(m_symbol, SYMBOL_BID);
       double ask     = SymbolInfoDouble(m_symbol, SYMBOL_ASK);
+      double minDist = ZSX_MinStopDistance(m_symbol);
+      if(bid <= 0.0 || ask <= 0.0) return;
 
-      int total = PositionsTotal();
-      for(int i = 0; i < total; i++)
+      int    layers  = MathMax(1, MathMin(10, p.layersPerSide));
+      double step    = ZSX_PipsToPrice(m_symbol, MathMax(1.0, p.stepPips));
+      double tpExtra = ZSX_PipsToPrice(m_symbol, MathMax(1.0, p.tpAfterLastPips));
+      double slDist  = (p.slPips > 0.0) ? ZSX_PipsToPrice(m_symbol, p.slPips) : 0.0;
+      double mult    = MathMax(1.0, MathMin(5.0, p.lotMultiplier));
+
+      if(step < minDist) step = minDist;
+      if(tpExtra < minDist) tpExtra = minDist;
+
+      // --- BUY STOP Ladder (di atas Ask saat ini) ---
+      double buyAnchor = ask;
+      double buyL1     = ZSX_NormalizePrice(m_symbol, buyAnchor + step);
+      double buyLast   = ZSX_NormalizePrice(m_symbol, buyAnchor + layers * step);
+      double buyTP     = ZSX_NormalizePrice(m_symbol, buyLast + tpExtra);
+      double buySL     = 0.0;
+      if(slDist > 0.0)
       {
-         ulong ticket = PositionGetTicket(i);
-         if(ticket == 0 || !PositionSelectByTicket(ticket)) continue;
-         if(PositionGetString(POSITION_SYMBOL) != m_symbol) continue;
-         if(PositionGetInteger(POSITION_MAGIC) != m_magic) continue;
-
-         double currTP = PositionGetDouble(POSITION_TP);
-         if(currTP > 0.0) continue;
-
-         ENUM_POSITION_TYPE ptype = (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
-         double openPrice = PositionGetDouble(POSITION_PRICE_OPEN);
-         double sl        = PositionGetDouble(POSITION_SL);
-
-         if(ptype == POSITION_TYPE_BUY)
-         {
-            double newTP = ZSX_NormalizePrice(m_symbol, openPrice + tpUSD);
-            if(newTP >= ask + minDist)
-               trade.PositionModify(ticket, sl, newTP);
-         }
-         else if(ptype == POSITION_TYPE_SELL)
-         {
-            double newTP = ZSX_NormalizePrice(m_symbol, openPrice - tpUSD);
-            if(newTP <= bid - minDist)
-               trade.PositionModify(ticket, sl, newTP);
-         }
-      }
-   }
-
-   // Auto-Trim: gunakan akumulasi profit grid untuk memangkas 1 layer terjauh yang minus
-   void RunAutoTrim(CTrade &trade, const ZSXGridParams &p, double &trimProfitPool)
-   {
-      if(!p.autoTrimEnabled || trimProfitPool <= 0.0) return;
-
-      int buyCount  = CountSidePositions(POSITION_TYPE_BUY);
-      int sellCount = CountSidePositions(POSITION_TYPE_SELL);
-      if(buyCount < p.autoTrimMinLayers && sellCount < p.autoTrimMinLayers)
-         return;
-
-      ulong  worstTicket = 0;
-      double worstProfit = 0.0;
-
-      int total = PositionsTotal();
-      for(int i = 0; i < total; i++)
-      {
-         ulong ticket = PositionGetTicket(i);
-         if(ticket == 0 || !PositionSelectByTicket(ticket)) continue;
-         if(PositionGetString(POSITION_SYMBOL) != m_symbol) continue;
-         if(PositionGetInteger(POSITION_MAGIC) != m_magic) continue;
-
-         ENUM_POSITION_TYPE ptype = (ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
-         if(ptype == POSITION_TYPE_BUY && buyCount < p.autoTrimMinLayers) continue;
-         if(ptype == POSITION_TYPE_SELL && sellCount < p.autoTrimMinLayers) continue;
-
-         double pl = PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
-         if(pl < worstProfit)
-         {
-            worstProfit = pl;
-            worstTicket = ticket;
-         }
+         buySL = ZSX_NormalizePrice(m_symbol, buyL1 - slDist);
+         if(buySL > buyL1 - minDist)
+            buySL = ZSX_NormalizePrice(m_symbol, buyL1 - minDist);
       }
 
-      if(worstTicket > 0 && worstProfit < 0.0)
+      // --- SELL STOP Ladder (di bawah Bid saat ini) ---
+      double sellAnchor = bid;
+      double sellL1     = ZSX_NormalizePrice(m_symbol, sellAnchor - step);
+      double sellLast   = ZSX_NormalizePrice(m_symbol, sellAnchor - layers * step);
+      double sellTP     = ZSX_NormalizePrice(m_symbol, sellLast - tpExtra);
+      double sellSL     = 0.0;
+      if(slDist > 0.0)
       {
-         double needed = MathAbs(worstProfit) + MathMax(0.0, p.autoTrimBufferUSC);
-         if(trimProfitPool >= needed)
-         {
-            if(trade.PositionClose(worstTicket))
-            {
-               trimProfitPool -= MathAbs(worstProfit);
-               if(trimProfitPool < 0.0) trimProfitPool = 0.0;
-               PrintFormat("[ZS-X Auto-Trim] Pangkas layer #%I64u (%.2f USC). Sisa pool: %.2f USC",
-                           worstTicket, worstProfit, trimProfitPool);
-            }
-         }
+         sellSL = ZSX_NormalizePrice(m_symbol, sellL1 + slDist);
+         if(sellSL < sellL1 + minDist)
+            sellSL = ZSX_NormalizePrice(m_symbol, sellL1 + minDist);
+      }
+
+      int placed = 0;
+
+      // Pasang N layer BUY STOP bersamaan
+      for(int i = 0; i < layers; i++)
+      {
+         double entry = ZSX_NormalizePrice(m_symbol, buyAnchor + (i + 1) * step);
+         if(entry < ask + minDist) continue;
+
+         double rawLot = p.baseLot * MathPow(mult, (double)i);
+         double lot    = ZSX_NormalizeLots(m_symbol, rawLot);
+         string cmt    = StringFormat("ZSX-GSTOP-B%d", i + 1);
+
+         if(trade.BuyStop(lot, entry, m_symbol, buySL, buyTP, ORDER_TIME_GTC, 0, cmt))
+            placed++;
+      }
+
+      // Pasang N layer SELL STOP bersamaan
+      for(int i = 0; i < layers; i++)
+      {
+         double entry = ZSX_NormalizePrice(m_symbol, sellAnchor - (i + 1) * step);
+         if(entry > bid - minDist) continue;
+
+         double rawLot = p.baseLot * MathPow(mult, (double)i);
+         double lot    = ZSX_NormalizeLots(m_symbol, rawLot);
+         string cmt    = StringFormat("ZSX-GSTOP-S%d", i + 1);
+
+         if(trade.SellStop(lot, entry, m_symbol, sellSL, sellTP, ORDER_TIME_GTC, 0, cmt))
+            placed++;
+      }
+
+      if(placed > 0)
+      {
+         m_cycleArmed         = true;
+         m_cycleHadOpen       = false;
+         m_cycleCloseHit      = false;
+         m_lastCloseReason    = "";
+         m_placedPendingCount = placed;
+         m_prevOpenCount      = 0;
+
+         int digits = (int)SymbolInfoInteger(m_symbol, SYMBOL_DIGITS);
+         PrintFormat("[ZS-X Grid Stop] Trap %d+%d layer terpasang (Total %d pending) | BUY L1=%s..L%d=%s TP=%s SL=%s | SELL L1=%s..L%d=%s TP=%s SL=%s",
+                     layers, layers, placed,
+                     DoubleToString(buyL1, digits), layers, DoubleToString(buyLast, digits),
+                     DoubleToString(buyTP, digits), DoubleToString(buySL, digits),
+                     DoubleToString(sellL1, digits), layers, DoubleToString(sellLast, digits),
+                     DoubleToString(sellTP, digits), DoubleToString(sellSL, digits));
+      }
+      else
+      {
+         // Gagal pasang (misal market tutup / margin kurang) -> jeda agar tidak spam
+         m_cooldownUntil = TimeCurrent() + MathMax(5, p.cooldownSec);
       }
    }
 
 public:
-   CModGridScalper() : m_symbol(""), m_magic(0), m_lastGridCheck(0), m_lastLot(0.0), m_lastStep(0.0), m_lastTp(0.0) {}
+   CModGridScalper()
+      : m_symbol(""), m_magic(0),
+        m_cycleArmed(false), m_cycleHadOpen(false), m_cycleCloseHit(false),
+        m_lastCloseReason(""), m_placedPendingCount(0), m_prevOpenCount(0),
+        m_cooldownUntil(0),
+        m_lastLot(0.0), m_lastMult(0.0), m_lastLayers(0),
+        m_lastStepPips(0.0), m_lastTpPips(0.0), m_lastSlPips(0.0) {}
 
    void Init(const string sym, const long magic)
    {
       m_symbol        = sym;
       m_magic         = magic;
-      m_lastGridCheck = 0;
+      ResetCycle();
       m_lastLot       = 0.0;
-      m_lastStep      = 0.0;
-      m_lastTp        = 0.0;
+      m_lastMult      = 0.0;
+      m_lastLayers    = 0;
+      m_lastStepPips  = 0.0;
+      m_lastTpPips    = 0.0;
+      m_lastSlPips    = 0.0;
+   }
+
+   void ResetCycle()
+   {
+      m_cycleArmed         = false;
+      m_cycleHadOpen       = false;
+      m_cycleCloseHit      = false;
+      m_lastCloseReason    = "";
+      m_placedPendingCount = 0;
+      m_prevOpenCount      = 0;
+      m_cooldownUntil      = 0;
+   }
+
+   // Dipanggil dari OnTradeTransaction saat ada posisi Modul 01 yang close (TP/SL/manual)
+   void NotifyDealClosed(const ENUM_DEAL_REASON reason)
+   {
+      if(!m_cycleArmed && !m_cycleHadOpen)
+         return;
+
+      m_cycleCloseHit = true;
+      if(reason == DEAL_REASON_TP)      m_lastCloseReason = "KENA TP";
+      else if(reason == DEAL_REASON_SL) m_lastCloseReason = "KENA SL";
+      else                              m_lastCloseReason = "POSISI TUTUP";
    }
 
    void OnTick(CTrade &trade,
                const ZSXGridParams &p,
                const bool manageOnly,
-               const bool spreadOk,
-               double &trimProfitPool)
+               const bool spreadOk)
    {
-      // 1. Pastikan TP dan jalankan Auto-Trim (tetap aktif baik di Normal maupun Mode Aman)
-      EnsureTakeProfits(trade, p.takeProfitUSD);
-      RunAutoTrim(trade, p, trimProfitPool);
+      int    bCnt = 0, sCnt = 0, pendingCount = 0;
+      double bLots = 0.0, sLots = 0.0, fltPL = 0.0;
+      ZSX_CountExposure(m_symbol, m_magic, bCnt, sCnt, bLots, sLots, fltPL, pendingCount);
+      int openPos = bCnt + sCnt;
 
-      if(manageOnly || !spreadOk)
+      // 1. Jika ada posisi siklus yang baru kena TP atau SL -> HAPUS SEMUA SISA PENDING & TUTUP LAYER
+      if(m_cycleCloseHit)
+      {
+         CleanupCycle(trade, p.cooldownSec, (m_lastCloseReason != "") ? m_lastCloseReason : "KENA TP/SL");
+         return;
+      }
+
+      // Backup deteksi jika posisi berkurang antar tick (misal MT5 sempat terputus saat kena TP/SL)
+      if(m_cycleHadOpen && openPos < m_prevOpenCount)
+      {
+         CleanupCycle(trade, p.cooldownSec, "KENA TP/SL (SYNC)");
+         return;
+      }
+
+      // Backup deteksi jika pending sebagian sudah ter-trigger & langsung tutup menyisakan pending yatim
+      if(openPos == 0 && pendingCount > 0)
+      {
+         if(m_cycleHadOpen || (m_placedPendingCount > 0 && pendingCount < m_placedPendingCount))
+         {
+            CleanupCycle(trade, p.cooldownSec, "SISA PENDING DIBERSIHKAN");
+            return;
+         }
+      }
+
+      // 2. Jika Mode Aman / Graceful Switch / Spread terlalu lebar -> jangan pasang siklus baru
+      if(manageOnly)
+      {
+         if(openPos > 0)
+         {
+            m_cycleArmed    = true;
+            m_cycleHadOpen  = true;
+            m_prevOpenCount = openPos;
+         }
+         else if(pendingCount == 0)
+         {
+            m_cycleArmed         = false;
+            m_cycleHadOpen       = false;
+            m_placedPendingCount = 0;
+            m_prevOpenCount      = 0;
+         }
+         return;
+      }
+
+      // Deteksi perubahan parameter live dari tombol TUNE di Web Dashboard
+      bool tuned = (m_lastLayers > 0 && (MathAbs(p.baseLot         - m_lastLot)      > 1e-6 ||
+                                         MathAbs(p.lotMultiplier   - m_lastMult)     > 1e-6 ||
+                                         p.layersPerSide          != m_lastLayers          ||
+                                         MathAbs(p.stepPips        - m_lastStepPips) > 1e-6 ||
+                                         MathAbs(p.tpAfterLastPips - m_lastTpPips)   > 1e-6 ||
+                                         MathAbs(p.slPips          - m_lastSlPips)   > 1e-6));
+      m_lastLot      = p.baseLot;
+      m_lastMult     = p.lotMultiplier;
+      m_lastLayers   = p.layersPerSide;
+      m_lastStepPips = p.stepPips;
+      m_lastTpPips   = p.tpAfterLastPips;
+      m_lastSlPips   = p.slPips;
+
+      // 3. Jika sedang ada posisi aktif -> biarkan berjalan hingga kena TP atau SL
+      if(openPos > 0)
+      {
+         m_cycleArmed    = true;
+         m_cycleHadOpen  = true;
+         m_prevOpenCount = openPos;
+         return;
+      }
+
+      // 4. Jika 0 posisi aktif tapi ada pending order
+      if(pendingCount > 0)
+      {
+         // Bersihkan sisa BUY LIMIT / SELL LIMIT lama jika baru upgrade dari v1.30
+         if(HasObsoleteLimitOrders())
+         {
+            ZSX_DeleteAllPending(trade, m_symbol, m_magic);
+            ResetCycle();
+            return;
+         }
+
+         // Jika user mengubah TUNE saat belum ada posisi terbuka, susun ulang 3+3 Stop Grid
+         if(tuned)
+         {
+            ZSX_DeleteAllPending(trade, m_symbol, m_magic);
+            ResetCycle();
+            if(spreadOk)
+               ArmDualStopCycle(trade, p);
+            return;
+         }
+
+         // Pulihkan status armed (jika MT5 baru restart saat trap sedang menunggu)
+         m_cycleArmed = true;
+         if(m_placedPendingCount == 0)
+            m_placedPendingCount = pendingCount;
+         return;
+      }
+
+      // 5. Tidak ada posisi aktif dan tidak ada pending -> cek cooldown lalu pasang siklus baru
+      if(!spreadOk)
          return;
 
-      double step = MathMax(0.10, p.gridStepUSD);
-      double tp   = MathMax(0.10, p.takeProfitUSD);
-      int    lvls = MathMax(1, MathMin(25, p.pendingLevels));
-      double lot  = ZSX_NormalizeLots(m_symbol, p.baseLot);
-
-      // Jika parameter grid diubah live lewat tombol TUNE di Web Dashboard, susun ulang pending
-      bool tuned = (m_lastStep > 0.0 && (MathAbs(step - m_lastStep) > 1e-6 ||
-                                         MathAbs(lot  - m_lastLot)  > 1e-6 ||
-                                         MathAbs(tp   - m_lastTp)   > 1e-6));
-      if(tuned)
+      if(m_cycleHadOpen)
       {
-         ZSX_DeleteAllPending(trade, m_symbol, m_magic);
-         m_lastGridCheck = 0;
-      }
-      m_lastLot  = lot;
-      m_lastStep = step;
-      m_lastTp   = tp;
-
-      // Batasi pemeliharaan pending grid maksimal 1x per detik agar hemat CPU & tidak spam broker
-      datetime now = TimeCurrent();
-      if(now == m_lastGridCheck) return;
-      m_lastGridCheck = now;
-
-      double bid     = SymbolInfoDouble(m_symbol, SYMBOL_BID);
-      double ask     = SymbolInfoDouble(m_symbol, SYMBOL_ASK);
-      double minDist = ZSX_MinStopDistance(m_symbol);
-
-      if(bid <= 0.0 || ask <= 0.0) return;
-
-      // Bersihkan pending yang sudah terlalu jauh
-      PruneDistantPending(trade, bid, ask, step, lvls);
-
-      double anchorBuy  = MathFloor(bid / step) * step;
-      double anchorSell = MathCeil(ask / step) * step;
-      double tol        = step * 0.45;
-
-      int buyCount  = CountSidePositions(POSITION_TYPE_BUY);
-      int sellCount = CountSidePositions(POSITION_TYPE_SELL);
-
-      // Pasang antrean BUY LIMIT di bawah harga
-      if(buyCount < p.maxOpenPerSide)
-      {
-         for(int i = 0; i < lvls; i++)
-         {
-            double price = ZSX_NormalizePrice(m_symbol, anchorBuy - i * step);
-            if(price >= ask - minDist) continue;
-
-            if(!HasLevelOrderOrPosition(POSITION_TYPE_BUY, price, tol))
-            {
-               double tpPrice = ZSX_NormalizePrice(m_symbol, price + tp);
-               if(tpPrice >= price + minDist)
-                  trade.BuyLimit(lot, price, m_symbol, 0.0, tpPrice, ORDER_TIME_GTC, 0, "ZSX-GRID-B");
-            }
-         }
+         // Semua posisi & pending sudah bersih di tick sebelumnya
+         m_cycleArmed         = false;
+         m_cycleHadOpen       = false;
+         m_placedPendingCount = 0;
+         m_prevOpenCount      = 0;
+         m_cooldownUntil      = TimeCurrent() + MathMax(0, p.cooldownSec);
+         return;
       }
 
-      // Pasang antrean SELL LIMIT di atas harga
-      if(sellCount < p.maxOpenPerSide)
-      {
-         for(int i = 0; i < lvls; i++)
-         {
-            double price = ZSX_NormalizePrice(m_symbol, anchorSell + i * step);
-            if(price <= bid + minDist) continue;
+      if(TimeCurrent() < m_cooldownUntil)
+         return;
 
-            if(!HasLevelOrderOrPosition(POSITION_TYPE_SELL, price, tol))
-            {
-               double tpPrice = ZSX_NormalizePrice(m_symbol, price - tp);
-               if(tpPrice <= price - minDist)
-                  trade.SellLimit(lot, price, m_symbol, 0.0, tpPrice, ORDER_TIME_GTC, 0, "ZSX-GRID-S");
-            }
-         }
-      }
+      ArmDualStopCycle(trade, p);
    }
 };
 

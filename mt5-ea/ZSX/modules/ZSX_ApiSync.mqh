@@ -100,21 +100,20 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(endStr != "")   ZSX_ParseHHMM(endStr, cfg.schedule.endHour, cfg.schedule.endMinute);
    }
 
-   // Module params (Grid Scalper & Trend Breakout)
+   // Module params (Grid Stop Scalper, Trend Breakout & Candle Momentum)
    string paramsObj = ZSX_JsonGetObject(cfgObj, "params");
    if(paramsObj != "")
    {
       string gridObj = ZSX_JsonGetObject(paramsObj, "MOD_GRID_SCALPER");
       if(gridObj != "")
       {
-         cfg.grid.baseLot           = ZSX_JsonGetDouble(gridObj, "baseLot", cfg.grid.baseLot);
-         cfg.grid.gridStepUSD       = ZSX_JsonGetDouble(gridObj, "gridStepUSD", cfg.grid.gridStepUSD);
-         cfg.grid.takeProfitUSD     = ZSX_JsonGetDouble(gridObj, "takeProfitUSD", cfg.grid.takeProfitUSD);
-         cfg.grid.pendingLevels     = ZSX_JsonGetInt(gridObj, "pendingLevels", cfg.grid.pendingLevels);
-         cfg.grid.maxOpenPerSide    = ZSX_JsonGetInt(gridObj, "maxOpenPerSide", cfg.grid.maxOpenPerSide);
-         cfg.grid.autoTrimEnabled   = ZSX_JsonGetBool(gridObj, "autoTrimEnabled", cfg.grid.autoTrimEnabled);
-         cfg.grid.autoTrimMinLayers = ZSX_JsonGetInt(gridObj, "autoTrimMinLayers", cfg.grid.autoTrimMinLayers);
-         cfg.grid.autoTrimBufferUSC = ZSX_JsonGetDouble(gridObj, "autoTrimBufferUSC", cfg.grid.autoTrimBufferUSC);
+         cfg.grid.baseLot         = ZSX_JsonGetDouble(gridObj, "baseLot", cfg.grid.baseLot);
+         cfg.grid.lotMultiplier   = ZSX_JsonGetDouble(gridObj, "lotMultiplier", cfg.grid.lotMultiplier);
+         cfg.grid.layersPerSide   = ZSX_JsonGetInt(gridObj, "layersPerSide", cfg.grid.layersPerSide);
+         cfg.grid.stepPips        = ZSX_JsonGetDouble(gridObj, "stepPips", cfg.grid.stepPips);
+         cfg.grid.tpAfterLastPips = ZSX_JsonGetDouble(gridObj, "tpAfterLastPips", cfg.grid.tpAfterLastPips);
+         cfg.grid.slPips          = ZSX_JsonGetDouble(gridObj, "slPips", cfg.grid.slPips);
+         cfg.grid.cooldownSec     = ZSX_JsonGetInt(gridObj, "cooldownSec", cfg.grid.cooldownSec);
       }
 
       string trendObj = ZSX_JsonGetObject(paramsObj, "MOD_TREND_BREAKOUT");
@@ -134,6 +133,26 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.trend.trailingStartUSD    = ZSX_JsonGetDouble(trendObj, "trailingStartUSD", cfg.trend.trailingStartUSD);
          cfg.trend.trailingDistUSD     = ZSX_JsonGetDouble(trendObj, "trailingDistUSD", cfg.trend.trailingDistUSD);
          cfg.trend.maxOpenPositions    = ZSX_JsonGetInt(trendObj, "maxOpenPositions", cfg.trend.maxOpenPositions);
+      }
+
+      string momObj = ZSX_JsonGetObject(paramsObj, "MOD_CANDLE_MOMENTUM");
+      if(momObj != "")
+      {
+         cfg.momentum.baseLot               = ZSX_JsonGetDouble(momObj, "baseLot", cfg.momentum.baseLot);
+         cfg.momentum.timeframeMinutes      = ZSX_JsonGetInt(momObj, "timeframeMinutes", cfg.momentum.timeframeMinutes);
+         cfg.momentum.minBodyPips           = ZSX_JsonGetDouble(momObj, "minBodyPips", cfg.momentum.minBodyPips);
+         cfg.momentum.minBodyRatioPct       = ZSX_JsonGetDouble(momObj, "minBodyRatioPct", cfg.momentum.minBodyRatioPct);
+         cfg.momentum.avgBodyBars           = ZSX_JsonGetInt(momObj, "avgBodyBars", cfg.momentum.avgBodyBars);
+         cfg.momentum.bodyMultiplier        = ZSX_JsonGetDouble(momObj, "bodyMultiplier", cfg.momentum.bodyMultiplier);
+         cfg.momentum.useEmaFilter          = ZSX_JsonGetBool(momObj, "useEmaFilter", cfg.momentum.useEmaFilter);
+         cfg.momentum.emaPeriod             = ZSX_JsonGetInt(momObj, "emaPeriod", cfg.momentum.emaPeriod);
+         cfg.momentum.tpPips                = ZSX_JsonGetDouble(momObj, "tpPips", cfg.momentum.tpPips);
+         cfg.momentum.slPips                = ZSX_JsonGetDouble(momObj, "slPips", cfg.momentum.slPips);
+         cfg.momentum.trailingEnabled       = ZSX_JsonGetBool(momObj, "trailingEnabled", cfg.momentum.trailingEnabled);
+         cfg.momentum.trailingStartPips     = ZSX_JsonGetDouble(momObj, "trailingStartPips", cfg.momentum.trailingStartPips);
+         cfg.momentum.trailingDistPips      = ZSX_JsonGetDouble(momObj, "trailingDistPips", cfg.momentum.trailingDistPips);
+         cfg.momentum.closeOnOppositeCandle = ZSX_JsonGetBool(momObj, "closeOnOppositeCandle", cfg.momentum.closeOnOppositeCandle);
+         cfg.momentum.maxOpenPositions      = ZSX_JsonGetInt(momObj, "maxOpenPositions", cfg.momentum.maxOpenPositions);
       }
    }
 

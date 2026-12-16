@@ -54,6 +54,29 @@ double ZSX_MinStopDistance(const string sym)
    return (maxLvl + 5) * point;
 }
 
+// Konversi Pips ke satuan harga chart:
+// - Gold (XAUUSDm / XAUUSDc / XAUUSDT / GOLD): 1 pip = 0.10 (10 pips = 1.00, 5 pips = 0.50)
+// - Pair Forex 3 atau 5 digit: 1 pip = 10 * _Point
+// - Pair Forex 2 atau 4 digit: 1 pip = 1 * _Point
+double ZSX_PipSize(const string sym)
+{
+   string upper = sym;
+   StringToUpper(upper);
+   if(StringFind(upper, "XAU") >= 0 || StringFind(upper, "GOLD") >= 0)
+      return 0.10;
+
+   int    digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+   double pt     = SymbolInfoDouble(sym, SYMBOL_POINT);
+   if(digits == 3 || digits == 5)
+      return pt * 10.0;
+   return pt;
+}
+
+double ZSX_PipsToPrice(const string sym, const double pips)
+{
+   return pips * ZSX_PipSize(sym);
+}
+
 double ZSX_CurrentSpreadPoints(const string sym)
 {
    double ask = SymbolInfoDouble(sym, SYMBOL_ASK);

@@ -10,9 +10,9 @@ const MODULE_META = [
   {
     id: 'MOD_GRID_SCALPER',
     code: '01',
-    name: 'ZS-X GRID SCALPER',
-    shortTag: 'SIDEWAYS / AUTO-TRIM',
-    description: 'Dual-Side Pending Limit Grid dengan Auto-Trim pemotong layer terjauh. Cocok untuk sesi Asia & market berayun.'
+    name: 'ZS-X GRID STOP SCALPER',
+    shortTag: 'BUY/SELL STOP • 3 LAYER',
+    description: 'Pasang Buy Stop & Sell Stop bersamaan 3 layer (jarak 10 pips, lot bertingkat), TP +5 pips lewat layer terakhir, SL 10 pips, otomatis hapus semua layer saat kena TP/SL.'
   },
   {
     id: 'MOD_TREND_BREAKOUT',
@@ -20,6 +20,13 @@ const MODULE_META = [
     name: 'ZS-X TREND BREAKOUT',
     shortTag: 'NON-GRID / SL + TRAILING',
     description: 'Single-entry Donchian Breakout + EMA + ATR Stop Loss keras, Auto-Breakeven, dan Trailing Stop. Aman untuk sesi US & tren kencang.'
+  },
+  {
+    id: 'MOD_CANDLE_MOMENTUM',
+    code: '03',
+    name: 'ZS-X CANDLE MOMENTUM',
+    shortTag: 'MOMENTUM / TP + SL TRAIL',
+    description: 'Deteksi candle momentum kuat (body besar & solid) lalu entry searah dengan TP & SL dalam pips yang bisa diatur + Trailing SL mengikuti momentum.'
   }
 ];
 
@@ -50,13 +57,12 @@ function createDefaultState() {
       params: {
         MOD_GRID_SCALPER: {
           baseLot: 0.03,
-          gridStepUSD: 1.0,
-          takeProfitUSD: 1.0,
-          pendingLevels: 6,
-          maxOpenPerSide: 20,
-          autoTrimEnabled: true,
-          autoTrimMinLayers: 6,
-          autoTrimBufferUSC: 1.0
+          lotMultiplier: 2.0,
+          layersPerSide: 3,
+          stepPips: 10.0,
+          tpAfterLastPips: 5.0,
+          slPips: 10.0,
+          cooldownSec: 3
         },
         MOD_TREND_BREAKOUT: {
           baseLot: 0.03,
@@ -73,6 +79,23 @@ function createDefaultState() {
           trailingStartUSD: 4.0,
           trailingDistUSD: 2.0,
           maxOpenPositions: 1
+        },
+        MOD_CANDLE_MOMENTUM: {
+          baseLot: 0.03,
+          timeframeMinutes: 5,
+          minBodyPips: 15.0,
+          minBodyRatioPct: 65.0,
+          avgBodyBars: 10,
+          bodyMultiplier: 1.5,
+          useEmaFilter: true,
+          emaPeriod: 50,
+          tpPips: 15.0,
+          slPips: 10.0,
+          trailingEnabled: true,
+          trailingStartPips: 8.0,
+          trailingDistPips: 5.0,
+          closeOnOppositeCandle: false,
+          maxOpenPositions: 1
         }
       }
     },
@@ -84,7 +107,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v1.30 siap (Grid Scalper & Trend Breakout + Auto Close All Target Harian).'
+        message: 'Sistem ZS-X Personal Dashboard v1.40 siap (Grid Stop Scalper 3-Layer, Trend Breakout & Candle Momentum).'
       }
     ]
   };
@@ -123,7 +146,7 @@ class StateStore {
       const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
       const cfg = deepMergeDefaults(def.config, raw.config);
 
-      // Migrasi otomatis jika sebelumnya aktif di modul yang sudah dihapus (2, 4, 5)
+      // Migrasi otomatis jika sebelumnya aktif di modul lama yang sudah dihapus
       if (!VALID_MODULE_IDS.has(cfg.targetModule)) {
         cfg.targetModule = 'MOD_GRID_SCALPER';
       }
@@ -270,14 +293,13 @@ class StateStore {
         const g = cfg.params.MOD_GRID_SCALPER;
         const inc = patch.params.MOD_GRID_SCALPER;
         g.baseLot = clampNum(inc.baseLot, 0.01, 50, g.baseLot);
-        g.gridStepUSD = clampNum(inc.gridStepUSD, 0.1, 100, g.gridStepUSD);
-        g.takeProfitUSD = clampNum(inc.takeProfitUSD, 0.1, 100, g.takeProfitUSD);
-        g.pendingLevels = clampInt(inc.pendingLevels, 1, 25, g.pendingLevels);
-        g.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 100, g.maxOpenPerSide);
-        if (typeof inc.autoTrimEnabled === 'boolean') g.autoTrimEnabled = inc.autoTrimEnabled;
-        g.autoTrimMinLayers = clampInt(inc.autoTrimMinLayers, 2, 50, g.autoTrimMinLayers);
-        g.autoTrimBufferUSC = clampNum(inc.autoTrimBufferUSC, 0, 100000, g.autoTrimBufferUSC);
-        changes.push(`TUNE Grid Scalper disimpan (Lot ${g.baseLot}, Step ${g.gridStepUSD} USD, TP ${g.takeProfitUSD} USD)`);
+        g.lotMultiplier = clampNum(inc.lotMultiplier, 1.0, 5.0, g.lotMultiplier);
+        g.layersPerSide = clampInt(inc.layersPerSide, 1, 10, g.layersPerSide);
+        g.stepPips = clampNum(inc.stepPips, 1.0, 500.0, g.stepPips);
+        g.tpAfterLastPips = clampNum(inc.tpAfterLastPips, 1.0, 500.0, g.tpAfterLastPips);
+        g.slPips = clampNum(inc.slPips, 0.0, 500.0, g.slPips);
+        g.cooldownSec = clampInt(inc.cooldownSec, 0, 300, g.cooldownSec);
+        changes.push(`TUNE Grid Stop Scalper disimpan (Lot ${g.baseLot} x${g.lotMultiplier}, ${g.layersPerSide} Layer, Step ${g.stepPips}p, TP +${g.tpAfterLastPips}p, SL ${g.slPips}p)`);
       }
 
       if (patch.params.MOD_TREND_BREAKOUT && typeof patch.params.MOD_TREND_BREAKOUT === 'object') {
@@ -300,6 +322,29 @@ class StateStore {
         t.trailingDistUSD = clampNum(inc.trailingDistUSD, 0.3, 100, t.trailingDistUSD);
         t.maxOpenPositions = clampInt(inc.maxOpenPositions, 1, 5, t.maxOpenPositions);
         changes.push(`TUNE Trend Breakout disimpan (Lot ${t.baseLot}, M${t.timeframeMinutes}, RR 1:${t.rrRatio})`);
+      }
+
+      if (patch.params.MOD_CANDLE_MOMENTUM && typeof patch.params.MOD_CANDLE_MOMENTUM === 'object') {
+        const m = cfg.params.MOD_CANDLE_MOMENTUM;
+        const inc = patch.params.MOD_CANDLE_MOMENTUM;
+        m.baseLot = clampNum(inc.baseLot, 0.01, 50, m.baseLot);
+        if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
+          m.timeframeMinutes = Number(inc.timeframeMinutes);
+        }
+        m.minBodyPips = clampNum(inc.minBodyPips, 1.0, 500.0, m.minBodyPips);
+        m.minBodyRatioPct = clampNum(inc.minBodyRatioPct, 20.0, 100.0, m.minBodyRatioPct);
+        m.avgBodyBars = clampInt(inc.avgBodyBars, 3, 100, m.avgBodyBars);
+        m.bodyMultiplier = clampNum(inc.bodyMultiplier, 1.0, 5.0, m.bodyMultiplier);
+        if (typeof inc.useEmaFilter === 'boolean') m.useEmaFilter = inc.useEmaFilter;
+        m.emaPeriod = clampInt(inc.emaPeriod, 5, 500, m.emaPeriod);
+        m.tpPips = clampNum(inc.tpPips, 1.0, 500.0, m.tpPips);
+        m.slPips = clampNum(inc.slPips, 1.0, 500.0, m.slPips);
+        if (typeof inc.trailingEnabled === 'boolean') m.trailingEnabled = inc.trailingEnabled;
+        m.trailingStartPips = clampNum(inc.trailingStartPips, 1.0, 500.0, m.trailingStartPips);
+        m.trailingDistPips = clampNum(inc.trailingDistPips, 1.0, 500.0, m.trailingDistPips);
+        if (typeof inc.closeOnOppositeCandle === 'boolean') m.closeOnOppositeCandle = inc.closeOnOppositeCandle;
+        m.maxOpenPositions = clampInt(inc.maxOpenPositions, 1, 5, m.maxOpenPositions);
+        changes.push(`TUNE Candle Momentum disimpan (Lot ${m.baseLot}, M${m.timeframeMinutes}, Body >=${m.minBodyPips}p, TP ${m.tpPips}p, SL ${m.slPips}p)`);
       }
     }
 

@@ -129,8 +129,12 @@ function summarizeActiveParams(modId, cfg) {
     const t = cfg.params.MOD_TREND_BREAKOUT;
     return `Lot ${t.baseLot} • M${t.timeframeMinutes} Donchian(${t.lookbackBars}) • SL ${t.minSlUSD} USD • RR 1:${t.rrRatio}`;
   }
+  if (modId === 'MOD_CANDLE_MOMENTUM') {
+    const m = cfg.params.MOD_CANDLE_MOMENTUM;
+    return `Lot ${m.baseLot} • M${m.timeframeMinutes} Body >=${m.minBodyPips}p • TP ${m.tpPips}p • SL ${m.slPips}p • Trail ${m.trailingEnabled ? 'ON' : 'OFF'}`;
+  }
   const g = cfg.params.MOD_GRID_SCALPER;
-  return `Lot ${g.baseLot} • Step ${g.gridStepUSD} USD • TP ${g.takeProfitUSD} USD • Trim ${g.autoTrimEnabled ? 'ON' : 'OFF'}`;
+  return `Lot ${g.baseLot} (x${g.lotMultiplier}) • ${g.layersPerSide}+${g.layersPerSide} Layer • Jarak ${g.stepPips}p • TP +${g.tpAfterLastPips}p • SL ${g.slPips > 0 ? g.slPips + 'p' : 'OFF'}`;
 }
 
 function renderDashboard(data) {
@@ -317,49 +321,49 @@ function openTuneModal() {
 
   if (activeModId === 'MOD_GRID_SCALPER') {
     const g = cfg.params.MOD_GRID_SCALPER;
-    openModal('TUNE • ZS-X GRID SCALPER', `
+    const lotPreview = Array.from({ length: Math.min(g.layersPerSide, 5) }, (_, i) =>
+      (g.baseLot * Math.pow(g.lotMultiplier, i)).toFixed(2)
+    ).join(' → ');
+    openModal('TUNE • ZS-X GRID STOP SCALPER', `
       <form id="tune-form" class="modal-body">
         <div class="form-grid-2">
           <div>
-            <label class="field-label">BASE LOT</label>
+            <label class="field-label">BASE LOT (LAYER 1)</label>
             <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${g.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">LOT MULTIPLIER</label>
+            <input type="number" step="0.1" min="1.0" max="5.0" class="input-dark" name="lotMultiplier" value="${g.lotMultiplier}" required />
+          </div>
+          <div>
+            <label class="field-label">JUMLAH LAYER / SISI</label>
+            <input type="number" step="1" min="1" max="10" class="input-dark" name="layersPerSide" value="${g.layersPerSide}" required />
+          </div>
+          <div>
+            <label class="field-label">JARAK LAYER (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="stepPips" value="${g.stepPips}" required />
+          </div>
+          <div>
+            <label class="field-label">TP LEWAT L-${g.layersPerSide} (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="tpAfterLastPips" value="${g.tpAfterLastPips}" required />
+          </div>
+          <div>
+            <label class="field-label">STOP LOSS (PIPS, 0=OFF)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="slPips" value="${g.slPips}" required />
+          </div>
+          <div>
+            <label class="field-label">COOLDOWN SIKLUS (DTK)</label>
+            <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${g.cooldownSec}" required />
           </div>
           <div>
             <label class="field-label">MAX SPREAD (PTS)</label>
             <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
           </div>
-          <div>
-            <label class="field-label">GRID STEP (USD)</label>
-            <input type="number" step="0.05" min="0.1" class="input-dark" name="gridStepUSD" value="${g.gridStepUSD}" required />
-          </div>
-          <div>
-            <label class="field-label">TP PER LEVEL (USD)</label>
-            <input type="number" step="0.05" min="0.1" class="input-dark" name="takeProfitUSD" value="${g.takeProfitUSD}" required />
-          </div>
-          <div>
-            <label class="field-label">ANTREAN PENDING / SISI</label>
-            <input type="number" step="1" min="1" max="25" class="input-dark" name="pendingLevels" value="${g.pendingLevels}" required />
-          </div>
-          <div>
-            <label class="field-label">MAX OPEN / SISI</label>
-            <input type="number" step="1" min="1" max="100" class="input-dark" name="maxOpenPerSide" value="${g.maxOpenPerSide}" required />
-          </div>
         </div>
-        <label class="toggle-row">
-          <span>Aktifkan Auto-Trim (Potong Layer Terjauh)</span>
-          <input type="checkbox" name="autoTrimEnabled" ${g.autoTrimEnabled ? 'checked' : ''} />
-        </label>
-        <div class="form-grid-2">
-          <div>
-            <label class="field-label">MULAI TRIM >= LAYER</label>
-            <input type="number" step="1" min="2" max="50" class="input-dark" name="autoTrimMinLayers" value="${g.autoTrimMinLayers}" required />
-          </div>
-          <div>
-            <label class="field-label">BUFFER SURPLUS (USC)</label>
-            <input type="number" step="0.5" min="0" class="input-dark" name="autoTrimBufferUSC" value="${g.autoTrimBufferUSC}" required />
-          </div>
-        </div>
-        <p class="helper-note">Mengubah Lot, Grid Step, atau TP akan otomatis menyusun ulang antrean pending limit di MT5 tanpa mengganggu posisi aktif.</p>
+        <p class="helper-note">
+          <strong>Urutan Lot (${g.layersPerSide} Layer):</strong> ${lotPreview} (set Multiplier = 1.0 jika ingin lot flat).<br/>
+          Di Gold, <strong>10 pips = 1.00</strong> &amp; <strong>5 pips = 0.50</strong>. EA memasang Buy Stop &amp; Sell Stop bersamaan; jika kena TP atau SL, semua sisa pending &amp; layer langsung dibersihkan otomatis.
+        </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
           <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
@@ -375,16 +379,119 @@ function openTuneModal() {
           params: {
             MOD_GRID_SCALPER: {
               baseLot: Number(f.get('baseLot')),
-              gridStepUSD: Number(f.get('gridStepUSD')),
-              takeProfitUSD: Number(f.get('takeProfitUSD')),
-              pendingLevels: Number(f.get('pendingLevels')),
-              maxOpenPerSide: Number(f.get('maxOpenPerSide')),
-              autoTrimEnabled: Boolean(f.get('autoTrimEnabled')),
-              autoTrimMinLayers: Number(f.get('autoTrimMinLayers')),
-              autoTrimBufferUSC: Number(f.get('autoTrimBufferUSC'))
+              lotMultiplier: Number(f.get('lotMultiplier')),
+              layersPerSide: Number(f.get('layersPerSide')),
+              stepPips: Number(f.get('stepPips')),
+              tpAfterLastPips: Number(f.get('tpAfterLastPips')),
+              slPips: Number(f.get('slPips')),
+              cooldownSec: Number(f.get('cooldownSec'))
             }
           }
-        }, 'Parameter Grid Scalper diperbarui!');
+        }, 'Parameter Grid Stop Scalper diperbarui!');
+        closeModal();
+      };
+    });
+  } else if (activeModId === 'MOD_CANDLE_MOMENTUM') {
+    const m = cfg.params.MOD_CANDLE_MOMENTUM;
+    openModal('TUNE • ZS-X CANDLE MOMENTUM', `
+      <form id="tune-form" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">BASE LOT</label>
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${m.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">TIMEFRAME</label>
+            <select class="select-dark" name="timeframeMinutes">
+              ${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${m.timeframeMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="field-label">TAKE PROFIT (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="tpPips" value="${m.tpPips}" required />
+          </div>
+          <div>
+            <label class="field-label">STOP LOSS (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="slPips" value="${m.slPips}" required />
+          </div>
+          <div>
+            <label class="field-label">MIN BODY CANDLE (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="minBodyPips" value="${m.minBodyPips}" required />
+          </div>
+          <div>
+            <label class="field-label">MIN BODY SOLID (%)</label>
+            <input type="number" step="1" min="20" max="100" class="input-dark" name="minBodyRatioPct" value="${m.minBodyRatioPct}" required />
+          </div>
+          <div>
+            <label class="field-label">MULT RATA-RATA BODY</label>
+            <input type="number" step="0.1" min="1.0" max="5.0" class="input-dark" name="bodyMultiplier" value="${m.bodyMultiplier}" required />
+          </div>
+          <div>
+            <label class="field-label">EMA PERIOD</label>
+            <input type="number" step="1" min="5" max="500" class="input-dark" name="emaPeriod" value="${m.emaPeriod}" required />
+          </div>
+          <div>
+            <label class="field-label">TRAIL START (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="trailingStartPips" value="${m.trailingStartPips}" required />
+          </div>
+          <div>
+            <label class="field-label">TRAIL JARAK (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="trailingDistPips" value="${m.trailingDistPips}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX POSISI AKTIF</label>
+            <input type="number" step="1" min="1" max="5" class="input-dark" name="maxOpenPositions" value="${m.maxOpenPositions}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX SPREAD (PTS)</label>
+            <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+          </div>
+        </div>
+        <label class="toggle-row">
+          <span>Trailing SL Otomatis Mengikuti Momentum</span>
+          <input type="checkbox" name="trailingEnabled" ${m.trailingEnabled ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Filter Arah Tren EMA</span>
+          <input type="checkbox" name="useEmaFilter" ${m.useEmaFilter ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Close Jika Muncul Candle Momentum Balik</span>
+          <input type="checkbox" name="closeOnOppositeCandle" ${m.closeOnOppositeCandle ? 'checked' : ''} />
+        </label>
+        <p class="helper-note">Entry otomatis saat muncul candle momentum kuat (body &ge; Min Body Pips &amp; body solid). TP &amp; SL dalam satuan pips Gold (10 pips = 1.00).</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_CANDLE_MOMENTUM: {
+              ...m,
+              baseLot: Number(f.get('baseLot')),
+              timeframeMinutes: Number(f.get('timeframeMinutes')),
+              tpPips: Number(f.get('tpPips')),
+              slPips: Number(f.get('slPips')),
+              minBodyPips: Number(f.get('minBodyPips')),
+              minBodyRatioPct: Number(f.get('minBodyRatioPct')),
+              bodyMultiplier: Number(f.get('bodyMultiplier')),
+              emaPeriod: Number(f.get('emaPeriod')),
+              trailingStartPips: Number(f.get('trailingStartPips')),
+              trailingDistPips: Number(f.get('trailingDistPips')),
+              maxOpenPositions: Number(f.get('maxOpenPositions')),
+              trailingEnabled: Boolean(f.get('trailingEnabled')),
+              useEmaFilter: Boolean(f.get('useEmaFilter')),
+              closeOnOppositeCandle: Boolean(f.get('closeOnOppositeCandle'))
+            }
+          }
+        }, 'Parameter Candle Momentum diperbarui!');
         closeModal();
       };
     });

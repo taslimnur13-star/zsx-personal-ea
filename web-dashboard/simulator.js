@@ -1,8 +1,11 @@
 'use strict';
 
 /**
- * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v1.30 (Grid Scalper & Trend Breakout)
- * termasuk Auto Close All saat Target Profit Harian tercapai.
+ * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v1.40:
+ * - Modul 01: Grid Stop Scalper (Buy Stop & Sell Stop 3-Layer + TP/SL Auto-Clear)
+ * - Modul 02: Trend Breakout (Donchian + EMA + ATR SL + Trailing)
+ * - Modul 03: Candle Momentum (Momentum Body + TP/SL + Trailing)
+ * Termasuk Auto Close All saat Target Profit Harian tercapai.
  */
 
 const fs = require('node:fs');
@@ -33,15 +36,9 @@ let targetModule = 'MOD_GRID_SCALPER';
 let balance = 40000.0;
 let todayProfit = 342.5;
 let bid = 3703.25;
-let openBuy = [
-  { entry: 3705.25, lot: 0.03 },
-  { entry: 3704.25, lot: 0.03 }
-];
-let openSell = [
-  { entry: 3702.75, lot: 0.03 }
-];
-let pendingCount = 12;
-let trimProfitPool = 9.4;
+let openBuy = [];
+let openSell = [];
+let pendingCount = 6;
 let equityGuardTriggered = false;
 let targetHitToday = false;
 let targetHitValue = 0;
@@ -51,10 +48,16 @@ let state = 'RUNNING';
 let stateLabel = 'ONLINE (AKTIF)';
 let stateReason = 'Berjalan normal (Simulasi XAUUSDc)';
 
+function modLabel(id) {
+  if (id === 'MOD_TREND_BREAKOUT') return 'ZS-X TREND BREAKOUT';
+  if (id === 'MOD_CANDLE_MOMENTUM') return 'ZS-X CANDLE MOMENTUM';
+  return 'ZS-X GRID STOP SCALPER';
+}
+
 async function tick() {
-  const delta = (Math.random() - 0.49) * 0.85;
+  const delta = (Math.random() - 0.49) * 0.95;
   bid = Math.round((bid + delta) * 100) / 100;
-  const ask = Math.round((bid + 0.22) * 100) / 100;
+  const ask = Math.round((bid + 0.20) * 100) / 100;
 
   let flt = 0;
   for (const p of openBuy) flt += (bid - p.entry) * (p.lot * 100);
@@ -81,7 +84,7 @@ async function tick() {
     pendingCount,
     openBuyLots: Number(openBuy.reduce((a, b) => a + b.lot, 0).toFixed(2)),
     openSellLots: Number(openSell.reduce((a, b) => a + b.lot, 0).toFixed(2)),
-    trimProfitPool: Number(trimProfitPool.toFixed(2)),
+    trimProfitPool: 0,
     activeModule,
     targetModule,
     state,
@@ -113,7 +116,6 @@ async function tick() {
         openBuy = [];
         openSell = [];
         pendingCount = 0;
-        trimProfitPool = 0;
         console.log('[SIM] CLOSE_ALL dieksekusi -> semua posisi & pending ditutup.');
       } else if (data.pendingCommand.type === 'RESET_GUARD') {
         equityGuardTriggered = false;
@@ -156,8 +158,7 @@ async function tick() {
         openBuy = [];
         openSell = [];
         pendingCount = 0;
-        trimProfitPool = 0;
-        console.log(`[SIM] Target Harian ${cfg.dailyTarget.targetUSC} tercapai -> AUTO CLOSE ALL! Net hari ini: ${todayProfit.toFixed(2)}`);
+        console.log(`[SIM] Target Harian ${cfg.dailyTarget.targetUSC} tercapai -> AUTO CLOSE ALL! Net: ${todayProfit.toFixed(2)}`);
       }
       if (targetHitToday) {
         openBuy = [];
@@ -182,10 +183,9 @@ async function tick() {
     // 4. Graceful Switch
     if (activeModule !== targetModule) {
       pendingCount = 0;
-      const targetLabel = targetModule === 'MOD_TREND_BREAKOUT' ? 'ZS-X TREND BREAKOUT' : 'ZS-X GRID SCALPER';
+      const targetLabel = modLabel(targetModule);
       if (totalOpen === 0) {
         activeModule = targetModule;
-        trimProfitPool = 0;
         state = 'RUNNING';
         stateLabel = 'ONLINE (AKTIF)';
         stateReason = `Beralih ke ${targetLabel}`;
@@ -213,7 +213,7 @@ async function tick() {
       if (totalOpen > 0) {
         state = 'SAFE_STOP';
         stateLabel = 'MODE AMAN (KAWAL TP)';
-        stateReason = `Mengawal ${totalOpen} posisi hingga TP`;
+        stateReason = `Mengawal ${totalOpen} posisi hingga TP/SL`;
         if (openBuy.length > 0) {
           openBuy.pop();
           todayProfit += 3.0;
@@ -238,22 +238,29 @@ async function tick() {
 
     if (activeModule === 'MOD_GRID_SCALPER') {
       const gp = cfg.params.MOD_GRID_SCALPER;
-      pendingCount = gp.pendingLevels * 2;
-      if (Math.random() < 0.45) {
-        const profitGain = Number((gp.baseLot * 100 * gp.takeProfitUSD).toFixed(2));
-        todayProfit += profitGain;
-        balance += profitGain;
-        if (totalOpen > 0) trimProfitPool += profitGain;
-      }
-      if (openBuy.length < 3 && Math.random() < 0.35) {
-        openBuy.push({ entry: bid + 0.5, lot: gp.baseLot });
-      } else if (openBuy.length > 1 && Math.random() < 0.4) {
-        openBuy.pop();
-      }
-      if (openSell.length < 2 && Math.random() < 0.3) {
-        openSell.push({ entry: ask - 0.4, lot: gp.baseLot });
-      } else if (openSell.length > 1 && Math.random() < 0.4) {
-        openSell.pop();
+      const maxLayers = gp.layersPerSide;
+      if (openBuy.length === 0 && openSell.length === 0) {
+        pendingCount = maxLayers * 2;
+        if (Math.random() < 0.4) {
+          openBuy.push({ entry: ask, lot: gp.baseLot });
+          pendingCount = maxLayers * 2 - 1;
+        }
+      } else if (openBuy.length < maxLayers && Math.random() < 0.45) {
+        const layerIdx = openBuy.length;
+        const lot = Number((gp.baseLot * Math.pow(gp.lotMultiplier, layerIdx)).toFixed(2));
+        openBuy.push({ entry: ask, lot });
+        pendingCount = Math.max(0, maxLayers * 2 - openBuy.length);
+      } else if (Math.random() < 0.5) {
+        // Simulasi kena TP atau SL -> hapus semua layer & pending
+        const hitTP = Math.random() < 0.65;
+        const pnl = hitTP
+          ? Number((gp.baseLot * 100 * (gp.stepPips * 0.1 * openBuy.length + gp.tpAfterLastPips * 0.1)).toFixed(2))
+          : -Number((gp.baseLot * 100 * (gp.slPips * 0.1)).toFixed(2));
+        todayProfit += pnl;
+        balance += pnl;
+        openBuy = [];
+        openSell = [];
+        pendingCount = 0;
       }
     } else if (activeModule === 'MOD_TREND_BREAKOUT') {
       const tp = cfg.params.MOD_TREND_BREAKOUT;
@@ -266,12 +273,28 @@ async function tick() {
         balance += gain;
         openBuy = [];
       }
+    } else if (activeModule === 'MOD_CANDLE_MOMENTUM') {
+      const mp = cfg.params.MOD_CANDLE_MOMENTUM;
+      pendingCount = 0;
+      if (openBuy.length + openSell.length === 0 && Math.random() < 0.35) {
+        if (Math.random() < 0.5) openBuy.push({ entry: ask, lot: mp.baseLot });
+        else openSell.push({ entry: bid, lot: mp.baseLot });
+      } else if (openBuy.length + openSell.length > 0 && Math.random() < 0.45) {
+        const hitTP = Math.random() < 0.6;
+        const pnl = hitTP
+          ? Number((mp.baseLot * 100 * (mp.tpPips * 0.1)).toFixed(2))
+          : -Number((mp.baseLot * 100 * (mp.slPips * 0.1)).toFixed(2));
+        todayProfit += pnl;
+        balance += pnl;
+        openBuy = [];
+        openSell = [];
+      }
     }
   } catch (err) {
     console.error('[SIM] Tidak bisa terhubung ke server:', err.message);
   }
 }
 
-console.log(`[SIM] Memulai simulator MT5 EA v1.30 ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator MT5 EA v1.40 ke ${SERVER_URL} setiap 2.5 detik...`);
 tick();
 setInterval(tick, 2500);

@@ -47,8 +47,16 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg)
    hud += StringFormat("Open BUY   : %d pos (%.2f lot)\n", t.openBuyCount, t.openBuyLots);
    hud += StringFormat("Open SELL  : %d pos (%.2f lot)\n", t.openSellCount, t.openSellLots);
    hud += StringFormat("Pending    : %d orders\n", t.pendingCount);
-   if(t.activeModule == MOD_GRID_SCALPER && cfg.grid.autoTrimEnabled)
-      hud += StringFormat("Trim Pool  : %.2f %s\n", t.trimProfitPool, t.accountCurrency);
+   if(t.activeModule == MOD_GRID_SCALPER)
+      hud += StringFormat("Grid Stop  : %d+%d Lyr | %.0fp Step | TP +%.0fp | SL %.0fp | x%.1f\n",
+                          cfg.grid.layersPerSide, cfg.grid.layersPerSide,
+                          cfg.grid.stepPips, cfg.grid.tpAfterLastPips,
+                          cfg.grid.slPips, cfg.grid.lotMultiplier);
+   else if(t.activeModule == MOD_CANDLE_MOMENTUM)
+      hud += StringFormat("Momentum   : M%d | Body>=%.0fp | TP %.0fp | SL %.0fp | Trail %s\n",
+                          cfg.momentum.timeframeMinutes, cfg.momentum.minBodyPips,
+                          cfg.momentum.tpPips, cfg.momentum.slPips,
+                          cfg.momentum.trailingEnabled ? "ON" : "OFF");
    hud += "----------------------------------------\n";
    hud += StringFormat("Jadwal     : %s\n", schedText);
    hud += StringFormat("EquityGuard: %s\n", guardText);
