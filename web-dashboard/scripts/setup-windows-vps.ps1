@@ -80,6 +80,12 @@ if (Test-Path $existingEnv) {
     $envBackup = Get-Content -Path $existingEnv -Raw
 }
 
+# Bersihkan folder mt5-ea lama agar modul yang sudah dihapus tidak tersisa
+$oldEaDir = Join-Path $BaseDir 'mt5-ea'
+if (Test-Path $oldEaDir) {
+    Remove-Item -Recurse -Force $oldEaDir
+}
+
 Copy-Item -Path (Join-Path $repoFolder.FullName '*') -Destination $BaseDir -Recurse -Force
 Remove-Item -Recurse -Force $repoTmp, $repoZip
 

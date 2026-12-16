@@ -1,10 +1,8 @@
 'use strict';
 
 /**
- * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X secara live
- * sebelum menghubungkan terminal MT5 asli di VPS.
- *
- * Jalankan: node simulator.js
+ * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v1.30 (Grid Scalper & Trend Breakout)
+ * termasuk Auto Close All saat Target Profit Harian tercapai.
  */
 
 const fs = require('node:fs');
@@ -45,19 +43,19 @@ let openSell = [
 let pendingCount = 12;
 let trimProfitPool = 9.4;
 let equityGuardTriggered = false;
+let targetHitToday = false;
+let targetHitValue = 0;
 let lastAckCommandId = 0;
 
 let state = 'RUNNING';
 let stateLabel = 'ONLINE (AKTIF)';
-let stateReason = 'Berjalan normal (Simulasi XAUUSDT)';
+let stateReason = 'Berjalan normal (Simulasi XAUUSDc)';
 
 async function tick() {
-  // Simulasi pergerakan harga Gold
   const delta = (Math.random() - 0.49) * 0.85;
   bid = Math.round((bid + delta) * 100) / 100;
   const ask = Math.round((bid + 0.22) * 100) / 100;
 
-  // Hitung floating posisi terbuka (0.01 lot = 1 USC per 1 USD)
   let flt = 0;
   for (const p of openBuy) flt += (bid - p.entry) * (p.lot * 100);
   for (const p of openSell) flt += (p.entry - ask) * (p.lot * 100);
@@ -68,10 +66,10 @@ async function tick() {
   const telemetry = {
     accountNumber: 50948217,
     accountCurrency: 'USC',
-    symbol: 'XAUUSDT',
+    symbol: 'XAUUSDc',
     bid,
     ask,
-    spreadPoints: 22.0,
+    spreadPoints: 200.0,
     balance: Number(balance.toFixed(2)),
     equity: Number(equity.toFixed(2)),
     freeMargin: Number((equity * 0.94).toFixed(2)),
@@ -110,7 +108,6 @@ async function tick() {
     const cfg = data.config;
     targetModule = cfg.targetModule;
 
-    // Eksekusi pendingCommand jika ada
     if (data.pendingCommand && data.pendingCommand.id > lastAckCommandId) {
       if (data.pendingCommand.type === 'CLOSE_ALL') {
         openBuy = [];
@@ -127,7 +124,7 @@ async function tick() {
 
     const totalOpen = openBuy.length + openSell.length;
 
-    // State Machine simulasi sesuai ZSX_MasterEA.mq5
+    // 1. Equity Guard
     if (cfg.equityGuard.enabled && ddPct >= cfg.equityGuard.maxDDPct) {
       equityGuardTriggered = true;
       pendingCount = 0;
@@ -136,7 +133,6 @@ async function tick() {
         openSell = [];
       }
     }
-
     if (equityGuardTriggered) {
       state = 'EQUITY_GUARD';
       stateLabel = 'EQUITY GUARD AKTIF';
@@ -145,6 +141,36 @@ async function tick() {
       return;
     }
 
+    // 2. Daily Target -> Auto Close All Layer & Pending (berapapun hasilnya)
+    if (!cfg.dailyTarget.enabled || cfg.dailyTarget.targetUSC <= 0) {
+      targetHitToday = false;
+    } else {
+      if (targetHitToday && cfg.dailyTarget.targetUSC > targetHitValue) {
+        targetHitToday = false;
+      }
+      if (!targetHitToday && (todayProfit >= cfg.dailyTarget.targetUSC || todayProfit + flt >= cfg.dailyTarget.targetUSC)) {
+        targetHitToday = true;
+        targetHitValue = cfg.dailyTarget.targetUSC;
+        balance += flt;
+        todayProfit += flt;
+        openBuy = [];
+        openSell = [];
+        pendingCount = 0;
+        trimProfitPool = 0;
+        console.log(`[SIM] Target Harian ${cfg.dailyTarget.targetUSC} tercapai -> AUTO CLOSE ALL! Net hari ini: ${todayProfit.toFixed(2)}`);
+      }
+      if (targetHitToday) {
+        openBuy = [];
+        openSell = [];
+        pendingCount = 0;
+        state = 'TARGET_HIT';
+        stateLabel = 'TARGET HARIAN TERCAPAI (CLOSE ALL)';
+        stateReason = `Target ${cfg.dailyTarget.targetUSC} tercapai -> Semua layer ditutup (Net ${todayProfit.toFixed(2)})`;
+        return;
+      }
+    }
+
+    // 3. Kunci Penuh
     if (!cfg.power && cfg.stopMode === 'HARD_LOCK') {
       state = 'HARD_LOCK';
       stateLabel = 'KUNCI PENUH (LOCKED)';
@@ -153,25 +179,17 @@ async function tick() {
       return;
     }
 
-    // Graceful Switch (atau Instant Takeover khusus ke MOD_RECOVERY_HEDGE)
+    // 4. Graceful Switch
     if (activeModule !== targetModule) {
       pendingCount = 0;
-      const LABELS = {
-        MOD_GRID_SCALPER: 'ZS-X GRID SCALPER',
-        MOD_RSI_AVERAGING: 'ZS-X RSI AVERAGING',
-        MOD_TREND_BREAKOUT: 'ZS-X TREND BREAKOUT',
-        MOD_RECOVERY_HEDGE: 'ZS-X RECOVERY HEDGE',
-        MOD_FOUR_PART_BOX: 'ZS-X 4-PART BOX'
-      };
-      const targetLabel = LABELS[targetModule] || targetModule;
-      const instantTakeover = targetModule === 'MOD_RECOVERY_HEDGE';
-      if (totalOpen === 0 || instantTakeover) {
+      const targetLabel = targetModule === 'MOD_TREND_BREAKOUT' ? 'ZS-X TREND BREAKOUT' : 'ZS-X GRID SCALPER';
+      if (totalOpen === 0) {
         activeModule = targetModule;
-        if (totalOpen === 0) trimProfitPool = 0;
+        trimProfitPool = 0;
         state = 'RUNNING';
         stateLabel = 'ONLINE (AKTIF)';
-        stateReason = `${instantTakeover ? 'Instant Takeover' : 'Beralih'} ke ${targetLabel}`;
-        console.log(`[SIM] Switch selesai -> ${targetLabel}`);
+        stateReason = `Beralih ke ${targetLabel}`;
+        console.log(`[SIM] Graceful Switch selesai -> ${targetLabel}`);
       } else {
         state = 'SWITCHING';
         stateLabel = 'GRACEFUL SWITCH';
@@ -189,18 +207,7 @@ async function tick() {
       return;
     }
 
-    // Daily Target Hit
-    if (cfg.dailyTarget.enabled && todayProfit >= cfg.dailyTarget.targetUSC) {
-      pendingCount = 0;
-      state = 'TARGET_HIT';
-      stateLabel = 'TARGET HARIAN TERCAPAI';
-      stateReason = `Target ${cfg.dailyTarget.targetUSC} USC tercapai (${todayProfit.toFixed(2)} USC)`;
-      if (openBuy.length > 0) openBuy.pop();
-      else if (openSell.length > 0) openSell.pop();
-      return;
-    }
-
-    // Mode Aman Manual
+    // 5. Mode Aman
     if (!cfg.power && cfg.stopMode === 'SAFE') {
       pendingCount = 0;
       if (totalOpen > 0) {
@@ -224,10 +231,10 @@ async function tick() {
       return;
     }
 
-    // Mode Running Normal
+    // 6. Mode Running Normal
     state = 'RUNNING';
     stateLabel = 'ONLINE (AKTIF)';
-    stateReason = 'Berjalan normal (Simulasi XAUUSDT)';
+    stateReason = 'Berjalan normal (Simulasi XAUUSDc)';
 
     if (activeModule === 'MOD_GRID_SCALPER') {
       const gp = cfg.params.MOD_GRID_SCALPER;
@@ -248,17 +255,6 @@ async function tick() {
       } else if (openSell.length > 1 && Math.random() < 0.4) {
         openSell.pop();
       }
-    } else if (activeModule === 'MOD_RSI_AVERAGING') {
-      const rp = cfg.params.MOD_RSI_AVERAGING;
-      pendingCount = 0;
-      if (openBuy.length === 0 && Math.random() < 0.35) {
-        openBuy.push({ entry: ask, lot: rp.baseLot });
-      } else if (openBuy.length > 0 && Math.random() < 0.45) {
-        const gain = Number((rp.baseLot * 100 * rp.basketTpUSD * openBuy.length).toFixed(2));
-        todayProfit += gain;
-        balance += gain;
-        openBuy = [];
-      }
     } else if (activeModule === 'MOD_TREND_BREAKOUT') {
       const tp = cfg.params.MOD_TREND_BREAKOUT;
       pendingCount = 0;
@@ -270,40 +266,12 @@ async function tick() {
         balance += gain;
         openBuy = [];
       }
-    } else if (activeModule === 'MOD_RECOVERY_HEDGE') {
-      pendingCount = 0;
-      if (totalOpen === 0) {
-        stateReason = 'Recovery Standby (0 posisi terbuka)';
-      } else {
-        stateReason = `Recovery aktif mengawal ${totalOpen} posisi (Trim Pool ${trimProfitPool.toFixed(1)} USC)`;
-        if (openBuy.length > 0 && Math.random() < 0.4) {
-          openBuy.pop();
-          todayProfit += 4.5;
-          balance += 4.5;
-        } else if (openSell.length > 0 && Math.random() < 0.4) {
-          openSell.pop();
-          todayProfit += 4.5;
-          balance += 4.5;
-        }
-      }
-    } else if (activeModule === 'MOD_FOUR_PART_BOX') {
-      const fp = cfg.params.MOD_FOUR_PART_BOX;
-      pendingCount = 0;
-      stateReason = `Box 3707.67/3670.64 | Dom M:60% (H:64.2 vs M:96.9) | Bag.1 (${fp.entryStartTime}-${fp.entryEndTime})`;
-      if (openSell.length === 0 && openBuy.length === 0 && Math.random() < 0.4) {
-        openSell.push({ entry: bid, lot: fp.baseLot });
-      } else if (openSell.length > 0 && Math.random() < 0.45) {
-        const gain = Number((fp.baseLot * 100 * 3.5).toFixed(2));
-        todayProfit += gain;
-        balance += gain;
-        openSell = [];
-      }
     }
   } catch (err) {
     console.error('[SIM] Tidak bisa terhubung ke server:', err.message);
   }
 }
 
-console.log(`[SIM] Memulai simulator MT5 EA ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator MT5 EA v1.30 ke ${SERVER_URL} setiap 2.5 detik...`);
 tick();
 setInterval(tick, 2500);

@@ -125,24 +125,12 @@ function getModuleMeta(id) {
 }
 
 function summarizeActiveParams(modId, cfg) {
-  if (modId === 'MOD_GRID_SCALPER') {
-    const g = cfg.params.MOD_GRID_SCALPER;
-    return `Lot ${g.baseLot} • Step ${g.gridStepUSD} USD • TP ${g.takeProfitUSD} USD • Trim ${g.autoTrimEnabled ? 'ON' : 'OFF'}`;
-  }
-  if (modId === 'MOD_RSI_AVERAGING') {
-    const r = cfg.params.MOD_RSI_AVERAGING;
-    return `Lot ${r.baseLot} • M${r.timeframeMinutes} RSI(${r.rsiPeriod}) • Mult ${r.lotMultiplier}x • Basket ${r.basketTpUSD} USD`;
-  }
   if (modId === 'MOD_TREND_BREAKOUT') {
     const t = cfg.params.MOD_TREND_BREAKOUT;
     return `Lot ${t.baseLot} • M${t.timeframeMinutes} Donchian(${t.lookbackBars}) • SL ${t.minSlUSD} USD • RR 1:${t.rrRatio}`;
   }
-  if (modId === 'MOD_RECOVERY_HEDGE') {
-    const rec = cfg.params.MOD_RECOVERY_HEDGE;
-    return `Hedge ${Math.round(rec.hedgeRatio * 100)}% • TP ${rec.hedgeTpUSD} USD • SL ${rec.hedgeSlUSD > 0 ? rec.hedgeSlUSD + ' USD' : 'Lock'} • Exit +${rec.basketExitProfit}`;
-  }
-  const fp = cfg.params.MOD_FOUR_PART_BOX;
-  return `Lot ${fp.baseLot} (x${fp.lotMultiplier}) • Entry ${fp.entryStartTime}–${fp.entryEndTime} UTC+${fp.utcOffsetHours} • L2 -${fp.layer2LossUSC} / L3 -${fp.layer3LossUSC}`;
+  const g = cfg.params.MOD_GRID_SCALPER;
+  return `Lot ${g.baseLot} • Step ${g.gridStepUSD} USD • TP ${g.takeProfitUSD} USD • Trim ${g.autoTrimEnabled ? 'ON' : 'OFF'}`;
 }
 
 function renderDashboard(data) {
@@ -157,7 +145,7 @@ function renderDashboard(data) {
     : (tel ? `MT5 OFFLINE (${eaLastSeenSec}s)` : 'MENUNGGU MT5...');
 
   // 2. Telemetry
-  $('tel-symbol').textContent = tel?.symbol || 'XAUUSDT';
+  $('tel-symbol').textContent = tel?.symbol || 'XAUUSDc';
   $('tel-price').textContent = tel?.bid ? `${fmtNum(tel.bid, 2)} / ${fmtNum(tel.ask, 2)}` : '--';
   $('tel-spread').textContent = tel ? `SPREAD ${fmtNum(tel.spreadPoints, 1)} pts` : 'SPREAD -- pts';
 
@@ -210,9 +198,8 @@ function renderDashboard(data) {
   $('switch-banner').classList.toggle('hidden', !isSwitching);
   if (isSwitching) {
     const destMeta = getModuleMeta(cfg.targetModule);
-    $('switch-banner-desc').textContent = destMeta.instantTakeover
-      ? `Mengambil alih ${totalOpen} posisi secara instan ke ${destMeta.name}...`
-      : `Kawal ${totalOpen} posisi modul lama hingga 0 sebelum otomatis aktifkan ${destMeta.name}.`;
+    $('switch-banner-desc').textContent =
+      `Kawal ${totalOpen} posisi modul lama hingga 0 sebelum otomatis aktifkan ${destMeta.name}.`;
   }
 
   // 4. Active Algorithm Card & Module List
@@ -227,12 +214,6 @@ function renderDashboard(data) {
   listEl.innerHTML = '';
   for (const mod of otherModules) {
     const isTarget = cfg.targetModule === mod.id && isSwitching;
-    const isInstant = Boolean(mod.instantTakeover);
-    const btnClass = isTarget ? 'active-switch' : (isInstant ? 'instant-takeover' : '');
-    const btnText = isTarget
-      ? 'ANTRIAN...'
-      : (isInstant ? 'AMBIL ALIH &rarr;' : 'PAKAI &rarr;');
-
     const row = document.createElement('div');
     row.className = `module-item ${isTarget ? 'pending-switch' : ''}`;
     row.innerHTML = `
@@ -241,20 +222,15 @@ function renderDashboard(data) {
         <span class="mod-title">${mod.name}</span>
         <span class="mod-tag">${mod.shortTag}</span>
       </div>
-      <button type="button" class="btn-pakai ${btnClass}">
-        ${btnText}
+      <button type="button" class="btn-pakai ${isTarget ? 'active-switch' : ''}">
+        ${isTarget ? 'ANTRIAN...' : 'PAKAI &rarr;'}
       </button>
     `;
     row.querySelector('.btn-pakai').addEventListener('click', () => {
       if (isTarget) {
-        patchConfig({ targetModule: activeModId }, `Perpindahan ke ${mod.name} dibatalkan.`);
+        patchConfig({ targetModule: activeModId }, `Graceful Switch ke ${mod.name} dibatalkan.`);
       } else {
-        patchConfig(
-          { targetModule: mod.id },
-          isInstant
-            ? `Instant Takeover: ${mod.name} segera mengambil alih posisi aktif!`
-            : `Graceful Switch ke ${mod.name} diaktifkan.`
-        );
+        patchConfig({ targetModule: mod.id }, `Graceful Switch ke ${mod.name} diaktifkan.`);
       }
     });
     listEl.appendChild(row);
@@ -412,105 +388,7 @@ function openTuneModal() {
         closeModal();
       };
     });
-  } else if (activeModId === 'MOD_RSI_AVERAGING') {
-    const r = cfg.params.MOD_RSI_AVERAGING;
-    openModal('TUNE • ZS-X RSI AVERAGING', `
-      <form id="tune-form" class="modal-body">
-        <div class="form-grid-2">
-          <div>
-            <label class="field-label">BASE LOT</label>
-            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${r.baseLot}" required />
-          </div>
-          <div>
-            <label class="field-label">TIMEFRAME</label>
-            <select class="select-dark" name="timeframeMinutes">
-              ${[1, 5, 15, 30, 60].map((m) => `<option value="${m}" ${r.timeframeMinutes === m ? 'selected' : ''}>M${m}</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label class="field-label">RSI PERIOD</label>
-            <input type="number" min="2" max="100" class="input-dark" name="rsiPeriod" value="${r.rsiPeriod}" required />
-          </div>
-          <div>
-            <label class="field-label">MAX SPREAD (PTS)</label>
-            <input type="number" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
-          </div>
-          <div>
-            <label class="field-label">RSI OVERBOUGHT</label>
-            <input type="number" min="55" max="95" class="input-dark" name="rsiOverbought" value="${r.rsiOverbought}" required />
-          </div>
-          <div>
-            <label class="field-label">RSI OVERSOLD</label>
-            <input type="number" min="5" max="45" class="input-dark" name="rsiOversold" value="${r.rsiOversold}" required />
-          </div>
-          <div>
-            <label class="field-label">ATR MULTIPLIER</label>
-            <input type="number" step="0.1" min="0.5" max="10" class="input-dark" name="atrMultiplier" value="${r.atrMultiplier}" required />
-          </div>
-          <div>
-            <label class="field-label">MIN STEP (USD)</label>
-            <input type="number" step="0.1" min="0.2" class="input-dark" name="minStepUSD" value="${r.minStepUSD}" required />
-          </div>
-          <div>
-            <label class="field-label">LOT MULTIPLIER</label>
-            <input type="number" step="0.05" min="1.0" max="2.5" class="input-dark" name="lotMultiplier" value="${r.lotMultiplier}" required />
-          </div>
-          <div>
-            <label class="field-label">MAX LOT / LAYER</label>
-            <input type="number" step="0.01" min="0.01" class="input-dark" name="maxLot" value="${r.maxLot}" required />
-          </div>
-          <div>
-            <label class="field-label">MAX LAYER / SISI</label>
-            <input type="number" min="1" max="30" class="input-dark" name="maxLayersPerSide" value="${r.maxLayersPerSide}" required />
-          </div>
-          <div>
-            <label class="field-label">BASKET TP (USD)</label>
-            <input type="number" step="0.1" min="0.1" class="input-dark" name="basketTpUSD" value="${r.basketTpUSD}" required />
-          </div>
-        </div>
-        <label class="toggle-row">
-          <span>Filter Tren EMA (${r.emaPeriod})</span>
-          <input type="checkbox" name="useEmaFilter" ${r.useEmaFilter ? 'checked' : ''} />
-        </label>
-        <label class="toggle-row">
-          <span>Izinkan Recovery Layer saat Mode Aman</span>
-          <input type="checkbox" name="allowRecoveryInSafe" ${r.allowRecoveryInSafe ? 'checked' : ''} />
-        </label>
-        <div class="modal-actions">
-          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
-          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
-        </div>
-      </form>
-    `, (body) => {
-      body.querySelector('#m-cancel').onclick = closeModal;
-      body.querySelector('#tune-form').onsubmit = async (e) => {
-        e.preventDefault();
-        const f = new FormData(e.target);
-        await patchConfig({
-          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
-          params: {
-            MOD_RSI_AVERAGING: {
-              ...r,
-              baseLot: Number(f.get('baseLot')),
-              timeframeMinutes: Number(f.get('timeframeMinutes')),
-              rsiPeriod: Number(f.get('rsiPeriod')),
-              rsiOverbought: Number(f.get('rsiOverbought')),
-              rsiOversold: Number(f.get('rsiOversold')),
-              atrMultiplier: Number(f.get('atrMultiplier')),
-              minStepUSD: Number(f.get('minStepUSD')),
-              lotMultiplier: Number(f.get('lotMultiplier')),
-              maxLot: Number(f.get('maxLot')),
-              maxLayersPerSide: Number(f.get('maxLayersPerSide')),
-              basketTpUSD: Number(f.get('basketTpUSD')),
-              useEmaFilter: Boolean(f.get('useEmaFilter')),
-              allowRecoveryInSafe: Boolean(f.get('allowRecoveryInSafe'))
-            }
-          }
-        }, 'Parameter RSI Smart Averaging diperbarui!');
-        closeModal();
-      };
-    });
-  } else if (activeModId === 'MOD_TREND_BREAKOUT') {
+  } else {
     const t = cfg.params.MOD_TREND_BREAKOUT;
     openModal('TUNE • ZS-X TREND BREAKOUT', `
       <form id="tune-form" class="modal-body">
@@ -604,228 +482,6 @@ function openTuneModal() {
         closeModal();
       };
     });
-  } else if (activeModId === 'MOD_RECOVERY_HEDGE') {
-    const rec = cfg.params.MOD_RECOVERY_HEDGE;
-    const currency = currentState.telemetry?.accountCurrency || 'USC';
-    openModal('TUNE • ZS-X RECOVERY HEDGE', `
-      <form id="tune-form" class="modal-body">
-        <div class="form-grid-2">
-          <div>
-            <label class="field-label">RASIO HEDGE (0.1 - 1.0)</label>
-            <input type="number" step="0.05" min="0.1" max="1.0" class="input-dark" name="hedgeRatio" value="${rec.hedgeRatio}" required />
-          </div>
-          <div>
-            <label class="field-label">MAX HEDGE LOT</label>
-            <input type="number" step="0.01" min="0.01" class="input-dark" name="maxHedgeLot" value="${rec.maxHedgeLot}" required />
-          </div>
-          <div>
-            <label class="field-label">MAX ORDER HEDGE</label>
-            <input type="number" step="1" min="1" max="15" class="input-dark" name="maxHedgeOrders" value="${rec.maxHedgeOrders}" required />
-          </div>
-          <div>
-            <label class="field-label">MAX SPREAD (PTS)</label>
-            <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
-          </div>
-          <div>
-            <label class="field-label">TRIGGER LOSS (${currency})</label>
-            <input type="number" step="1" min="0" class="input-dark" name="triggerLossAmount" value="${rec.triggerLossAmount}" required />
-          </div>
-          <div>
-            <label class="field-label">COOLDOWN HEDGE (DTK)</label>
-            <input type="number" step="5" min="5" max="3600" class="input-dark" name="hedgeCooldownSec" value="${rec.hedgeCooldownSec}" required />
-          </div>
-          <div>
-            <label class="field-label">HEDGE TP (USD)</label>
-            <input type="number" step="0.1" min="0.3" class="input-dark" name="hedgeTpUSD" value="${rec.hedgeTpUSD}" required />
-          </div>
-          <div>
-            <label class="field-label">HEDGE SL (USD, 0=LOCK)</label>
-            <input type="number" step="0.1" min="0" class="input-dark" name="hedgeSlUSD" value="${rec.hedgeSlUSD}" required />
-          </div>
-          <div>
-            <label class="field-label">TRIM BUFFER (${currency})</label>
-            <input type="number" step="0.5" min="0" class="input-dark" name="trimBufferAmount" value="${rec.trimBufferAmount}" required />
-          </div>
-          <div>
-            <label class="field-label">BASKET EXIT (+${currency})</label>
-            <input type="number" step="1" min="0" class="input-dark" name="basketExitProfit" value="${rec.basketExitProfit}" required />
-          </div>
-        </div>
-        <p class="helper-note">Profit dari order Hedge masuk ke <strong>Trim Pool</strong> untuk mencicil layer minus terdalam. Jika total seluruh posisi + pool mencapai <strong>Basket Exit</strong>, semua posisi ditutup bersih.</p>
-        <div class="modal-actions">
-          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
-          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
-        </div>
-      </form>
-    `, (body) => {
-      body.querySelector('#m-cancel').onclick = closeModal;
-      body.querySelector('#tune-form').onsubmit = async (e) => {
-        e.preventDefault();
-        const f = new FormData(e.target);
-        await patchConfig({
-          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
-          params: {
-            MOD_RECOVERY_HEDGE: {
-              hedgeRatio: Number(f.get('hedgeRatio')),
-              maxHedgeLot: Number(f.get('maxHedgeLot')),
-              maxHedgeOrders: Number(f.get('maxHedgeOrders')),
-              triggerLossAmount: Number(f.get('triggerLossAmount')),
-              hedgeCooldownSec: Number(f.get('hedgeCooldownSec')),
-              hedgeTpUSD: Number(f.get('hedgeTpUSD')),
-              hedgeSlUSD: Number(f.get('hedgeSlUSD')),
-              trimBufferAmount: Number(f.get('trimBufferAmount')),
-              basketExitProfit: Number(f.get('basketExitProfit'))
-            }
-          }
-        }, 'Parameter Recovery Hedge diperbarui!');
-        closeModal();
-      };
-    });
-  } else {
-    const fp = cfg.params.MOD_FOUR_PART_BOX;
-    const currency = currentState.telemetry?.accountCurrency || 'USC';
-    openModal('TUNE • ZS-X 4-PART BOX', `
-      <form id="tune-form" class="modal-body">
-        <div class="form-grid-2">
-          <div>
-            <label class="field-label">BASE LOT (L1)</label>
-            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${fp.baseLot}" required />
-          </div>
-          <div>
-            <label class="field-label">PENGALI LOT (2=DOBEL)</label>
-            <input type="number" step="0.1" min="1.0" max="4.0" class="input-dark" name="lotMultiplier" value="${fp.lotMultiplier}" required />
-          </div>
-          <div>
-            <label class="field-label">MAX LAYERS</label>
-            <input type="number" step="1" min="1" max="5" class="input-dark" name="maxLayers" value="${fp.maxLayers}" required />
-          </div>
-          <div>
-            <label class="field-label">MAX LOT / LAYER</label>
-            <input type="number" step="0.01" min="0.01" class="input-dark" name="maxLot" value="${fp.maxLot}" required />
-          </div>
-          <div>
-            <label class="field-label">TIMEFRAME BOX</label>
-            <select class="select-dark" name="timeframeMinutes">
-              ${[5, 15, 30, 60].map((m) => `<option value="${m}" ${fp.timeframeMinutes === m ? 'selected' : ''}>M${m}</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label class="field-label">ZONA WAKTU BOX</label>
-            <select class="select-dark" name="utcOffsetHours">
-              <option value="7" ${fp.utcOffsetHours === 7 ? 'selected' : ''}>WIB (UTC+7)</option>
-              <option value="8" ${fp.utcOffsetHours === 8 ? 'selected' : ''}>WITA (UTC+8)</option>
-              <option value="9" ${fp.utcOffsetHours === 9 ? 'selected' : ''}>WIT (UTC+9)</option>
-              <option value="0" ${fp.utcOffsetHours === 0 ? 'selected' : ''}>UTC+0</option>
-            </select>
-          </div>
-          <div>
-            <label class="field-label">JAM MULAI BOX</label>
-            <input type="time" class="input-dark" name="boxStartTime" value="${fp.boxStartTime}" required />
-          </div>
-          <div>
-            <label class="field-label">JAM SELESAI BOX</label>
-            <input type="time" class="input-dark" name="boxEndTime" value="${fp.boxEndTime}" required />
-          </div>
-          <div>
-            <label class="field-label">JAM MULAI ENTRY</label>
-            <input type="time" class="input-dark" name="entryStartTime" value="${fp.entryStartTime}" required />
-          </div>
-          <div>
-            <label class="field-label">JAM BATAS ENTRY</label>
-            <input type="time" class="input-dark" name="entryEndTime" value="${fp.entryEndTime}" required />
-          </div>
-          <div>
-            <label class="field-label">TRIGGER L2 (-${currency})</label>
-            <input type="number" step="1" min="1" class="input-dark" name="layer2LossUSC" value="${fp.layer2LossUSC}" required />
-          </div>
-          <div>
-            <label class="field-label">TRIGGER L3 (-${currency})</label>
-            <input type="number" step="1" min="1" class="input-dark" name="layer3LossUSC" value="${fp.layer3LossUSC}" required />
-          </div>
-          <div>
-            <label class="field-label">TP LAYER 2 (% BOX)</label>
-            <input type="number" step="1" min="10" max="90" class="input-dark" name="layer2TpPct" value="${fp.layer2TpPct}" required />
-          </div>
-          <div>
-            <label class="field-label">TP L3 SELL % (BUY=100-X)</label>
-            <input type="number" step="1" min="50" max="95" class="input-dark" name="layer3SellTpPct" value="${fp.layer3SellTpPct}" required />
-          </div>
-          <div>
-            <label class="field-label">MIN DOMINASI (%)</label>
-            <input type="number" step="1" min="50" max="90" class="input-dark" name="minDominancePct" value="${fp.minDominancePct}" required />
-          </div>
-          <div>
-            <label class="field-label">MAX SPREAD (PTS)</label>
-            <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
-          </div>
-          <div>
-            <label class="field-label">MIN RUANG TP L1 (USD)</label>
-            <input type="number" step="0.1" min="0.1" class="input-dark" name="minTpRoomUSD" value="${fp.minTpRoomUSD}" required />
-          </div>
-          <div>
-            <label class="field-label">COOLDOWN SIKLUS (DTK)</label>
-            <input type="number" step="5" min="5" max="3600" class="input-dark" name="cycleCooldownSec" value="${fp.cycleCooldownSec}" required />
-          </div>
-        </div>
-        <label class="toggle-row">
-          <span>Gambar Kotak 4-Part &amp; Garis di Chart MT5</span>
-          <input type="checkbox" name="drawBoxOnChart" ${fp.drawBoxOnChart ? 'checked' : ''} />
-        </label>
-        <label class="toggle-row">
-          <span>Filter Tren EMA (${fp.emaPeriod}) Opsional</span>
-          <input type="checkbox" name="useEmaFilter" ${fp.useEmaFilter ? 'checked' : ''} />
-        </label>
-        <label class="toggle-row">
-          <span>Izinkan Layer 2/3 saat Mode Aman</span>
-          <input type="checkbox" name="allowRecoveryInSafe" ${fp.allowRecoveryInSafe ? 'checked' : ''} />
-        </label>
-        <label class="toggle-row">
-          <span>Cegah TP di Zona Rugi (Ensure Profit)</span>
-          <input type="checkbox" name="ensureProfitTp" ${fp.ensureProfitTp ? 'checked' : ''} />
-        </label>
-        <p class="helper-note">L1 ikut Dominasi Box (TP 100% BUY / 0% SELL) &rarr; L2 (-${fp.layer2LossUSC}) dobel lot, TP geser ke ${fp.layer2TpPct}% &rarr; L3 (-${fp.layer3LossUSC}) dobel lot, TP geser ke ${fp.layer3SellTpPct}% (SELL) / ${100 - fp.layer3SellTpPct}% (BUY).</p>
-        <div class="modal-actions">
-          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
-          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
-        </div>
-      </form>
-    `, (body) => {
-      body.querySelector('#m-cancel').onclick = closeModal;
-      body.querySelector('#tune-form').onsubmit = async (e) => {
-        e.preventDefault();
-        const f = new FormData(e.target);
-        await patchConfig({
-          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
-          params: {
-            MOD_FOUR_PART_BOX: {
-              ...fp,
-              baseLot: Number(f.get('baseLot')),
-              lotMultiplier: Number(f.get('lotMultiplier')),
-              maxLayers: Number(f.get('maxLayers')),
-              maxLot: Number(f.get('maxLot')),
-              timeframeMinutes: Number(f.get('timeframeMinutes')),
-              utcOffsetHours: Number(f.get('utcOffsetHours')),
-              boxStartTime: String(f.get('boxStartTime')),
-              boxEndTime: String(f.get('boxEndTime')),
-              entryStartTime: String(f.get('entryStartTime')),
-              entryEndTime: String(f.get('entryEndTime')),
-              layer2LossUSC: Number(f.get('layer2LossUSC')),
-              layer3LossUSC: Number(f.get('layer3LossUSC')),
-              layer2TpPct: Number(f.get('layer2TpPct')),
-              layer3SellTpPct: Number(f.get('layer3SellTpPct')),
-              minDominancePct: Number(f.get('minDominancePct')),
-              minTpRoomUSD: Number(f.get('minTpRoomUSD')),
-              cycleCooldownSec: Number(f.get('cycleCooldownSec')),
-              drawBoxOnChart: Boolean(f.get('drawBoxOnChart')),
-              useEmaFilter: Boolean(f.get('useEmaFilter')),
-              allowRecoveryInSafe: Boolean(f.get('allowRecoveryInSafe')),
-              ensureProfitTp: Boolean(f.get('ensureProfitTp'))
-            }
-          }
-        }, 'Parameter 4-Part Box diperbarui!');
-        closeModal();
-      };
-    });
   }
 }
 
@@ -884,17 +540,18 @@ function openScheduleModal() {
 function openTargetModal() {
   if (!currentState) return;
   const d = currentState.config.dailyTarget;
+  const currency = currentState.telemetry?.accountCurrency || 'USC';
   openModal('TARGET PROFIT HARIAN', `
     <form id="target-form" class="modal-body">
       <label class="toggle-row">
-        <span>Aktifkan Auto-Stop Target Harian</span>
+        <span>Aktifkan Auto Close All saat Target Tercapai</span>
         <input type="checkbox" name="enabled" ${d.enabled ? 'checked' : ''} />
       </label>
       <div>
-        <label class="field-label">TARGET PROFIT (USC)</label>
+        <label class="field-label">TARGET PROFIT (${currency})</label>
         <input type="number" step="10" min="10" class="input-dark" name="targetUSC" value="${d.targetUSC}" required />
       </div>
-      <p class="helper-note">Begitu realized profit hari ini menyentuh target (default <strong>1.000 USC</strong> = 2,5% dari 40K cent), EA otomatis berhenti membuka siklus baru dan mengawal sisa posisi hingga bersih sampai besok.</p>
+      <p class="helper-note">Begitu profit hari ini menyentuh target, EA <strong>otomatis menutup SEMUA layer/posisi aktif &amp; menghapus seluruh pending order</strong> (berapapun hasil akhirnya), lalu berhenti hingga besok.</p>
       <div class="modal-actions">
         <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
         <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TARGET</button>
