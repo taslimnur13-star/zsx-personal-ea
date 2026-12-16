@@ -100,7 +100,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(endStr != "")   ZSX_ParseHHMM(endStr, cfg.schedule.endHour, cfg.schedule.endMinute);
    }
 
-   // Module params (Grid Stop Scalper, Trend Breakout & Candle Momentum)
+   // Module params (Grid Stop Scalper, EMA Scalper & Candle Momentum)
    string paramsObj = ZSX_JsonGetObject(cfgObj, "params");
    if(paramsObj != "")
    {
@@ -108,7 +108,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(gridObj != "")
       {
          cfg.grid.baseLot         = ZSX_JsonGetDouble(gridObj, "baseLot", cfg.grid.baseLot);
-         cfg.grid.lotMultiplier   = ZSX_JsonGetDouble(gridObj, "lotMultiplier", cfg.grid.lotMultiplier);
+         cfg.grid.lotStep         = ZSX_JsonGetDouble(gridObj, "lotStep", cfg.grid.lotStep);
          cfg.grid.layersPerSide   = ZSX_JsonGetInt(gridObj, "layersPerSide", cfg.grid.layersPerSide);
          cfg.grid.stepPips        = ZSX_JsonGetDouble(gridObj, "stepPips", cfg.grid.stepPips);
          cfg.grid.tpAfterLastPips = ZSX_JsonGetDouble(gridObj, "tpAfterLastPips", cfg.grid.tpAfterLastPips);
@@ -116,23 +116,17 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.grid.cooldownSec     = ZSX_JsonGetInt(gridObj, "cooldownSec", cfg.grid.cooldownSec);
       }
 
-      string trendObj = ZSX_JsonGetObject(paramsObj, "MOD_TREND_BREAKOUT");
-      if(trendObj != "")
+      string emaObj = ZSX_JsonGetObject(paramsObj, "MOD_EMA_SCALPER");
+      if(emaObj != "")
       {
-         cfg.trend.baseLot             = ZSX_JsonGetDouble(trendObj, "baseLot", cfg.trend.baseLot);
-         cfg.trend.timeframeMinutes    = ZSX_JsonGetInt(trendObj, "timeframeMinutes", cfg.trend.timeframeMinutes);
-         cfg.trend.lookbackBars        = ZSX_JsonGetInt(trendObj, "lookbackBars", cfg.trend.lookbackBars);
-         cfg.trend.useEmaFilter        = ZSX_JsonGetBool(trendObj, "useEmaFilter", cfg.trend.useEmaFilter);
-         cfg.trend.emaPeriod           = ZSX_JsonGetInt(trendObj, "emaPeriod", cfg.trend.emaPeriod);
-         cfg.trend.atrPeriod           = ZSX_JsonGetInt(trendObj, "atrPeriod", cfg.trend.atrPeriod);
-         cfg.trend.slAtrMultiplier     = ZSX_JsonGetDouble(trendObj, "slAtrMultiplier", cfg.trend.slAtrMultiplier);
-         cfg.trend.minSlUSD            = ZSX_JsonGetDouble(trendObj, "minSlUSD", cfg.trend.minSlUSD);
-         cfg.trend.rrRatio             = ZSX_JsonGetDouble(trendObj, "rrRatio", cfg.trend.rrRatio);
-         cfg.trend.breakevenTriggerUSD = ZSX_JsonGetDouble(trendObj, "breakevenTriggerUSD", cfg.trend.breakevenTriggerUSD);
-         cfg.trend.breakevenLockUSD    = ZSX_JsonGetDouble(trendObj, "breakevenLockUSD", cfg.trend.breakevenLockUSD);
-         cfg.trend.trailingStartUSD    = ZSX_JsonGetDouble(trendObj, "trailingStartUSD", cfg.trend.trailingStartUSD);
-         cfg.trend.trailingDistUSD     = ZSX_JsonGetDouble(trendObj, "trailingDistUSD", cfg.trend.trailingDistUSD);
-         cfg.trend.maxOpenPositions    = ZSX_JsonGetInt(trendObj, "maxOpenPositions", cfg.trend.maxOpenPositions);
+         cfg.ema.baseLot          = ZSX_JsonGetDouble(emaObj, "baseLot", cfg.ema.baseLot);
+         cfg.ema.timeframeMinutes = ZSX_JsonGetInt(emaObj, "timeframeMinutes", cfg.ema.timeframeMinutes);
+         cfg.ema.emaPeriod        = ZSX_JsonGetInt(emaObj, "emaPeriod", cfg.ema.emaPeriod);
+         cfg.ema.tpPips           = ZSX_JsonGetDouble(emaObj, "tpPips", cfg.ema.tpPips);
+         cfg.ema.layerStepPips    = ZSX_JsonGetDouble(emaObj, "layerStepPips", cfg.ema.layerStepPips);
+         cfg.ema.maxOpenPerSide   = ZSX_JsonGetInt(emaObj, "maxOpenPerSide", cfg.ema.maxOpenPerSide);
+         cfg.ema.maxFloatingLoss  = ZSX_JsonGetDouble(emaObj, "maxFloatingLoss", cfg.ema.maxFloatingLoss);
+         cfg.ema.cooldownSec      = ZSX_JsonGetInt(emaObj, "cooldownSec", cfg.ema.cooldownSec);
       }
 
       string momObj = ZSX_JsonGetObject(paramsObj, "MOD_CANDLE_MOMENTUM");

@@ -7,8 +7,8 @@
 
 enum ENUM_ZSX_MODULE
 {
-   MOD_GRID_SCALPER    = 0,  // 01: Grid Stop Scalper (Buy/Sell Stop 3-Layer + TP/SL Auto-Clear)
-   MOD_TREND_BREAKOUT  = 1,  // 02: Trend Breakout (Donchian + EMA + SL/BE/Trailing)
+   MOD_GRID_SCALPER    = 0,  // 01: Grid Stop Scalper (Buy/Sell Stop 4-Layer 0.04->0.01)
+   MOD_EMA_SCALPER     = 1,  // 02: EMA Scalper (1 EMA + TP 2 Pips + Re-Entry + Cut Loss)
    MOD_CANDLE_MOMENTUM = 2   // 03: Candle Momentum (Momentum Body + TP/SL + Trailing)
 };
 
@@ -36,35 +36,29 @@ enum ENUM_ZSX_GUARD_ACTION
    GUARD_HARD_LOCK_ONLY = 1  // Hapus pending & kunci tanpa close posisi
 };
 
-// Modul 01: Grid Stop Scalper (Buy Stop & Sell Stop bersamaan)
+// Modul 01: Grid Stop Scalper (Buy Stop & Sell Stop bertingkat 0.04, 0.03, 0.02, 0.01)
 struct ZSXGridParams
 {
-   double baseLot;           // Lot Layer 1 (cth: 0.03)
-   double lotMultiplier;     // Pengali lot per layer (cth: 2.0 -> 0.03, 0.06, 0.12; 1.0 = flat)
-   int    layersPerSide;     // Jumlah layer per sisi (default 3 -> 3 Buy Stop + 3 Sell Stop)
+   double baseLot;           // Lot Layer 1 (default 0.04)
+   double lotStep;           // Perubahan lot per layer (default -0.01 -> 0.04, 0.03, 0.02, 0.01)
+   int    layersPerSide;     // Jumlah layer per sisi (default 4 -> 4 Buy Stop + 4 Sell Stop)
    double stepPips;          // Jarak antar layer dalam pips (default 10 pips = 1.00 Gold)
    double tpAfterLastPips;   // TP dalam pips setelah melewati layer terakhir (default 5 pips = 0.50 Gold)
    double slPips;            // SL dalam pips di belakang Layer 1 / harga awal (default 10 pips, 0 = OFF)
    int    cooldownSec;       // Jeda detik setelah siklus kena TP/SL sebelum pasang siklus baru
 };
 
-// Modul 02: Trend Breakout (Non-Grid, SL + Breakeven + Trailing)
-struct ZSXTrendParams
+// Modul 02: EMA Scalper (1 EMA + TP 2 Pips + Auto Re-Entry + Cut Loss Floating)
+struct ZSXEmaScalpParams
 {
-   double baseLot;             // Lot single-entry (cth: 0.03)
-   int    timeframeMinutes;    // Timeframe breakout: 5, 15, 30, 60
-   int    lookbackBars;        // Jumlah candle Donchian High/Low (default 20)
-   bool   useEmaFilter;        // Filter arah tren dengan EMA
-   int    emaPeriod;           // Periode EMA tren (default 100)
-   int    atrPeriod;           // Periode ATR untuk SL dinamis (default 14)
-   double slAtrMultiplier;     // Pengali ATR untuk Stop Loss (default 1.8)
-   double minSlUSD;            // Jarak SL minimal dalam USD (default 3.0)
-   double rrRatio;             // Rasio TP terhadap SL (default 2.5 -> TP = 2.5x SL)
-   double breakevenTriggerUSD; // Geser SL ke BE setelah profit sekian USD (default 2.5)
-   double breakevenLockUSD;    // Kunci profit kecil di atas entry saat BE (default 0.3)
-   double trailingStartUSD;    // Mulai trailing stop setelah profit sekian USD (default 4.0)
-   double trailingDistUSD;     // Jarak trailing SL dari harga berjalan (default 2.0)
-   int    maxOpenPositions;    // Maksimal posisi Trend terbuka bersamaan (default 1)
+   double baseLot;           // Lot per entry (default 0.03)
+   int    timeframeMinutes;  // Timeframe EMA: 1, 5, 15, 30, 60 (default 1 = M1)
+   int    emaPeriod;         // Periode 1 EMA (default 50; Harga > EMA = BUY, Harga < EMA = SELL)
+   double tpPips;            // Take Profit per posisi dalam pips (default 2 pips = 0.20 Gold)
+   double layerStepPips;     // Jarak tambah layer jika posisi nyangkut (default 10 pips = 1.00 Gold)
+   int    maxOpenPerSide;    // Maksimal layer aktif per sisi Buy / Sell (default 10)
+   double maxFloatingLoss;   // Cut Loss total floating minus (default 1000 USC/IDR -> Close All!)
+   int    cooldownSec;       // Jeda detik setelah Cut Loss sebelum buka posisi baru (default 5)
 };
 
 // Modul 03: Candle Momentum (Entry Candle Kuat + TP/SL + Trailing)
@@ -110,7 +104,7 @@ struct ZSXRemoteConfig
    ENUM_ZSX_GUARD_ACTION equityGuardAction;
    ZSXScheduleConfig     schedule;
    ZSXGridParams         grid;
-   ZSXTrendParams        trend;
+   ZSXEmaScalpParams     ema;
    ZSXMomentumParams     momentum;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
@@ -148,14 +142,14 @@ struct ZSXTelemetry
 
 string ModuleToId(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_TREND_BREAKOUT)  return "MOD_TREND_BREAKOUT";
+   if(m == MOD_EMA_SCALPER)     return "MOD_EMA_SCALPER";
    if(m == MOD_CANDLE_MOMENTUM) return "MOD_CANDLE_MOMENTUM";
    return "MOD_GRID_SCALPER";
 }
 
 string ModuleToLabel(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_TREND_BREAKOUT)  return "TREND BREAKOUT";
+   if(m == MOD_EMA_SCALPER)     return "EMA SCALPER";
    if(m == MOD_CANDLE_MOMENTUM) return "CANDLE MOMENTUM";
    return "GRID STOP SCALPER";
 }
@@ -163,7 +157,7 @@ string ModuleToLabel(ENUM_ZSX_MODULE m)
 ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
 {
    if(id == "MOD_GRID_SCALPER")    return MOD_GRID_SCALPER;
-   if(id == "MOD_TREND_BREAKOUT")  return MOD_TREND_BREAKOUT;
+   if(id == "MOD_EMA_SCALPER")     return MOD_EMA_SCALPER;
    if(id == "MOD_CANDLE_MOMENTUM") return MOD_CANDLE_MOMENTUM;
    return fallback;
 }
@@ -210,7 +204,7 @@ ENUM_TIMEFRAMES MinutesToTimeframe(int mins)
       case 30:  return PERIOD_M30;
       case 60:  return PERIOD_H1;
       case 240: return PERIOD_H4;
-      default:  return PERIOD_M15;
+      default:  return PERIOD_M5;
    }
 }
 

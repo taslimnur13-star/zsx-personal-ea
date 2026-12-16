@@ -48,10 +48,14 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg)
    hud += StringFormat("Open SELL  : %d pos (%.2f lot)\n", t.openSellCount, t.openSellLots);
    hud += StringFormat("Pending    : %d orders\n", t.pendingCount);
    if(t.activeModule == MOD_GRID_SCALPER)
-      hud += StringFormat("Grid Stop  : %d+%d Lyr | %.0fp Step | TP +%.0fp | SL %.0fp | x%.1f\n",
+      hud += StringFormat("Grid Stop  : %d+%d Lyr | Lot %.2f (%+.2f) | %.0fp | TP +%.0fp | SL %.0fp\n",
                           cfg.grid.layersPerSide, cfg.grid.layersPerSide,
-                          cfg.grid.stepPips, cfg.grid.tpAfterLastPips,
-                          cfg.grid.slPips, cfg.grid.lotMultiplier);
+                          cfg.grid.baseLot, cfg.grid.lotStep,
+                          cfg.grid.stepPips, cfg.grid.tpAfterLastPips, cfg.grid.slPips);
+   else if(t.activeModule == MOD_EMA_SCALPER)
+      hud += StringFormat("EMA Scalp  : M%d EMA(%d) | TP %.1fp | Step %.0fp | Cut -%.0f\n",
+                          cfg.ema.timeframeMinutes, cfg.ema.emaPeriod,
+                          cfg.ema.tpPips, cfg.ema.layerStepPips, cfg.ema.maxFloatingLoss);
    else if(t.activeModule == MOD_CANDLE_MOMENTUM)
       hud += StringFormat("Momentum   : M%d | Body>=%.0fp | TP %.0fp | SL %.0fp | Trail %s\n",
                           cfg.momentum.timeframeMinutes, cfg.momentum.minBodyPips,

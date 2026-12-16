@@ -1,9 +1,9 @@
 'use strict';
 
 /**
- * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v1.40:
- * - Modul 01: Grid Stop Scalper (Buy Stop & Sell Stop 3-Layer + TP/SL Auto-Clear)
- * - Modul 02: Trend Breakout (Donchian + EMA + ATR SL + Trailing)
+ * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v1.50:
+ * - Modul 01: Grid Stop Scalper (Buy Stop & Sell Stop 4-Layer 0.04->0.01 + TP/SL Auto-Clear)
+ * - Modul 02: EMA Scalper (1 EMA + TP 2 Pips + Auto Re-Entry + Cut Loss -1000)
  * - Modul 03: Candle Momentum (Momentum Body + TP/SL + Trailing)
  * Termasuk Auto Close All saat Target Profit Harian tercapai.
  */
@@ -38,7 +38,7 @@ let todayProfit = 342.5;
 let bid = 3703.25;
 let openBuy = [];
 let openSell = [];
-let pendingCount = 6;
+let pendingCount = 8;
 let equityGuardTriggered = false;
 let targetHitToday = false;
 let targetHitValue = 0;
@@ -49,7 +49,7 @@ let stateLabel = 'ONLINE (AKTIF)';
 let stateReason = 'Berjalan normal (Simulasi XAUUSDc)';
 
 function modLabel(id) {
-  if (id === 'MOD_TREND_BREAKOUT') return 'ZS-X TREND BREAKOUT';
+  if (id === 'MOD_EMA_SCALPER') return 'ZS-X EMA SCALPER';
   if (id === 'MOD_CANDLE_MOMENTUM') return 'ZS-X CANDLE MOMENTUM';
   return 'ZS-X GRID STOP SCALPER';
 }
@@ -247,11 +247,10 @@ async function tick() {
         }
       } else if (openBuy.length < maxLayers && Math.random() < 0.45) {
         const layerIdx = openBuy.length;
-        const lot = Number((gp.baseLot * Math.pow(gp.lotMultiplier, layerIdx)).toFixed(2));
+        const lot = Number(Math.max(0.01, gp.baseLot + layerIdx * gp.lotStep).toFixed(2));
         openBuy.push({ entry: ask, lot });
         pendingCount = Math.max(0, maxLayers * 2 - openBuy.length);
       } else if (Math.random() < 0.5) {
-        // Simulasi kena TP atau SL -> hapus semua layer & pending
         const hitTP = Math.random() < 0.65;
         const pnl = hitTP
           ? Number((gp.baseLot * 100 * (gp.stepPips * 0.1 * openBuy.length + gp.tpAfterLastPips * 0.1)).toFixed(2))
@@ -262,16 +261,22 @@ async function tick() {
         openSell = [];
         pendingCount = 0;
       }
-    } else if (activeModule === 'MOD_TREND_BREAKOUT') {
-      const tp = cfg.params.MOD_TREND_BREAKOUT;
+    } else if (activeModule === 'MOD_EMA_SCALPER') {
+      const ep = cfg.params.MOD_EMA_SCALPER;
       pendingCount = 0;
-      if (openBuy.length + openSell.length === 0 && Math.random() < 0.3) {
-        openBuy.push({ entry: ask, lot: tp.baseLot });
-      } else if (openBuy.length > 0 && Math.random() < 0.4) {
-        const gain = Number((tp.baseLot * 100 * tp.minSlUSD * 1.5).toFixed(2));
+      if (ep.maxFloatingLoss > 0 && flt <= -ep.maxFloatingLoss) {
+        balance += flt;
+        todayProfit += flt;
+        openBuy = [];
+        openSell = [];
+      } else if (openBuy.length === 0) {
+        openBuy.push({ entry: ask, lot: ep.baseLot });
+      } else if (Math.random() < 0.55) {
+        const gain = Number((ep.baseLot * 100 * (ep.tpPips * 0.1)).toFixed(2));
         todayProfit += gain;
         balance += gain;
-        openBuy = [];
+        openBuy.pop();
+        openBuy.push({ entry: ask, lot: ep.baseLot });
       }
     } else if (activeModule === 'MOD_CANDLE_MOMENTUM') {
       const mp = cfg.params.MOD_CANDLE_MOMENTUM;
@@ -295,6 +300,6 @@ async function tick() {
   }
 }
 
-console.log(`[SIM] Memulai simulator MT5 EA v1.40 ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator MT5 EA v1.50 ke ${SERVER_URL} setiap 2.5 detik...`);
 tick();
 setInterval(tick, 2500);

@@ -124,17 +124,24 @@ function getModuleMeta(id) {
   };
 }
 
+function formatLotLadder(baseLot, lotStep, layers) {
+  return Array.from({ length: Math.min(layers, 6) }, (_, i) =>
+    Math.max(0.01, baseLot + i * lotStep).toFixed(2)
+  ).join('→');
+}
+
 function summarizeActiveParams(modId, cfg) {
-  if (modId === 'MOD_TREND_BREAKOUT') {
-    const t = cfg.params.MOD_TREND_BREAKOUT;
-    return `Lot ${t.baseLot} • M${t.timeframeMinutes} Donchian(${t.lookbackBars}) • SL ${t.minSlUSD} USD • RR 1:${t.rrRatio}`;
+  if (modId === 'MOD_EMA_SCALPER') {
+    const e = cfg.params.MOD_EMA_SCALPER;
+    return `Lot ${e.baseLot} • M${e.timeframeMinutes} EMA(${e.emaPeriod}) • TP ${e.tpPips}p • Step ${e.layerStepPips}p • Cut -${e.maxFloatingLoss}`;
   }
   if (modId === 'MOD_CANDLE_MOMENTUM') {
     const m = cfg.params.MOD_CANDLE_MOMENTUM;
     return `Lot ${m.baseLot} • M${m.timeframeMinutes} Body >=${m.minBodyPips}p • TP ${m.tpPips}p • SL ${m.slPips}p • Trail ${m.trailingEnabled ? 'ON' : 'OFF'}`;
   }
   const g = cfg.params.MOD_GRID_SCALPER;
-  return `Lot ${g.baseLot} (x${g.lotMultiplier}) • ${g.layersPerSide}+${g.layersPerSide} Layer • Jarak ${g.stepPips}p • TP +${g.tpAfterLastPips}p • SL ${g.slPips > 0 ? g.slPips + 'p' : 'OFF'}`;
+  const ladder = formatLotLadder(g.baseLot, g.lotStep, g.layersPerSide);
+  return `Lot ${ladder} • Jarak ${g.stepPips}p • TP +${g.tpAfterLastPips}p • SL ${g.slPips > 0 ? g.slPips + 'p' : 'OFF'}`;
 }
 
 function renderDashboard(data) {
@@ -321,19 +328,19 @@ function openTuneModal() {
 
   if (activeModId === 'MOD_GRID_SCALPER') {
     const g = cfg.params.MOD_GRID_SCALPER;
-    const lotPreview = Array.from({ length: Math.min(g.layersPerSide, 5) }, (_, i) =>
-      (g.baseLot * Math.pow(g.lotMultiplier, i)).toFixed(2)
+    const lotPreview = Array.from({ length: Math.min(g.layersPerSide, 6) }, (_, i) =>
+      Math.max(0.01, g.baseLot + i * g.lotStep).toFixed(2)
     ).join(' → ');
     openModal('TUNE • ZS-X GRID STOP SCALPER', `
       <form id="tune-form" class="modal-body">
         <div class="form-grid-2">
           <div>
-            <label class="field-label">BASE LOT (LAYER 1)</label>
+            <label class="field-label">LOT LAYER 1 (AWAL)</label>
             <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${g.baseLot}" required />
           </div>
           <div>
-            <label class="field-label">LOT MULTIPLIER</label>
-            <input type="number" step="0.1" min="1.0" max="5.0" class="input-dark" name="lotMultiplier" value="${g.lotMultiplier}" required />
+            <label class="field-label">STEP LOT / LAYER</label>
+            <input type="number" step="0.01" min="-10" max="10" class="input-dark" name="lotStep" value="${g.lotStep}" required />
           </div>
           <div>
             <label class="field-label">JUMLAH LAYER / SISI</label>
@@ -361,7 +368,7 @@ function openTuneModal() {
           </div>
         </div>
         <p class="helper-note">
-          <strong>Urutan Lot (${g.layersPerSide} Layer):</strong> ${lotPreview} (set Multiplier = 1.0 jika ingin lot flat).<br/>
+          <strong>Urutan Lot (${g.layersPerSide} Layer):</strong> ${lotPreview} (isi Step <code>-0.01</code> untuk menurun, <code>0</code> untuk flat).<br/>
           Di Gold, <strong>10 pips = 1.00</strong> &amp; <strong>5 pips = 0.50</strong>. EA memasang Buy Stop &amp; Sell Stop bersamaan; jika kena TP atau SL, semua sisa pending &amp; layer langsung dibersihkan otomatis.
         </p>
         <div class="modal-actions">
@@ -379,7 +386,7 @@ function openTuneModal() {
           params: {
             MOD_GRID_SCALPER: {
               baseLot: Number(f.get('baseLot')),
-              lotMultiplier: Number(f.get('lotMultiplier')),
+              lotStep: Number(f.get('lotStep')),
               layersPerSide: Number(f.get('layersPerSide')),
               stepPips: Number(f.get('stepPips')),
               tpAfterLastPips: Number(f.get('tpAfterLastPips')),
@@ -496,66 +503,53 @@ function openTuneModal() {
       };
     });
   } else {
-    const t = cfg.params.MOD_TREND_BREAKOUT;
-    openModal('TUNE • ZS-X TREND BREAKOUT', `
+    const e = cfg.params.MOD_EMA_SCALPER;
+    const currency = currentState.telemetry?.accountCurrency || 'USC';
+    openModal('TUNE • ZS-X EMA SCALPER', `
       <form id="tune-form" class="modal-body">
         <div class="form-grid-2">
           <div>
             <label class="field-label">BASE LOT</label>
-            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${t.baseLot}" required />
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${e.baseLot}" required />
           </div>
           <div>
-            <label class="field-label">TIMEFRAME</label>
+            <label class="field-label">TIMEFRAME EMA</label>
             <select class="select-dark" name="timeframeMinutes">
-              ${[5, 15, 30, 60, 240].map((m) => `<option value="${m}" ${t.timeframeMinutes === m ? 'selected' : ''}>${m >= 60 ? 'H' + (m / 60) : 'M' + m}</option>`).join('')}
+              ${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${e.timeframeMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="field-label">DONCHIAN BARS</label>
-            <input type="number" min="5" max="200" class="input-dark" name="lookbackBars" value="${t.lookbackBars}" required />
+            <label class="field-label">PERIODE EMA</label>
+            <input type="number" step="1" min="2" max="500" class="input-dark" name="emaPeriod" value="${e.emaPeriod}" required />
           </div>
           <div>
-            <label class="field-label">MAX SPREAD (PTS)</label>
-            <input type="number" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+            <label class="field-label">TAKE PROFIT (PIPS)</label>
+            <input type="number" step="0.5" min="0.5" max="500" class="input-dark" name="tpPips" value="${e.tpPips}" required />
           </div>
           <div>
-            <label class="field-label">MIN SL (USD)</label>
-            <input type="number" step="0.5" min="0.5" class="input-dark" name="minSlUSD" value="${t.minSlUSD}" required />
+            <label class="field-label">JARAK TAMBAH LAYER (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="layerStepPips" value="${e.layerStepPips}" required />
           </div>
           <div>
-            <label class="field-label">SL ATR MULT</label>
-            <input type="number" step="0.1" min="0.5" max="10" class="input-dark" name="slAtrMultiplier" value="${t.slAtrMultiplier}" required />
+            <label class="field-label">MAX LAYER / SISI</label>
+            <input type="number" step="1" min="1" max="50" class="input-dark" name="maxOpenPerSide" value="${e.maxOpenPerSide}" required />
           </div>
           <div>
-            <label class="field-label">REWARD : RISK (RR)</label>
-            <input type="number" step="0.1" min="1.0" max="10" class="input-dark" name="rrRatio" value="${t.rrRatio}" required />
+            <label class="field-label">CUT LOSS FLOATING (${currency})</label>
+            <input type="number" step="50" min="0" class="input-dark" name="maxFloatingLoss" value="${e.maxFloatingLoss}" required />
           </div>
           <div>
-            <label class="field-label">MAX POSISI AKTIF</label>
-            <input type="number" min="1" max="5" class="input-dark" name="maxOpenPositions" value="${t.maxOpenPositions}" required />
-          </div>
-          <div>
-            <label class="field-label">BE TRIGGER (USD)</label>
-            <input type="number" step="0.1" min="0" class="input-dark" name="breakevenTriggerUSD" value="${t.breakevenTriggerUSD}" required />
-          </div>
-          <div>
-            <label class="field-label">BE LOCK (USD)</label>
-            <input type="number" step="0.1" min="0" class="input-dark" name="breakevenLockUSD" value="${t.breakevenLockUSD}" required />
-          </div>
-          <div>
-            <label class="field-label">TRAIL START (USD)</label>
-            <input type="number" step="0.1" min="0" class="input-dark" name="trailingStartUSD" value="${t.trailingStartUSD}" required />
-          </div>
-          <div>
-            <label class="field-label">TRAIL JARAK (USD)</label>
-            <input type="number" step="0.1" min="0.3" class="input-dark" name="trailingDistUSD" value="${t.trailingDistUSD}" required />
+            <label class="field-label">COOLDOWN CUT LOSS (DTK)</label>
+            <input type="number" step="1" min="1" max="300" class="input-dark" name="cooldownSec" value="${e.cooldownSec}" required />
           </div>
         </div>
-        <label class="toggle-row">
-          <span>Filter Tren EMA (${t.emaPeriod})</span>
-          <input type="checkbox" name="useEmaFilter" ${t.useEmaFilter ? 'checked' : ''} />
-        </label>
-        <p class="helper-note">Single-entry tanpa grid/martingale. Stop Loss keras otomatis geser ke Breakeven lalu mengikuti profit dengan Trailing Stop.</p>
+        <div>
+          <label class="field-label">MAX SPREAD (PTS)</label>
+          <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+        </div>
+        <p class="helper-note">
+          <strong>Harga &gt; EMA = BUY, Harga &lt; EMA = SELL.</strong> Setiap <strong>${e.tpPips} pips</strong> (${(e.tpPips * 0.1).toFixed(2)} Gold) langsung TP dan buka posisi lagi searah EMA. Jika nyangkut, tambah layer tiap jarak ${e.layerStepPips} pips / saat balik arah EMA. Total floating minus <strong>-${e.maxFloatingLoss} ${currency}</strong> langsung close semua posisi.
+        </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
           <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
@@ -563,29 +557,24 @@ function openTuneModal() {
       </form>
     `, (body) => {
       body.querySelector('#m-cancel').onclick = closeModal;
-      body.querySelector('#tune-form').onsubmit = async (e) => {
-        e.preventDefault();
-        const f = new FormData(e.target);
+      body.querySelector('#tune-form').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.target);
         await patchConfig({
           maxSpreadPoints: Number(f.get('maxSpreadPoints')),
           params: {
-            MOD_TREND_BREAKOUT: {
-              ...t,
+            MOD_EMA_SCALPER: {
               baseLot: Number(f.get('baseLot')),
               timeframeMinutes: Number(f.get('timeframeMinutes')),
-              lookbackBars: Number(f.get('lookbackBars')),
-              minSlUSD: Number(f.get('minSlUSD')),
-              slAtrMultiplier: Number(f.get('slAtrMultiplier')),
-              rrRatio: Number(f.get('rrRatio')),
-              maxOpenPositions: Number(f.get('maxOpenPositions')),
-              breakevenTriggerUSD: Number(f.get('breakevenTriggerUSD')),
-              breakevenLockUSD: Number(f.get('breakevenLockUSD')),
-              trailingStartUSD: Number(f.get('trailingStartUSD')),
-              trailingDistUSD: Number(f.get('trailingDistUSD')),
-              useEmaFilter: Boolean(f.get('useEmaFilter'))
+              emaPeriod: Number(f.get('emaPeriod')),
+              tpPips: Number(f.get('tpPips')),
+              layerStepPips: Number(f.get('layerStepPips')),
+              maxOpenPerSide: Number(f.get('maxOpenPerSide')),
+              maxFloatingLoss: Number(f.get('maxFloatingLoss')),
+              cooldownSec: Number(f.get('cooldownSec'))
             }
           }
-        }, 'Parameter Trend Breakout diperbarui!');
+        }, 'Parameter EMA Scalper diperbarui!');
         closeModal();
       };
     });

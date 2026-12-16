@@ -11,15 +11,15 @@ const MODULE_META = [
     id: 'MOD_GRID_SCALPER',
     code: '01',
     name: 'ZS-X GRID STOP SCALPER',
-    shortTag: 'BUY/SELL STOP • 3 LAYER',
-    description: 'Pasang Buy Stop & Sell Stop bersamaan 3 layer (jarak 10 pips, lot bertingkat), TP +5 pips lewat layer terakhir, SL 10 pips, otomatis hapus semua layer saat kena TP/SL.'
+    shortTag: 'BUY/SELL STOP • 4 LAYER',
+    description: 'Pasang Buy Stop & Sell Stop bersamaan 4 layer bertingkat menurun (0.04, 0.03, 0.02, 0.01), jarak 10 pips, TP +5 pips lewat layer terakhir, SL 10 pips, otomatis hapus semua layer saat kena TP/SL.'
   },
   {
-    id: 'MOD_TREND_BREAKOUT',
+    id: 'MOD_EMA_SCALPER',
     code: '02',
-    name: 'ZS-X TREND BREAKOUT',
-    shortTag: 'NON-GRID / SL + TRAILING',
-    description: 'Single-entry Donchian Breakout + EMA + ATR Stop Loss keras, Auto-Breakeven, dan Trailing Stop. Aman untuk sesi US & tren kencang.'
+    name: 'ZS-X EMA SCALPER',
+    shortTag: 'EMA • TP 2 PIPS • CUT -1000',
+    description: 'Entry BUY di atas EMA & SELL di bawah EMA, setiap 2 pips langsung TP & buka posisi lagi; jika nyangkut tambah layer per jarak pips / balik EMA; Cut Loss otomatis jika floating minus -1.000.'
   },
   {
     id: 'MOD_CANDLE_MOMENTUM',
@@ -56,29 +56,23 @@ function createDefaultState() {
       },
       params: {
         MOD_GRID_SCALPER: {
-          baseLot: 0.03,
-          lotMultiplier: 2.0,
-          layersPerSide: 3,
+          baseLot: 0.04,
+          lotStep: -0.01,
+          layersPerSide: 4,
           stepPips: 10.0,
           tpAfterLastPips: 5.0,
           slPips: 10.0,
           cooldownSec: 3
         },
-        MOD_TREND_BREAKOUT: {
+        MOD_EMA_SCALPER: {
           baseLot: 0.03,
-          timeframeMinutes: 15,
-          lookbackBars: 20,
-          useEmaFilter: true,
-          emaPeriod: 100,
-          atrPeriod: 14,
-          slAtrMultiplier: 1.8,
-          minSlUSD: 3.0,
-          rrRatio: 2.5,
-          breakevenTriggerUSD: 2.5,
-          breakevenLockUSD: 0.3,
-          trailingStartUSD: 4.0,
-          trailingDistUSD: 2.0,
-          maxOpenPositions: 1
+          timeframeMinutes: 1,
+          emaPeriod: 50,
+          tpPips: 2.0,
+          layerStepPips: 10.0,
+          maxOpenPerSide: 10,
+          maxFloatingLoss: 1000.0,
+          cooldownSec: 5
         },
         MOD_CANDLE_MOMENTUM: {
           baseLot: 0.03,
@@ -107,7 +101,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v1.40 siap (Grid Stop Scalper 3-Layer, Trend Breakout & Candle Momentum).'
+        message: 'Sistem ZS-X Personal Dashboard v1.50 siap (Grid Stop 4-Layer 0.04→0.01, EMA Scalper TP 2p & Candle Momentum).'
       }
     ]
   };
@@ -146,7 +140,15 @@ class StateStore {
       const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
       const cfg = deepMergeDefaults(def.config, raw.config);
 
-      // Migrasi otomatis jika sebelumnya aktif di modul lama yang sudah dihapus
+      // Migrasi otomatis v1.40 -> v1.50 untuk Modul 01 (0.04 -> 0.03 -> 0.02 -> 0.01, 4 layer)
+      const rawGrid = raw?.config?.params?.MOD_GRID_SCALPER;
+      if (rawGrid && rawGrid.lotStep === undefined) {
+        cfg.params.MOD_GRID_SCALPER.baseLot = def.config.params.MOD_GRID_SCALPER.baseLot;
+        cfg.params.MOD_GRID_SCALPER.lotStep = def.config.params.MOD_GRID_SCALPER.lotStep;
+        cfg.params.MOD_GRID_SCALPER.layersPerSide = def.config.params.MOD_GRID_SCALPER.layersPerSide;
+      }
+
+      // Migrasi otomatis jika sebelumnya aktif di modul lama yang sudah dihapus (misal MOD_TREND_BREAKOUT)
       if (!VALID_MODULE_IDS.has(cfg.targetModule)) {
         cfg.targetModule = 'MOD_GRID_SCALPER';
       }
@@ -293,35 +295,29 @@ class StateStore {
         const g = cfg.params.MOD_GRID_SCALPER;
         const inc = patch.params.MOD_GRID_SCALPER;
         g.baseLot = clampNum(inc.baseLot, 0.01, 50, g.baseLot);
-        g.lotMultiplier = clampNum(inc.lotMultiplier, 1.0, 5.0, g.lotMultiplier);
+        g.lotStep = clampNum(inc.lotStep, -10.0, 10.0, g.lotStep);
         g.layersPerSide = clampInt(inc.layersPerSide, 1, 10, g.layersPerSide);
         g.stepPips = clampNum(inc.stepPips, 1.0, 500.0, g.stepPips);
         g.tpAfterLastPips = clampNum(inc.tpAfterLastPips, 1.0, 500.0, g.tpAfterLastPips);
         g.slPips = clampNum(inc.slPips, 0.0, 500.0, g.slPips);
         g.cooldownSec = clampInt(inc.cooldownSec, 0, 300, g.cooldownSec);
-        changes.push(`TUNE Grid Stop Scalper disimpan (Lot ${g.baseLot} x${g.lotMultiplier}, ${g.layersPerSide} Layer, Step ${g.stepPips}p, TP +${g.tpAfterLastPips}p, SL ${g.slPips}p)`);
+        changes.push(`TUNE Grid Stop Scalper disimpan (Lot ${g.baseLot} step ${g.lotStep >= 0 ? '+' : ''}${g.lotStep}, ${g.layersPerSide} Layer, Step ${g.stepPips}p, TP +${g.tpAfterLastPips}p, SL ${g.slPips}p)`);
       }
 
-      if (patch.params.MOD_TREND_BREAKOUT && typeof patch.params.MOD_TREND_BREAKOUT === 'object') {
-        const t = cfg.params.MOD_TREND_BREAKOUT;
-        const inc = patch.params.MOD_TREND_BREAKOUT;
-        t.baseLot = clampNum(inc.baseLot, 0.01, 50, t.baseLot);
+      if (patch.params.MOD_EMA_SCALPER && typeof patch.params.MOD_EMA_SCALPER === 'object') {
+        const e = cfg.params.MOD_EMA_SCALPER;
+        const inc = patch.params.MOD_EMA_SCALPER;
+        e.baseLot = clampNum(inc.baseLot, 0.01, 50, e.baseLot);
         if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
-          t.timeframeMinutes = Number(inc.timeframeMinutes);
+          e.timeframeMinutes = Number(inc.timeframeMinutes);
         }
-        t.lookbackBars = clampInt(inc.lookbackBars, 5, 200, t.lookbackBars);
-        if (typeof inc.useEmaFilter === 'boolean') t.useEmaFilter = inc.useEmaFilter;
-        t.emaPeriod = clampInt(inc.emaPeriod, 10, 500, t.emaPeriod);
-        t.atrPeriod = clampInt(inc.atrPeriod, 2, 100, t.atrPeriod);
-        t.slAtrMultiplier = clampNum(inc.slAtrMultiplier, 0.5, 10, t.slAtrMultiplier);
-        t.minSlUSD = clampNum(inc.minSlUSD, 0.5, 100, t.minSlUSD);
-        t.rrRatio = clampNum(inc.rrRatio, 1.0, 10, t.rrRatio);
-        t.breakevenTriggerUSD = clampNum(inc.breakevenTriggerUSD, 0, 100, t.breakevenTriggerUSD);
-        t.breakevenLockUSD = clampNum(inc.breakevenLockUSD, 0, 50, t.breakevenLockUSD);
-        t.trailingStartUSD = clampNum(inc.trailingStartUSD, 0, 100, t.trailingStartUSD);
-        t.trailingDistUSD = clampNum(inc.trailingDistUSD, 0.3, 100, t.trailingDistUSD);
-        t.maxOpenPositions = clampInt(inc.maxOpenPositions, 1, 5, t.maxOpenPositions);
-        changes.push(`TUNE Trend Breakout disimpan (Lot ${t.baseLot}, M${t.timeframeMinutes}, RR 1:${t.rrRatio})`);
+        e.emaPeriod = clampInt(inc.emaPeriod, 2, 500, e.emaPeriod);
+        e.tpPips = clampNum(inc.tpPips, 0.5, 500.0, e.tpPips);
+        e.layerStepPips = clampNum(inc.layerStepPips, 1.0, 500.0, e.layerStepPips);
+        e.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 50, e.maxOpenPerSide);
+        e.maxFloatingLoss = clampNum(inc.maxFloatingLoss, 0.0, 100000000, e.maxFloatingLoss);
+        e.cooldownSec = clampInt(inc.cooldownSec, 1, 300, e.cooldownSec);
+        changes.push(`TUNE EMA Scalper disimpan (Lot ${e.baseLot}, M${e.timeframeMinutes} EMA${e.emaPeriod}, TP ${e.tpPips}p, Step ${e.layerStepPips}p, CutLoss -${e.maxFloatingLoss})`);
       }
 
       if (patch.params.MOD_CANDLE_MOMENTUM && typeof patch.params.MOD_CANDLE_MOMENTUM === 'object') {

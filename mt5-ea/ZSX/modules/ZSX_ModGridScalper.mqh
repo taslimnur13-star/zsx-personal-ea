@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
 //|                                          ZSX_ModGridScalper.mqh  |
-//|  Modul 01: Dual-Side Buy Stop & Sell Stop 3-Layer + Auto-Clear   |
-//|  - Pasang Buy Stop & Sell Stop bersamaan (N layer, jarak P pips) |
-//|  - Lot bertingkat / multiplier per layer (1x -> Mx)              |
-//|  - TP = X pips setelah melewati layer terakhir                   |
-//|  - SL = Y pips di belakang Layer 1 (harga awal siklus)           |
+//|  Modul 01: Dual-Side Buy Stop & Sell Stop 4-Layer + Auto-Clear   |
+//|  - Pasang Buy Stop & Sell Stop bersamaan (default 4 layer)       |
+//|  - Lot bertingkat menurun: 0.04, 0.03, 0.02, 0.01 (bisa diatur)  |
+//|  - TP = 5 pips setelah melewati layer terakhir (bisa diatur)     |
+//|  - SL = 10 pips di belakang Layer 1 / harga awal (bisa diatur)   |
 //|  - Kena TP atau SL -> hapus semua sisa pending & tutup semua     |
 //+------------------------------------------------------------------+
 #ifndef __ZSX_MODGRIDSCALPER_MQH__
@@ -30,7 +30,7 @@ private:
 
    // Cache parameter untuk deteksi perubahan live lewat tombol TUNE
    double   m_lastLot;
-   double   m_lastMult;
+   double   m_lastLotStep;
    int      m_lastLayers;
    double   m_lastStepPips;
    double   m_lastTpPips;
@@ -51,6 +51,16 @@ private:
             return true;
       }
       return false;
+   }
+
+   double ComputeLayerLot(const ZSXGridParams &p, const int layerIndex)
+   {
+      double minLot = SymbolInfoDouble(m_symbol, SYMBOL_VOLUME_MIN);
+      if(minLot <= 0.0) minLot = 0.01;
+
+      double rawLot = p.baseLot + (double)layerIndex * p.lotStep;
+      if(rawLot < minLot) rawLot = minLot;
+      return ZSX_NormalizeLots(m_symbol, rawLot);
    }
 
    void CleanupCycle(CTrade &trade, const int cooldownSec, const string reasonText)
@@ -81,7 +91,6 @@ private:
       double step    = ZSX_PipsToPrice(m_symbol, MathMax(1.0, p.stepPips));
       double tpExtra = ZSX_PipsToPrice(m_symbol, MathMax(1.0, p.tpAfterLastPips));
       double slDist  = (p.slPips > 0.0) ? ZSX_PipsToPrice(m_symbol, p.slPips) : 0.0;
-      double mult    = MathMax(1.0, MathMin(5.0, p.lotMultiplier));
 
       if(step < minDist) step = minDist;
       if(tpExtra < minDist) tpExtra = minDist;
@@ -114,29 +123,27 @@ private:
 
       int placed = 0;
 
-      // Pasang N layer BUY STOP bersamaan
+      // Pasang N layer BUY STOP bersamaan (default 0.04, 0.03, 0.02, 0.01)
       for(int i = 0; i < layers; i++)
       {
          double entry = ZSX_NormalizePrice(m_symbol, buyAnchor + (i + 1) * step);
          if(entry < ask + minDist) continue;
 
-         double rawLot = p.baseLot * MathPow(mult, (double)i);
-         double lot    = ZSX_NormalizeLots(m_symbol, rawLot);
-         string cmt    = StringFormat("ZSX-GSTOP-B%d", i + 1);
+         double lot = ComputeLayerLot(p, i);
+         string cmt = StringFormat("ZSX-GSTOP-B%d", i + 1);
 
          if(trade.BuyStop(lot, entry, m_symbol, buySL, buyTP, ORDER_TIME_GTC, 0, cmt))
             placed++;
       }
 
-      // Pasang N layer SELL STOP bersamaan
+      // Pasang N layer SELL STOP bersamaan (default 0.04, 0.03, 0.02, 0.01)
       for(int i = 0; i < layers; i++)
       {
          double entry = ZSX_NormalizePrice(m_symbol, sellAnchor - (i + 1) * step);
          if(entry > bid - minDist) continue;
 
-         double rawLot = p.baseLot * MathPow(mult, (double)i);
-         double lot    = ZSX_NormalizeLots(m_symbol, rawLot);
-         string cmt    = StringFormat("ZSX-GSTOP-S%d", i + 1);
+         double lot = ComputeLayerLot(p, i);
+         string cmt = StringFormat("ZSX-GSTOP-S%d", i + 1);
 
          if(trade.SellStop(lot, entry, m_symbol, sellSL, sellTP, ORDER_TIME_GTC, 0, cmt))
             placed++;
@@ -152,8 +159,8 @@ private:
          m_prevOpenCount      = 0;
 
          int digits = (int)SymbolInfoInteger(m_symbol, SYMBOL_DIGITS);
-         PrintFormat("[ZS-X Grid Stop] Trap %d+%d layer terpasang (Total %d pending) | BUY L1=%s..L%d=%s TP=%s SL=%s | SELL L1=%s..L%d=%s TP=%s SL=%s",
-                     layers, layers, placed,
+         PrintFormat("[ZS-X Grid Stop] Trap %d+%d layer (Lot %.2f..%.2f) terpasang | BUY L1=%s..L%d=%s TP=%s SL=%s | SELL L1=%s..L%d=%s TP=%s SL=%s",
+                     layers, layers, ComputeLayerLot(p, 0), ComputeLayerLot(p, layers - 1),
                      DoubleToString(buyL1, digits), layers, DoubleToString(buyLast, digits),
                      DoubleToString(buyTP, digits), DoubleToString(buySL, digits),
                      DoubleToString(sellL1, digits), layers, DoubleToString(sellLast, digits),
@@ -172,20 +179,20 @@ public:
         m_cycleArmed(false), m_cycleHadOpen(false), m_cycleCloseHit(false),
         m_lastCloseReason(""), m_placedPendingCount(0), m_prevOpenCount(0),
         m_cooldownUntil(0),
-        m_lastLot(0.0), m_lastMult(0.0), m_lastLayers(0),
+        m_lastLot(0.0), m_lastLotStep(0.0), m_lastLayers(0),
         m_lastStepPips(0.0), m_lastTpPips(0.0), m_lastSlPips(0.0) {}
 
    void Init(const string sym, const long magic)
    {
-      m_symbol        = sym;
-      m_magic         = magic;
+      m_symbol       = sym;
+      m_magic        = magic;
       ResetCycle();
-      m_lastLot       = 0.0;
-      m_lastMult      = 0.0;
-      m_lastLayers    = 0;
-      m_lastStepPips  = 0.0;
-      m_lastTpPips    = 0.0;
-      m_lastSlPips    = 0.0;
+      m_lastLot      = 0.0;
+      m_lastLotStep  = 0.0;
+      m_lastLayers   = 0;
+      m_lastStepPips = 0.0;
+      m_lastTpPips   = 0.0;
+      m_lastSlPips   = 0.0;
    }
 
    void ResetCycle()
@@ -245,7 +252,7 @@ public:
          }
       }
 
-      // 2. Jika Mode Aman / Graceful Switch / Spread terlalu lebar -> jangan pasang siklus baru
+      // 2. Jika Mode Aman / Graceful Switch -> jangan pasang siklus baru
       if(manageOnly)
       {
          if(openPos > 0)
@@ -266,13 +273,13 @@ public:
 
       // Deteksi perubahan parameter live dari tombol TUNE di Web Dashboard
       bool tuned = (m_lastLayers > 0 && (MathAbs(p.baseLot         - m_lastLot)      > 1e-6 ||
-                                         MathAbs(p.lotMultiplier   - m_lastMult)     > 1e-6 ||
+                                         MathAbs(p.lotStep         - m_lastLotStep)  > 1e-6 ||
                                          p.layersPerSide          != m_lastLayers          ||
                                          MathAbs(p.stepPips        - m_lastStepPips) > 1e-6 ||
                                          MathAbs(p.tpAfterLastPips - m_lastTpPips)   > 1e-6 ||
                                          MathAbs(p.slPips          - m_lastSlPips)   > 1e-6));
       m_lastLot      = p.baseLot;
-      m_lastMult     = p.lotMultiplier;
+      m_lastLotStep  = p.lotStep;
       m_lastLayers   = p.layersPerSide;
       m_lastStepPips = p.stepPips;
       m_lastTpPips   = p.tpAfterLastPips;
@@ -290,7 +297,7 @@ public:
       // 4. Jika 0 posisi aktif tapi ada pending order
       if(pendingCount > 0)
       {
-         // Bersihkan sisa BUY LIMIT / SELL LIMIT lama jika baru upgrade dari v1.30
+         // Bersihkan sisa BUY LIMIT / SELL LIMIT lama jika baru upgrade
          if(HasObsoleteLimitOrders())
          {
             ZSX_DeleteAllPending(trade, m_symbol, m_magic);
@@ -298,7 +305,7 @@ public:
             return;
          }
 
-         // Jika user mengubah TUNE saat belum ada posisi terbuka, susun ulang 3+3 Stop Grid
+         // Jika user mengubah TUNE saat belum ada posisi terbuka, susun ulang Stop Grid
          if(tuned)
          {
             ZSX_DeleteAllPending(trade, m_symbol, m_magic);
@@ -321,7 +328,6 @@ public:
 
       if(m_cycleHadOpen)
       {
-         // Semua posisi & pending sudah bersih di tick sebelumnya
          m_cycleArmed         = false;
          m_cycleHadOpen       = false;
          m_placedPendingCount = 0;
