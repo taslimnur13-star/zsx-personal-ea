@@ -4,8 +4,8 @@
 //|    01: Grid Stop Scalper | 02: EMA Scalper | 03: Candle Momentum |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "1.50"
-#property description "Master EA 3-Modul Fokus (Grid Stop Scalper 4-Layer 0.04->0.01, EMA Scalper TP 2 Pips + CutLoss -1000 & Candle Momentum) dengan Auto Close All saat Target Harian Tercapai, Graceful Switch, Mode Aman, Equity Guard & Web Dashboard Sync."
+#property version   "1.60"
+#property description "Master EA 3-Modul Fokus (Grid Stop Scalper 4-Layer 0.04->0.01, EMA Scalper TP 2 Pips + Cut Sisi -100 + Cut Total -1000 + Basket Exit & Candle Momentum) dengan Auto Close All saat Target Harian Tercapai."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -50,16 +50,19 @@ input double InpGridTpAfterLastPips = 5.0;   // TP Setelah Melewati Layer Terakh
 input double InpGridSlPips          = 10.0;  // Stop Loss di Belakang Layer 1 (Pips, 0 = OFF)
 input int    InpGridCooldownSec     = 3;     // Jeda Detik Setelah Kena TP/SL Sebelum Siklus Baru
 
-//--- 4. Modul 02: EMA Scalper (1 EMA + TP 2 Pips + Auto Re-Entry + Cut Loss -1000)
+//--- 4. Modul 02: EMA Scalper (1 EMA + TP 2 Pips + Basket Exit + Cut Sisi -100 / Total -1000)
 input group "=== 4. MODUL 02: EMA SCALPER ==="
 input double InpEmaBaseLot          = 0.03;   // Lot per Entry
 input int    InpEmaTimeframeMin     = 1;      // Timeframe EMA (1, 5, 15, 30, 60)
 input int    InpEmaPeriod           = 50;     // Periode 1 EMA (Harga > EMA = BUY, < EMA = SELL)
-input double InpEmaTpPips           = 2.0;    // Take Profit per Posisi (Pips, Gold: 2 pips = 0.20)
+input double InpEmaTpPips           = 2.0;    // Take Profit per Posisi / Basket (Pips, Gold: 2p = 0.20)
 input double InpEmaLayerStepPips    = 10.0;   // Jarak Tambah Layer jika Nyangkut (Pips)
 input int    InpEmaMaxOpenPerSide   = 10;     // Maksimal Layer Aktif per Sisi (Buy / Sell)
-input double InpEmaMaxFloatLoss     = 1000.0; // Cut Loss Total Floating Minus (USC/IDR -> Close All!)
-input int    InpEmaCooldownSec      = 5;      // Jeda Detik Setelah Cut Loss Sebelum Buka Lagi
+input double InpEmaMaxSingleLoss    = 100.0;  // Cut Sisi jika Entry Terbawah/Teratas Minus (USC, 0 = OFF)
+input double InpEmaMaxFloatLoss     = 1000.0; // Cut Loss Total Gabungan Semua Posisi (USC, 0 = OFF)
+input bool   InpEmaBasketExit       = true;   // Aktifkan Basket Exit per Sisi (Close Serentak >=2 Layer Net Profit)
+input double InpEmaBasketProfitUSC  = 0.50;   // Minimal Net Profit Basket untuk Close Serentak (USC)
+input int    InpEmaCooldownSec      = 5;      // Jeda Detik Setelah Cut Loss Sebelum Sisi Tsb Buka Lagi
 
 //--- 5. Modul 03: Candle Momentum (Body Momentum + TP/SL + Trailing)
 input group "=== 5. MODUL 03: CANDLE MOMENTUM ==="
@@ -145,14 +148,17 @@ void LoadDefaultConfigFromInputs()
    g_cfg.grid.slPips          = InpGridSlPips;
    g_cfg.grid.cooldownSec     = InpGridCooldownSec;
 
-   g_cfg.ema.baseLot          = InpEmaBaseLot;
-   g_cfg.ema.timeframeMinutes = InpEmaTimeframeMin;
-   g_cfg.ema.emaPeriod        = InpEmaPeriod;
-   g_cfg.ema.tpPips           = InpEmaTpPips;
-   g_cfg.ema.layerStepPips    = InpEmaLayerStepPips;
-   g_cfg.ema.maxOpenPerSide   = InpEmaMaxOpenPerSide;
-   g_cfg.ema.maxFloatingLoss  = InpEmaMaxFloatLoss;
-   g_cfg.ema.cooldownSec      = InpEmaCooldownSec;
+   g_cfg.ema.baseLot           = InpEmaBaseLot;
+   g_cfg.ema.timeframeMinutes  = InpEmaTimeframeMin;
+   g_cfg.ema.emaPeriod         = InpEmaPeriod;
+   g_cfg.ema.tpPips            = InpEmaTpPips;
+   g_cfg.ema.layerStepPips     = InpEmaLayerStepPips;
+   g_cfg.ema.maxOpenPerSide    = InpEmaMaxOpenPerSide;
+   g_cfg.ema.maxSingleLoss     = InpEmaMaxSingleLoss;
+   g_cfg.ema.maxFloatingLoss   = InpEmaMaxFloatLoss;
+   g_cfg.ema.basketExitEnabled = InpEmaBasketExit;
+   g_cfg.ema.basketProfitUSC   = InpEmaBasketProfitUSC;
+   g_cfg.ema.cooldownSec       = InpEmaCooldownSec;
 
    g_cfg.momentum.baseLot               = InpMomBaseLot;
    g_cfg.momentum.timeframeMinutes      = InpMomTimeframeMin;
@@ -362,7 +368,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v1.50 aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v1.60 aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }

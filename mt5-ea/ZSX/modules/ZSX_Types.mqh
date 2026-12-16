@@ -48,17 +48,20 @@ struct ZSXGridParams
    int    cooldownSec;       // Jeda detik setelah siklus kena TP/SL sebelum pasang siklus baru
 };
 
-// Modul 02: EMA Scalper (1 EMA + TP 2 Pips + Auto Re-Entry + Cut Loss Floating)
+// Modul 02: EMA Scalper (1 EMA + TP 2 Pips + Basket Exit + Cut Loss Sisi -100 / Total -1000)
 struct ZSXEmaScalpParams
 {
    double baseLot;           // Lot per entry (default 0.03)
    int    timeframeMinutes;  // Timeframe EMA: 1, 5, 15, 30, 60 (default 1 = M1)
    int    emaPeriod;         // Periode 1 EMA (default 50; Harga > EMA = BUY, Harga < EMA = SELL)
-   double tpPips;            // Take Profit per posisi dalam pips (default 2 pips = 0.20 Gold)
+   double tpPips;            // Take Profit per posisi / basket dalam pips (default 2 pips = 0.20 Gold)
    double layerStepPips;     // Jarak tambah layer jika posisi nyangkut (default 10 pips = 1.00 Gold)
    int    maxOpenPerSide;    // Maksimal layer aktif per sisi Buy / Sell (default 10)
-   double maxFloatingLoss;   // Cut Loss total floating minus (default 1000 USC/IDR -> Close All!)
-   int    cooldownSec;       // Jeda detik setelah Cut Loss sebelum buka posisi baru (default 5)
+   double maxSingleLoss;     // Cut Loss per sisi jika 1 entry terjauh/terbawah minus X (default 100 USC, 0 = OFF)
+   double maxFloatingLoss;   // Cut Loss total gabungan semua posisi (default 1000 USC, 0 = OFF)
+   bool   basketExitEnabled; // Aktifkan Basket Exit per sisi (tutup serentak saat gabungan >= 2 layer net profit)
+   double basketProfitUSC;   // Minimal net profit basket (>= 2 layer) untuk close serentak (default 0.50 USC)
+   int    cooldownSec;       // Jeda detik setelah Cut Loss sebelum sisi tsb buka posisi lagi (default 5)
 };
 
 // Modul 03: Candle Momentum (Entry Candle Kuat + TP/SL + Trailing)

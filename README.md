@@ -3,7 +3,7 @@
 Sistem trading pribadi bergaya **ZS-X** yang terdiri dari:
 1. **Master EA MQL5 Modular** (`mt5-ea/ZSX/`) dengan **3 modul fokus**:
    - **Modul 01 — `ZS-X GRID STOP SCALPER`**: Pasang `BUY STOP` & `SELL STOP` bersamaan 4 layer bertingkat menurun (`0.04 → 0.03 → 0.02 → 0.01`, jarak `10 pips = 1.00` Gold), `TP +5 pips` setelah melewati layer terakhir, `SL 10 pips` di belakang Layer 1, otomatis hapus semua sisa pending & tutup layer saat kena TP atau SL.
-   - **Modul 02 — `ZS-X EMA SCALPER`**: Entry `BUY` di atas 1 EMA & `SELL` di bawah 1 EMA, setiap `2 pips` langsung TP dan buka posisi lagi; jika nyangkut tambah layer per jarak pips / balik arah EMA; **Cut Loss otomatis `-1.000`** langsung close semua posisi.
+   - **Modul 02 — `ZS-X EMA SCALPER`**: Entry `BUY` di atas 1 EMA & `SELL` di bawah 1 EMA, setiap `2 pips` langsung TP dan buka posisi lagi; **Basket Exit per Sisi** (close serentak saat `>= 2` layer net profit); **Cut Loss Per Sisi `-100`** bila entry terbawah SELL / teratas BUY minus `-100` (sisi lawan tetap jalan); serta **Cut Loss Total `-1.000`**.
    - **Modul 03 — `ZS-X CANDLE MOMENTUM`**: Deteksi candle momentum kuat (body minimal pips, rasio body solid %, multiplier rata-rata body, opsional filter EMA) lalu entry otomatis searah momentum dengan TP & SL dalam pips + Trailing SL mengikuti momentum.
 2. **Backend API & Web Dashboard Dark-Mode** (`web-dashboard/`):
    - **Tanpa dependency eksternal** (*zero `npm install`*, cukup Node.js >= 18) sehingga sangat mudah dijalankan di VPS Windows maupun VPS Linux.

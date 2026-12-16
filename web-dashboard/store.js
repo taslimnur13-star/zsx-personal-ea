@@ -18,8 +18,8 @@ const MODULE_META = [
     id: 'MOD_EMA_SCALPER',
     code: '02',
     name: 'ZS-X EMA SCALPER',
-    shortTag: 'EMA • TP 2 PIPS • CUT -1000',
-    description: 'Entry BUY di atas EMA & SELL di bawah EMA, setiap 2 pips langsung TP & buka posisi lagi; jika nyangkut tambah layer per jarak pips / balik EMA; Cut Loss otomatis jika floating minus -1.000.'
+    shortTag: 'EMA • TP 2P • CUT -100 / BSK',
+    description: 'Entry BUY di atas EMA & SELL di bawah EMA, TP 2 pips langsung buka lagi; Basket Exit close serentak saat >=2 layer net profit; Cut Sisi -100 jika entry terjauh/terbawah minus (sisi lawan tetap jalan); Cut Total -1.000.'
   },
   {
     id: 'MOD_CANDLE_MOMENTUM',
@@ -71,7 +71,10 @@ function createDefaultState() {
           tpPips: 2.0,
           layerStepPips: 10.0,
           maxOpenPerSide: 10,
+          maxSingleLoss: 100.0,
           maxFloatingLoss: 1000.0,
+          basketExitEnabled: true,
+          basketProfitUSC: 0.5,
           cooldownSec: 5
         },
         MOD_CANDLE_MOMENTUM: {
@@ -101,7 +104,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v1.50 siap (Grid Stop 4-Layer 0.04→0.01, EMA Scalper TP 2p & Candle Momentum).'
+        message: 'Sistem ZS-X Personal Dashboard v1.60 siap (Grid Stop 4-Layer, EMA Scalper Cut Sisi -100 + Basket Exit & Candle Momentum).'
       }
     ]
   };
@@ -315,9 +318,12 @@ class StateStore {
         e.tpPips = clampNum(inc.tpPips, 0.5, 500.0, e.tpPips);
         e.layerStepPips = clampNum(inc.layerStepPips, 1.0, 500.0, e.layerStepPips);
         e.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 50, e.maxOpenPerSide);
+        e.maxSingleLoss = clampNum(inc.maxSingleLoss, 0.0, 100000000, e.maxSingleLoss);
         e.maxFloatingLoss = clampNum(inc.maxFloatingLoss, 0.0, 100000000, e.maxFloatingLoss);
+        if (typeof inc.basketExitEnabled === 'boolean') e.basketExitEnabled = inc.basketExitEnabled;
+        e.basketProfitUSC = clampNum(inc.basketProfitUSC, 0.05, 100000, e.basketProfitUSC);
         e.cooldownSec = clampInt(inc.cooldownSec, 1, 300, e.cooldownSec);
-        changes.push(`TUNE EMA Scalper disimpan (Lot ${e.baseLot}, M${e.timeframeMinutes} EMA${e.emaPeriod}, TP ${e.tpPips}p, Step ${e.layerStepPips}p, CutLoss -${e.maxFloatingLoss})`);
+        changes.push(`TUNE EMA Scalper disimpan (Lot ${e.baseLot}, M${e.timeframeMinutes} EMA${e.emaPeriod}, TP ${e.tpPips}p, CutSisi -${e.maxSingleLoss}, CutTot -${e.maxFloatingLoss}, Basket ${e.basketExitEnabled ? 'ON' : 'OFF'})`);
       }
 
       if (patch.params.MOD_CANDLE_MOMENTUM && typeof patch.params.MOD_CANDLE_MOMENTUM === 'object') {

@@ -264,11 +264,23 @@ async function tick() {
     } else if (activeModule === 'MOD_EMA_SCALPER') {
       const ep = cfg.params.MOD_EMA_SCALPER;
       pendingCount = 0;
+      const worstBuy = openBuy.reduce((m, p) => Math.min(m, (bid - p.entry) * (p.lot * 100)), 0);
+      const worstSell = openSell.reduce((m, p) => Math.min(m, (p.entry - ask) * (p.lot * 100)), 0);
       if (ep.maxFloatingLoss > 0 && flt <= -ep.maxFloatingLoss) {
         balance += flt;
         todayProfit += flt;
         openBuy = [];
         openSell = [];
+      } else if (ep.maxSingleLoss > 0 && openSell.length > 0 && worstSell <= -ep.maxSingleLoss) {
+        const sellPl = openSell.reduce((s, p) => s + (p.entry - ask) * (p.lot * 100), 0);
+        balance += sellPl;
+        todayProfit += sellPl;
+        openSell = [];
+      } else if (ep.maxSingleLoss > 0 && openBuy.length > 0 && worstBuy <= -ep.maxSingleLoss) {
+        const buyPl = openBuy.reduce((s, p) => s + (bid - p.entry) * (p.lot * 100), 0);
+        balance += buyPl;
+        todayProfit += buyPl;
+        openBuy = [];
       } else if (openBuy.length === 0) {
         openBuy.push({ entry: ask, lot: ep.baseLot });
       } else if (Math.random() < 0.55) {
@@ -300,6 +312,6 @@ async function tick() {
   }
 }
 
-console.log(`[SIM] Memulai simulator MT5 EA v1.50 ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator MT5 EA v1.60 ke ${SERVER_URL} setiap 2.5 detik...`);
 tick();
 setInterval(tick, 2500);

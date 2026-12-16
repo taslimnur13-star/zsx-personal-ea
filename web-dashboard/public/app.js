@@ -133,7 +133,7 @@ function formatLotLadder(baseLot, lotStep, layers) {
 function summarizeActiveParams(modId, cfg) {
   if (modId === 'MOD_EMA_SCALPER') {
     const e = cfg.params.MOD_EMA_SCALPER;
-    return `Lot ${e.baseLot} • M${e.timeframeMinutes} EMA(${e.emaPeriod}) • TP ${e.tpPips}p • Step ${e.layerStepPips}p • Cut -${e.maxFloatingLoss}`;
+    return `Lot ${e.baseLot} • M${e.timeframeMinutes} EMA(${e.emaPeriod}) • TP ${e.tpPips}p • CutSisi -${e.maxSingleLoss} • Basket ${e.basketExitEnabled ? 'ON' : 'OFF'}`;
   }
   if (modId === 'MOD_CANDLE_MOMENTUM') {
     const m = cfg.params.MOD_CANDLE_MOMENTUM;
@@ -535,8 +535,16 @@ function openTuneModal() {
             <input type="number" step="1" min="1" max="50" class="input-dark" name="maxOpenPerSide" value="${e.maxOpenPerSide}" required />
           </div>
           <div>
-            <label class="field-label">CUT LOSS FLOATING (${currency})</label>
+            <label class="field-label">CUT SISI TERJAUH (${currency})</label>
+            <input type="number" step="10" min="0" class="input-dark" name="maxSingleLoss" value="${e.maxSingleLoss}" required />
+          </div>
+          <div>
+            <label class="field-label">CUT TOTAL SEMUA (${currency})</label>
             <input type="number" step="50" min="0" class="input-dark" name="maxFloatingLoss" value="${e.maxFloatingLoss}" required />
+          </div>
+          <div>
+            <label class="field-label">NET PROFIT BASKET (${currency})</label>
+            <input type="number" step="0.1" min="0.05" class="input-dark" name="basketProfitUSC" value="${e.basketProfitUSC}" required />
           </div>
           <div>
             <label class="field-label">COOLDOWN CUT LOSS (DTK)</label>
@@ -547,8 +555,12 @@ function openTuneModal() {
           <label class="field-label">MAX SPREAD (PTS)</label>
           <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
         </div>
+        <label class="toggle-row">
+          <span>Basket Exit Per Sisi (Close Serentak &ge;2 Layer Net Profit)</span>
+          <input type="checkbox" name="basketExitEnabled" ${e.basketExitEnabled ? 'checked' : ''} />
+        </label>
         <p class="helper-note">
-          <strong>Harga &gt; EMA = BUY, Harga &lt; EMA = SELL.</strong> Setiap <strong>${e.tpPips} pips</strong> (${(e.tpPips * 0.1).toFixed(2)} Gold) langsung TP dan buka posisi lagi searah EMA. Jika nyangkut, tambah layer tiap jarak ${e.layerStepPips} pips / saat balik arah EMA. Total floating minus <strong>-${e.maxFloatingLoss} ${currency}</strong> langsung close semua posisi.
+          <strong>Harga &gt; EMA = BUY, Harga &lt; EMA = SELL.</strong> Single layer TP <strong>${e.tpPips} pips</strong> langsung buka lagi. Jika &ge;2 layer di satu sisi, Basket Exit menyelaraskan TP rata-rata &amp; menutup serentak saat net &ge; <strong>+${e.basketProfitUSC} ${currency}</strong>. Jika entry terjauh/terbawah minus <strong>-${e.maxSingleLoss} ${currency}</strong>, semua posisi <strong>sisi itu saja</strong> langsung ditutup (sisi lawan tetap jalan). Gabungan minus <strong>-${e.maxFloatingLoss} ${currency}</strong> langsung close semua.
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -570,7 +582,10 @@ function openTuneModal() {
               tpPips: Number(f.get('tpPips')),
               layerStepPips: Number(f.get('layerStepPips')),
               maxOpenPerSide: Number(f.get('maxOpenPerSide')),
+              maxSingleLoss: Number(f.get('maxSingleLoss')),
               maxFloatingLoss: Number(f.get('maxFloatingLoss')),
+              basketExitEnabled: Boolean(f.get('basketExitEnabled')),
+              basketProfitUSC: Number(f.get('basketProfitUSC')),
               cooldownSec: Number(f.get('cooldownSec'))
             }
           }

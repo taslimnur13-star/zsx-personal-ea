@@ -119,14 +119,17 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       string emaObj = ZSX_JsonGetObject(paramsObj, "MOD_EMA_SCALPER");
       if(emaObj != "")
       {
-         cfg.ema.baseLot          = ZSX_JsonGetDouble(emaObj, "baseLot", cfg.ema.baseLot);
-         cfg.ema.timeframeMinutes = ZSX_JsonGetInt(emaObj, "timeframeMinutes", cfg.ema.timeframeMinutes);
-         cfg.ema.emaPeriod        = ZSX_JsonGetInt(emaObj, "emaPeriod", cfg.ema.emaPeriod);
-         cfg.ema.tpPips           = ZSX_JsonGetDouble(emaObj, "tpPips", cfg.ema.tpPips);
-         cfg.ema.layerStepPips    = ZSX_JsonGetDouble(emaObj, "layerStepPips", cfg.ema.layerStepPips);
-         cfg.ema.maxOpenPerSide   = ZSX_JsonGetInt(emaObj, "maxOpenPerSide", cfg.ema.maxOpenPerSide);
-         cfg.ema.maxFloatingLoss  = ZSX_JsonGetDouble(emaObj, "maxFloatingLoss", cfg.ema.maxFloatingLoss);
-         cfg.ema.cooldownSec      = ZSX_JsonGetInt(emaObj, "cooldownSec", cfg.ema.cooldownSec);
+         cfg.ema.baseLot           = ZSX_JsonGetDouble(emaObj, "baseLot", cfg.ema.baseLot);
+         cfg.ema.timeframeMinutes  = ZSX_JsonGetInt(emaObj, "timeframeMinutes", cfg.ema.timeframeMinutes);
+         cfg.ema.emaPeriod         = ZSX_JsonGetInt(emaObj, "emaPeriod", cfg.ema.emaPeriod);
+         cfg.ema.tpPips            = ZSX_JsonGetDouble(emaObj, "tpPips", cfg.ema.tpPips);
+         cfg.ema.layerStepPips     = ZSX_JsonGetDouble(emaObj, "layerStepPips", cfg.ema.layerStepPips);
+         cfg.ema.maxOpenPerSide    = ZSX_JsonGetInt(emaObj, "maxOpenPerSide", cfg.ema.maxOpenPerSide);
+         cfg.ema.maxSingleLoss     = ZSX_JsonGetDouble(emaObj, "maxSingleLoss", cfg.ema.maxSingleLoss);
+         cfg.ema.maxFloatingLoss   = ZSX_JsonGetDouble(emaObj, "maxFloatingLoss", cfg.ema.maxFloatingLoss);
+         cfg.ema.basketExitEnabled = ZSX_JsonGetBool(emaObj, "basketExitEnabled", cfg.ema.basketExitEnabled);
+         cfg.ema.basketProfitUSC   = ZSX_JsonGetDouble(emaObj, "basketProfitUSC", cfg.ema.basketProfitUSC);
+         cfg.ema.cooldownSec       = ZSX_JsonGetInt(emaObj, "cooldownSec", cfg.ema.cooldownSec);
       }
 
       string momObj = ZSX_JsonGetObject(paramsObj, "MOD_CANDLE_MOMENTUM");

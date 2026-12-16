@@ -53,9 +53,10 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg)
                           cfg.grid.baseLot, cfg.grid.lotStep,
                           cfg.grid.stepPips, cfg.grid.tpAfterLastPips, cfg.grid.slPips);
    else if(t.activeModule == MOD_EMA_SCALPER)
-      hud += StringFormat("EMA Scalp  : M%d EMA(%d) | TP %.1fp | Step %.0fp | Cut -%.0f\n",
+      hud += StringFormat("EMA Scalp  : M%d EMA(%d) | TP %.1fp | CutSisi -%.0f | CutTot -%.0f | Bsk %s\n",
                           cfg.ema.timeframeMinutes, cfg.ema.emaPeriod,
-                          cfg.ema.tpPips, cfg.ema.layerStepPips, cfg.ema.maxFloatingLoss);
+                          cfg.ema.tpPips, cfg.ema.maxSingleLoss, cfg.ema.maxFloatingLoss,
+                          cfg.ema.basketExitEnabled ? "ON" : "OFF");
    else if(t.activeModule == MOD_CANDLE_MOMENTUM)
       hud += StringFormat("Momentum   : M%d | Body>=%.0fp | TP %.0fp | SL %.0fp | Trail %s\n",
                           cfg.momentum.timeframeMinutes, cfg.momentum.minBodyPips,
