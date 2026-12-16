@@ -53,15 +53,15 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg)
                           cfg.grid.baseLot, cfg.grid.lotStep,
                           cfg.grid.stepPips, cfg.grid.tpAfterLastPips, cfg.grid.slPips);
    else if(t.activeModule == MOD_EMA_SCALPER)
-      hud += StringFormat("EMA Scalp  : M%d EMA(%d) | TP %.1fp | CutSisi -%.0f | CutTot -%.0f | Bsk %s\n",
+      hud += StringFormat("EMA Scalp  : M%d EMA(%d) | TP %.1fp | L3 %.0fp | +%.0f / -%.0f\n",
                           cfg.ema.timeframeMinutes, cfg.ema.emaPeriod,
-                          cfg.ema.tpPips, cfg.ema.maxSingleLoss, cfg.ema.maxFloatingLoss,
-                          cfg.ema.basketExitEnabled ? "ON" : "OFF");
-   else if(t.activeModule == MOD_CANDLE_MOMENTUM)
-      hud += StringFormat("Momentum   : M%d | Body>=%.0fp | TP %.0fp | SL %.0fp | Trail %s\n",
-                          cfg.momentum.timeframeMinutes, cfg.momentum.minBodyPips,
-                          cfg.momentum.tpPips, cfg.momentum.slPips,
-                          cfg.momentum.trailingEnabled ? "ON" : "OFF");
+                          cfg.ema.tpPips, cfg.ema.layer3TpPips,
+                          cfg.ema.maxFloatingProfit, cfg.ema.maxFloatingLoss);
+   else if(t.activeModule == MOD_SMART_GRID)
+      hud += StringFormat("SmartGrid  : %.2f x%.2f | Step %.0fp | Basket +%.1f | MaxSpd %.0f\n",
+                          cfg.smartGrid.baseLot, cfg.smartGrid.lotMultiplier,
+                          cfg.smartGrid.gridStepPips, cfg.smartGrid.basketTargetUSC,
+                          cfg.smartGrid.maxSpreadPoints);
    hud += "----------------------------------------\n";
    hud += StringFormat("Jadwal     : %s\n", schedText);
    hud += StringFormat("EquityGuard: %s\n", guardText);

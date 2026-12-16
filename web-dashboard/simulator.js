@@ -50,7 +50,7 @@ let stateReason = 'Berjalan normal (Simulasi XAUUSDc)';
 
 function modLabel(id) {
   if (id === 'MOD_EMA_SCALPER') return 'ZS-X EMA SCALPER';
-  if (id === 'MOD_CANDLE_MOMENTUM') return 'ZS-X CANDLE MOMENTUM';
+  if (id === 'MOD_SMART_GRID') return 'ZS-X SMART GRID BASKET';
   return 'ZS-X GRID STOP SCALPER';
 }
 
@@ -266,7 +266,12 @@ async function tick() {
       pendingCount = 0;
       const worstBuy = openBuy.reduce((m, p) => Math.min(m, (bid - p.entry) * (p.lot * 100)), 0);
       const worstSell = openSell.reduce((m, p) => Math.min(m, (p.entry - ask) * (p.lot * 100)), 0);
-      if (ep.maxFloatingLoss > 0 && flt <= -ep.maxFloatingLoss) {
+      if (ep.maxFloatingProfit > 0 && flt >= ep.maxFloatingProfit) {
+        balance += flt;
+        todayProfit += flt;
+        openBuy = [];
+        openSell = [];
+      } else if (ep.maxFloatingLoss > 0 && flt <= -ep.maxFloatingLoss) {
         balance += flt;
         todayProfit += flt;
         openBuy = [];
@@ -290,21 +295,30 @@ async function tick() {
         openBuy.pop();
         openBuy.push({ entry: ask, lot: ep.baseLot });
       }
-    } else if (activeModule === 'MOD_CANDLE_MOMENTUM') {
-      const mp = cfg.params.MOD_CANDLE_MOMENTUM;
+    } else if (activeModule === 'MOD_SMART_GRID') {
+      const sg = cfg.params.MOD_SMART_GRID;
       pendingCount = 0;
-      if (openBuy.length + openSell.length === 0 && Math.random() < 0.35) {
-        if (Math.random() < 0.5) openBuy.push({ entry: ask, lot: mp.baseLot });
-        else openSell.push({ entry: bid, lot: mp.baseLot });
-      } else if (openBuy.length + openSell.length > 0 && Math.random() < 0.45) {
-        const hitTP = Math.random() < 0.6;
-        const pnl = hitTP
-          ? Number((mp.baseLot * 100 * (mp.tpPips * 0.1)).toFixed(2))
-          : -Number((mp.baseLot * 100 * (mp.slPips * 0.1)).toFixed(2));
-        todayProfit += pnl;
-        balance += pnl;
+      const buyPl = openBuy.reduce((s, p) => s + (bid - p.entry) * (p.lot * 100), 0);
+      const sellPl = openSell.reduce((s, p) => s + (p.entry - ask) * (p.lot * 100), 0);
+      if (openBuy.length > 0 && (buyPl >= sg.basketTargetUSC || Math.random() < 0.35)) {
+        const gain = Math.max(sg.basketTargetUSC, Number(buyPl.toFixed(2)));
+        todayProfit += gain;
+        balance += gain;
         openBuy = [];
-        openSell = [];
+      } else if (openBuy.length < Math.min(6, sg.maxLayersPerSide)) {
+        const lot = Math.max(0.01, Math.round(sg.baseLot * Math.pow(sg.lotMultiplier, openBuy.length) * 100) / 100);
+        openBuy.push({ entry: ask, lot });
+      }
+      if (sg.dualSideEnabled) {
+        if (openSell.length > 0 && (sellPl >= sg.basketTargetUSC || Math.random() < 0.35)) {
+          const gain = Math.max(sg.basketTargetUSC, Number(sellPl.toFixed(2)));
+          todayProfit += gain;
+          balance += gain;
+          openSell = [];
+        } else if (openSell.length < Math.min(6, sg.maxLayersPerSide)) {
+          const lot = Math.max(0.01, Math.round(sg.baseLot * Math.pow(sg.lotMultiplier, openSell.length) * 100) / 100);
+          openSell.push({ entry: bid, lot });
+        }
       }
     }
   } catch (err) {
@@ -312,6 +326,6 @@ async function tick() {
   }
 }
 
-console.log(`[SIM] Memulai simulator MT5 EA v1.60 ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator MT5 EA v1.70 ke ${SERVER_URL} setiap 2.5 detik...`);
 tick();
 setInterval(tick, 2500);

@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
 //|           ZS-X Personal Multi-Module Master EA for MT5           |
-//|    01: Grid Stop Scalper | 02: EMA Scalper | 03: Candle Momentum |
+//|   01: Grid Stop Scalper | 02: EMA Scalper | 03: Smart Grid Basket|
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "1.60"
-#property description "Master EA 3-Modul Fokus (Grid Stop Scalper 4-Layer 0.04->0.01, EMA Scalper TP 2 Pips + Cut Sisi -100 + Cut Total -1000 + Basket Exit & Candle Momentum) dengan Auto Close All saat Target Harian Tercapai."
+#property version   "1.70"
+#property description "Master EA 3-Modul Fokus (Grid Stop Scalper 4-Layer, EMA Scalper TP Layer-3 10p + TP/SL Uang & Smart Grid Basket Mult 1.35 + Step 13p + Close Money + Auto-Lot + Spread Filter)."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -14,7 +14,7 @@
 #include "modules/ZSX_ApiSync.mqh"
 #include "modules/ZSX_ModGridScalper.mqh"
 #include "modules/ZSX_ModEmaScalper.mqh"
-#include "modules/ZSX_ModCandleMomentum.mqh"
+#include "modules/ZSX_ModSmartGrid.mqh"
 #include "modules/ZSX_Hud.mqh"
 
 //--- 1. Koneksi Web Dashboard
@@ -28,7 +28,7 @@ input int    InpHttpTimeoutMs   = 3000;                        // Timeout HTTP W
 input group "=== 2. PENGATURAN UMUM & PROTEKSI ==="
 input long                  InpMagicNumber        = 202607;               // Magic Number EA
 input ENUM_ZSX_MODULE       InpInitialModule      = MOD_GRID_SCALPER;     // Modul Awal
-input double                InpMaxSpreadPoints    = 400.0;                // Max Spread (points - Exness 3 digit: 400)
+input double                InpMaxSpreadPoints    = 400.0;                // Max Spread Global (points - Exness 3 digit: 400)
 input int                   InpSlippagePoints     = 30;                   // Max Slippage (points)
 input bool                  InpDailyTargetEnabled = true;                 // Aktifkan Target Profit Harian (Auto Close All)
 input double                InpDailyTargetUSC     = 1000.0;               // Target Profit Harian (USC)
@@ -50,58 +50,58 @@ input double InpGridTpAfterLastPips = 5.0;   // TP Setelah Melewati Layer Terakh
 input double InpGridSlPips          = 10.0;  // Stop Loss di Belakang Layer 1 (Pips, 0 = OFF)
 input int    InpGridCooldownSec     = 3;     // Jeda Detik Setelah Kena TP/SL Sebelum Siklus Baru
 
-//--- 4. Modul 02: EMA Scalper (1 EMA + TP 2 Pips + Basket Exit + Cut Sisi -100 / Total -1000)
+//--- 4. Modul 02: EMA Scalper (TP 2p, Layer-3 TP 10p, TP +10000 / Cut -1000 / Cut Sisi -100)
 input group "=== 4. MODUL 02: EMA SCALPER ==="
-input double InpEmaBaseLot          = 0.03;   // Lot per Entry
-input int    InpEmaTimeframeMin     = 1;      // Timeframe EMA (1, 5, 15, 30, 60)
-input int    InpEmaPeriod           = 50;     // Periode 1 EMA (Harga > EMA = BUY, < EMA = SELL)
-input double InpEmaTpPips           = 2.0;    // Take Profit per Posisi / Basket (Pips, Gold: 2p = 0.20)
-input double InpEmaLayerStepPips    = 10.0;   // Jarak Tambah Layer jika Nyangkut (Pips)
-input int    InpEmaMaxOpenPerSide   = 10;     // Maksimal Layer Aktif per Sisi (Buy / Sell)
-input double InpEmaMaxSingleLoss    = 100.0;  // Cut Sisi jika Entry Terbawah/Teratas Minus (USC, 0 = OFF)
-input double InpEmaMaxFloatLoss     = 1000.0; // Cut Loss Total Gabungan Semua Posisi (USC, 0 = OFF)
-input bool   InpEmaBasketExit       = true;   // Aktifkan Basket Exit per Sisi (Close Serentak >=2 Layer Net Profit)
-input double InpEmaBasketProfitUSC  = 0.50;   // Minimal Net Profit Basket untuk Close Serentak (USC)
-input int    InpEmaCooldownSec      = 5;      // Jeda Detik Setelah Cut Loss Sebelum Sisi Tsb Buka Lagi
+input double InpEmaBaseLot          = 0.03;    // Lot per Entry
+input int    InpEmaTimeframeMin     = 1;       // Timeframe EMA (1, 5, 15, 30, 60)
+input int    InpEmaPeriod           = 50;      // Periode 1 EMA (Harga > EMA = BUY, < EMA = SELL)
+input double InpEmaTpPips           = 2.0;     // Take Profit Normal 1-2 Layer (Pips, Gold: 2p = 0.20)
+input double InpEmaLayer3TpPips     = 10.0;    // TP saat >=3 Layer Terbuka di Layer ke-3 (Pips, 0 = OFF)
+input double InpEmaLayerStepPips    = 10.0;    // Jarak Tambah Layer jika Nyangkut (Pips)
+input int    InpEmaMaxOpenPerSide   = 10;      // Maksimal Layer Aktif per Sisi (Buy / Sell)
+input double InpEmaMaxSingleLoss    = 100.0;   // Cut Sisi jika Entry Terbawah/Teratas Minus (USC, 0 = OFF)
+input double InpEmaMaxFloatProfit   = 10000.0; // Target Profit Total -> Langsung Tutup Semua Posisi (0 = OFF)
+input double InpEmaMaxFloatLoss     = 1000.0;  // Cut Loss Total -> Langsung Tutup Semua Posisi (0 = OFF)
+input bool   InpEmaBasketExit       = true;    // Aktifkan Basket Exit saat 2 Layer Net Profit
+input double InpEmaBasketProfitUSC  = 0.50;    // Minimal Net Profit Basket 2-Layer (USC)
+input int    InpEmaCooldownSec      = 5;       // Jeda Detik Setelah Cut Loss / TP Total
 
-//--- 5. Modul 03: Candle Momentum (Body Momentum + TP/SL + Trailing)
-input group "=== 5. MODUL 03: CANDLE MOMENTUM ==="
-input double InpMomBaseLot            = 0.03;  // Lot per Entry Momentum
-input int    InpMomTimeframeMin       = 5;     // Timeframe Candle Momentum (1, 5, 15, 30, 60)
-input double InpMomMinBodyPips        = 15.0;  // Minimal Panjang Body Candle (Pips, Gold: 15p = 1.50)
-input double InpMomMinBodyRatioPct    = 65.0;  // Minimal % Body Solid vs Total High-Low
-input int    InpMomAvgBodyBars        = 10;    // Jumlah Candle Pembanding Rata-Rata Body
-input double InpMomBodyMultiplier     = 1.5;   // Body Harus >= X Kali Rata-Rata (1.0 = OFF)
-input bool   InpMomUseEmaFilter       = true;  // Filter Arah Tren dengan EMA
-input int    InpMomEmaPeriod          = 50;    // Periode EMA Filter
-input double InpMomTpPips             = 15.0;  // Take Profit (Pips, bisa diatur)
-input double InpMomSlPips             = 10.0;  // Stop Loss (Pips, bisa diatur)
-input bool   InpMomTrailingEnabled    = true;  // Aktifkan Trailing SL Mengikuti Momentum
-input double InpMomTrailStartPips     = 8.0;   // Mulai Trailing Setelah Profit (Pips)
-input double InpMomTrailDistPips      = 5.0;   // Jarak Trailing SL di Belakang Harga (Pips)
-input bool   InpMomCloseOnOpposite    = false; // Tutup Posisi jika Muncul Momentum Balik
-input int    InpMomMaxOpenPos         = 1;     // Maksimal Posisi Momentum Aktif
+//--- 5. Modul 03: Smart Grid Basket (Mult 1.35 + Step 13p + Close Money + Auto-Lot + Spread Filter)
+input group "=== 5. MODUL 03: SMART GRID BASKET ==="
+input double InpSgBaseLot            = 0.01;   // Lot Awal Dasar (0.01 -> kurva 0.01, 0.01, 0.02, 0.02, 0.03, 0.04)
+input double InpSgLotMultiplier      = 1.35;   // Multiplier Lot Halus per Layer (default 1.35)
+input double InpSgGridStepPips       = 13.0;   // Jarak Antar Layer / Grid Step (Pips, Gold: 13p = 1.30)
+input int    InpSgMaxLayersPerSide   = 12;     // Maksimal Layer per Keranjang (Buy / Sell)
+input double InpSgMaxLot             = 2.00;   // Batas Lot Maksimal per Order
+input double InpSgBasketTargetUSC    = 5.0;    // Basket Close by Money / Equity per Keranjang (+5.0 USC)
+input double InpSgBasketCutLossUSC   = 0.0;    // Opsional Cut Loss per Keranjang dalam Uang (0 = OFF)
+input bool   InpSgAutoCompound       = true;   // Auto-Compounding Konservatif (Jaga Lot Awal 0.01 - 0.02)
+input double InpSgBalancePerStepUSC  = 1500.0; // Tambah +0.01 Lot Awal Tiap Kelipatan Saldo (USC)
+input double InpSgMaxStartLot        = 0.02;   // Batas Atas Lot Awal Auto-Compounding (0.02 agar >350 pips)
+input double InpSgMaxSpreadPoints    = 350.0;  // Filter Spread Maksimal Buka Layer Baru (pts, cegah rollover/news)
+input bool   InpSgDualSide           = true;   // Dual-Side (Keranjang BUY & SELL Bersamaan; false = searah EMA)
+input int    InpSgCooldownSec        = 3;      // Jeda Detik Setelah Keranjang Tutup Sebelum Buka Lagi
 
 //--- Global Objects & State
-CTrade             g_trade;
-CModGridScalper    g_modGrid;
-CModEmaScalper     g_modEma;
-CModCandleMomentum g_modMom;
+CTrade           g_trade;
+CModGridScalper  g_modGrid;
+CModEmaScalper   g_modEma;
+CModSmartGrid    g_modSmartGrid;
 
-ZSXRemoteConfig    g_cfg;
-ZSXTelemetry       g_tel;
+ZSXRemoteConfig  g_cfg;
+ZSXTelemetry     g_tel;
 
-ENUM_ZSX_MODULE    g_activeModule          = MOD_GRID_SCALPER;
-ENUM_ZSX_STATE     g_state                 = STATE_RUNNING;
-string             g_stateReason           = "";
-bool               g_equityGuardTriggered  = false;
-long               g_lastAckCommandId      = 0;
-double             g_trimProfitPool        = 0.0;
-string             g_gvModuleKey           = "";
-string             g_gvTargetDayKey        = "";
-string             g_gvTargetValKey        = "";
-int                g_dailyTargetReachedDay = 0;   // YYYYMMDD lokal saat target harian tercapai
-double             g_dailyTargetHitAmount  = 0.0; // Nilai target saat tercapai (reset jika user menaikkan target)
+ENUM_ZSX_MODULE  g_activeModule          = MOD_GRID_SCALPER;
+ENUM_ZSX_STATE   g_state                 = STATE_RUNNING;
+string           g_stateReason           = "";
+bool             g_equityGuardTriggered  = false;
+long             g_lastAckCommandId      = 0;
+double           g_trimProfitPool        = 0.0;
+string           g_gvModuleKey           = "";
+string           g_gvTargetDayKey        = "";
+string           g_gvTargetValKey        = "";
+int              g_dailyTargetReachedDay = 0;   // YYYYMMDD lokal saat target harian tercapai
+double           g_dailyTargetHitAmount  = 0.0; // Nilai target saat tercapai (reset jika user menaikkan target)
 
 //+------------------------------------------------------------------+
 //| Hitung kode tanggal lokal (YYYYMMDD) sesuai zona waktu user      |
@@ -152,29 +152,29 @@ void LoadDefaultConfigFromInputs()
    g_cfg.ema.timeframeMinutes  = InpEmaTimeframeMin;
    g_cfg.ema.emaPeriod         = InpEmaPeriod;
    g_cfg.ema.tpPips            = InpEmaTpPips;
+   g_cfg.ema.layer3TpPips      = InpEmaLayer3TpPips;
    g_cfg.ema.layerStepPips     = InpEmaLayerStepPips;
    g_cfg.ema.maxOpenPerSide    = InpEmaMaxOpenPerSide;
    g_cfg.ema.maxSingleLoss     = InpEmaMaxSingleLoss;
+   g_cfg.ema.maxFloatingProfit = InpEmaMaxFloatProfit;
    g_cfg.ema.maxFloatingLoss   = InpEmaMaxFloatLoss;
    g_cfg.ema.basketExitEnabled = InpEmaBasketExit;
    g_cfg.ema.basketProfitUSC   = InpEmaBasketProfitUSC;
    g_cfg.ema.cooldownSec       = InpEmaCooldownSec;
 
-   g_cfg.momentum.baseLot               = InpMomBaseLot;
-   g_cfg.momentum.timeframeMinutes      = InpMomTimeframeMin;
-   g_cfg.momentum.minBodyPips           = InpMomMinBodyPips;
-   g_cfg.momentum.minBodyRatioPct       = InpMomMinBodyRatioPct;
-   g_cfg.momentum.avgBodyBars           = InpMomAvgBodyBars;
-   g_cfg.momentum.bodyMultiplier        = InpMomBodyMultiplier;
-   g_cfg.momentum.useEmaFilter          = InpMomUseEmaFilter;
-   g_cfg.momentum.emaPeriod             = InpMomEmaPeriod;
-   g_cfg.momentum.tpPips                = InpMomTpPips;
-   g_cfg.momentum.slPips                = InpMomSlPips;
-   g_cfg.momentum.trailingEnabled       = InpMomTrailingEnabled;
-   g_cfg.momentum.trailingStartPips     = InpMomTrailStartPips;
-   g_cfg.momentum.trailingDistPips      = InpMomTrailDistPips;
-   g_cfg.momentum.closeOnOppositeCandle = InpMomCloseOnOpposite;
-   g_cfg.momentum.maxOpenPositions      = InpMomMaxOpenPos;
+   g_cfg.smartGrid.baseLot             = InpSgBaseLot;
+   g_cfg.smartGrid.lotMultiplier       = InpSgLotMultiplier;
+   g_cfg.smartGrid.gridStepPips        = InpSgGridStepPips;
+   g_cfg.smartGrid.maxLayersPerSide    = InpSgMaxLayersPerSide;
+   g_cfg.smartGrid.maxLot              = InpSgMaxLot;
+   g_cfg.smartGrid.basketTargetUSC     = InpSgBasketTargetUSC;
+   g_cfg.smartGrid.basketCutLossUSC    = InpSgBasketCutLossUSC;
+   g_cfg.smartGrid.autoCompoundEnabled = InpSgAutoCompound;
+   g_cfg.smartGrid.balancePerStepUSC   = InpSgBalancePerStepUSC;
+   g_cfg.smartGrid.maxStartLot         = InpSgMaxStartLot;
+   g_cfg.smartGrid.maxSpreadPoints     = InpSgMaxSpreadPoints;
+   g_cfg.smartGrid.dualSideEnabled     = InpSgDualSide;
+   g_cfg.smartGrid.cooldownSec         = InpSgCooldownSec;
 
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
@@ -275,12 +275,12 @@ void ExecuteActiveModule(const bool manageOnly, const bool spreadOk)
       g_modGrid.OnTick(g_trade, g_cfg.grid, manageOnly, spreadOk);
    else if(g_activeModule == MOD_EMA_SCALPER)
       g_modEma.OnTick(g_trade, g_cfg.ema, manageOnly, spreadOk);
-   else if(g_activeModule == MOD_CANDLE_MOMENTUM)
-      g_modMom.OnTick(g_trade, g_cfg.momentum, manageOnly, spreadOk);
+   else if(g_activeModule == MOD_SMART_GRID)
+      g_modSmartGrid.OnTick(g_trade, g_cfg.smartGrid, manageOnly, spreadOk);
 }
 
 //+------------------------------------------------------------------+
-//| Bersihkan sisa objek chart lama (jika upgrade dari v1.20)        |
+//| Bersihkan sisa objek chart lama (jika upgrade dari versi lama)   |
 //+------------------------------------------------------------------+
 void CleanupLegacyChartObjects()
 {
@@ -318,7 +318,7 @@ int OnInit()
       int savedMod = (int)GlobalVariableGet(g_gvModuleKey);
       if(savedMod == (int)MOD_GRID_SCALPER ||
          savedMod == (int)MOD_EMA_SCALPER ||
-         savedMod == (int)MOD_CANDLE_MOMENTUM)
+         savedMod == (int)MOD_SMART_GRID)
       {
          g_activeModule     = (ENUM_ZSX_MODULE)savedMod;
          g_cfg.targetModule = g_activeModule;
@@ -347,7 +347,7 @@ int OnInit()
 
    g_modGrid.Init(_Symbol, InpMagicNumber);
    g_modEma.Init(_Symbol, InpMagicNumber);
-   g_modMom.Init(_Symbol, InpMagicNumber);
+   g_modSmartGrid.Init(_Symbol, InpMagicNumber);
 
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
    g_tel.lastSyncTime   = 0;
@@ -368,7 +368,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v1.60 aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v1.70 aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -380,7 +380,7 @@ void OnDeinit(const int reason)
 {
    EventKillTimer();
    g_modEma.Deinit();
-   g_modMom.Deinit();
+   g_modSmartGrid.Deinit();
    Comment("");
 }
 
@@ -609,7 +609,12 @@ void OnTick()
    // 6. MODE NORMAL (ONLINE & AKTIF)
    g_state = STATE_RUNNING;
    ExecuteActiveModule(false, spreadOk);
-   g_stateReason = spreadOk ? "Berjalan normal" : StringFormat("Menunggu spread turun (%.1f > %.0f)", g_tel.spreadPoints, g_cfg.maxSpreadPoints);
+   if(!spreadOk)
+      g_stateReason = StringFormat("Menunggu spread turun (%.1f > %.0f)", g_tel.spreadPoints, g_cfg.maxSpreadPoints);
+   else if(g_activeModule == MOD_SMART_GRID && !g_modSmartGrid.IsSpreadAllowed(g_cfg.smartGrid))
+      g_stateReason = StringFormat("Filter Spread Modul 03 (%.1f > %.0f pts) — tunda layer baru", g_tel.spreadPoints, g_cfg.smartGrid.maxSpreadPoints);
+   else
+      g_stateReason = "Berjalan normal";
    RenderHud();
 }
 //+------------------------------------------------------------------+

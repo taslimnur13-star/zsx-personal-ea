@@ -7,9 +7,9 @@
 
 enum ENUM_ZSX_MODULE
 {
-   MOD_GRID_SCALPER    = 0,  // 01: Grid Stop Scalper (Buy/Sell Stop 4-Layer 0.04->0.01)
-   MOD_EMA_SCALPER     = 1,  // 02: EMA Scalper (1 EMA + TP 2 Pips + Re-Entry + Cut Loss)
-   MOD_CANDLE_MOMENTUM = 2   // 03: Candle Momentum (Momentum Body + TP/SL + Trailing)
+   MOD_GRID_SCALPER = 0,  // 01: Grid Stop Scalper (Buy/Sell Stop 4-Layer 0.04->0.01)
+   MOD_EMA_SCALPER  = 1,  // 02: EMA Scalper (1 EMA + TP 2p + L3 TP 10p + TP/SL Uang)
+   MOD_SMART_GRID   = 2   // 03: Smart Grid Basket (Mult 1.35 + Step 13p + Close Money + Auto-Lot)
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -48,40 +48,40 @@ struct ZSXGridParams
    int    cooldownSec;       // Jeda detik setelah siklus kena TP/SL sebelum pasang siklus baru
 };
 
-// Modul 02: EMA Scalper (1 EMA + TP 2 Pips + Basket Exit + Cut Loss Sisi -100 / Total -1000)
+// Modul 02: EMA Scalper (1 EMA + TP 2p + Layer-3 TP 10p + TP +10000 / Cut -1000 / Cut Sisi -100)
 struct ZSXEmaScalpParams
 {
    double baseLot;           // Lot per entry (default 0.03)
    int    timeframeMinutes;  // Timeframe EMA: 1, 5, 15, 30, 60 (default 1 = M1)
    int    emaPeriod;         // Periode 1 EMA (default 50; Harga > EMA = BUY, Harga < EMA = SELL)
-   double tpPips;            // Take Profit per posisi / basket dalam pips (default 2 pips = 0.20 Gold)
+   double tpPips;            // Take Profit normal per posisi (default 2 pips = 0.20 Gold)
+   double layer3TpPips;      // TP saat >= 3 layer terbuka, diukur dari entry Layer ke-3 (default 10 pips = 1.00 Gold, 0 = OFF)
    double layerStepPips;     // Jarak tambah layer jika posisi nyangkut (default 10 pips = 1.00 Gold)
    int    maxOpenPerSide;    // Maksimal layer aktif per sisi Buy / Sell (default 10)
    double maxSingleLoss;     // Cut Loss per sisi jika 1 entry terjauh/terbawah minus X (default 100 USC, 0 = OFF)
-   double maxFloatingLoss;   // Cut Loss total gabungan semua posisi (default 1000 USC, 0 = OFF)
-   bool   basketExitEnabled; // Aktifkan Basket Exit per sisi (tutup serentak saat gabungan >= 2 layer net profit)
-   double basketProfitUSC;   // Minimal net profit basket (>= 2 layer) untuk close serentak (default 0.50 USC)
-   int    cooldownSec;       // Jeda detik setelah Cut Loss sebelum sisi tsb buka posisi lagi (default 5)
+   double maxFloatingProfit; // Take Profit total semua posisi jika floating profit >= X (default 10000, 0 = OFF)
+   double maxFloatingLoss;   // Cut Loss total gabungan semua posisi jika floating loss <= -X (default 1000, 0 = OFF)
+   bool   basketExitEnabled; // Aktifkan Basket Exit saat 2 layer net profit (default true)
+   double basketProfitUSC;   // Minimal net profit basket 2-layer untuk close serentak (default 0.50 USC)
+   int    cooldownSec;       // Jeda detik setelah Cut Loss / Target Profit Total (default 5)
 };
 
-// Modul 03: Candle Momentum (Entry Candle Kuat + TP/SL + Trailing)
-struct ZSXMomentumParams
+// Modul 03: Smart Grid Basket (Multiplier 1.35 + Grid Step 13 Pips + Basket Close Money + Auto-Compounding + Spread Filter)
+struct ZSXSmartGridParams
 {
-   double baseLot;               // Lot per entry (cth: 0.03)
-   int    timeframeMinutes;      // Timeframe candle momentum: 1, 5, 15, 30, 60, 240
-   double minBodyPips;           // Minimal panjang body candle momentum (pips, default 15)
-   double minBodyRatioPct;       // Minimal % body solid dibanding total High-Low (default 65%)
-   int    avgBodyBars;           // Jumlah candle pembanding rata-rata body (default 10)
-   double bodyMultiplier;        // Body harus >= X kali rata-rata body (default 1.5; 1.0 = OFF)
-   bool   useEmaFilter;          // Filter arah tren dengan EMA (default true)
-   int    emaPeriod;             // Periode EMA filter (default 50)
-   double tpPips;                // Take Profit dalam pips (default 15, bisa diatur)
-   double slPips;                // Stop Loss dalam pips (default 10, bisa diatur)
-   bool   trailingEnabled;       // Geser SL otomatis mengikuti arah momentum (default true)
-   double trailingStartPips;     // Mulai trailing setelah profit X pips (default 8)
-   double trailingDistPips;      // Jarak trailing SL dari harga berjalan (default 5)
-   bool   closeOnOppositeCandle; // Tutup posisi jika muncul candle momentum berlawanan arah
-   int    maxOpenPositions;      // Maksimal posisi terbuka bersamaan (default 1)
+   double baseLot;             // Lot awal dasar (default 0.01)
+   double lotMultiplier;       // Pengali lot halus per layer (default 1.35 -> 0.01, 0.01, 0.02, 0.02, 0.03, 0.04)
+   double gridStepPips;        // Jarak antar layer dalam pips (default 13 pips = 1.30 Gold)
+   int    maxLayersPerSide;    // Maksimal layer per keranjang (default 12)
+   double maxLot;              // Batas lot maksimal per order untuk keamanan (default 2.0)
+   double basketTargetUSC;     // Basket Close by Money / Equity per keranjang (default +5.0 USC)
+   double basketCutLossUSC;    // Opsional Cut Loss per keranjang dalam uang (default 0 = OFF)
+   bool   autoCompoundEnabled; // Auto-Compounding konservatif berdasarkan saldo (default true)
+   double balancePerStepUSC;   // Tambah +0.01 lot awal tiap kelipatan saldo X USC (default 1500 USC)
+   double maxStartLot;         // Batas atas lot awal Auto-Compounding agar tetap 0.01-0.02 (default 0.02)
+   double maxSpreadPoints;     // Filter Spread Maksimal khusus buka layer baru (default 350 pts)
+   bool   dualSideEnabled;     // true = Keranjang BUY & SELL bersamaan | false = searah EMA 50 M5 saja
+   int    cooldownSec;         // Jeda detik setelah keranjang close sebelum buka keranjang baru (default 3)
 };
 
 struct ZSXScheduleConfig
@@ -108,7 +108,7 @@ struct ZSXRemoteConfig
    ZSXScheduleConfig     schedule;
    ZSXGridParams         grid;
    ZSXEmaScalpParams     ema;
-   ZSXMomentumParams     momentum;
+   ZSXSmartGridParams    smartGrid;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
 };
@@ -145,23 +145,23 @@ struct ZSXTelemetry
 
 string ModuleToId(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_EMA_SCALPER)     return "MOD_EMA_SCALPER";
-   if(m == MOD_CANDLE_MOMENTUM) return "MOD_CANDLE_MOMENTUM";
+   if(m == MOD_EMA_SCALPER) return "MOD_EMA_SCALPER";
+   if(m == MOD_SMART_GRID)  return "MOD_SMART_GRID";
    return "MOD_GRID_SCALPER";
 }
 
 string ModuleToLabel(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_EMA_SCALPER)     return "EMA SCALPER";
-   if(m == MOD_CANDLE_MOMENTUM) return "CANDLE MOMENTUM";
+   if(m == MOD_EMA_SCALPER) return "EMA SCALPER";
+   if(m == MOD_SMART_GRID)  return "SMART GRID BASKET";
    return "GRID STOP SCALPER";
 }
 
 ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
 {
-   if(id == "MOD_GRID_SCALPER")    return MOD_GRID_SCALPER;
-   if(id == "MOD_EMA_SCALPER")     return MOD_EMA_SCALPER;
-   if(id == "MOD_CANDLE_MOMENTUM") return MOD_CANDLE_MOMENTUM;
+   if(id == "MOD_GRID_SCALPER") return MOD_GRID_SCALPER;
+   if(id == "MOD_EMA_SCALPER")  return MOD_EMA_SCALPER;
+   if(id == "MOD_SMART_GRID")   return MOD_SMART_GRID;
    return fallback;
 }
 

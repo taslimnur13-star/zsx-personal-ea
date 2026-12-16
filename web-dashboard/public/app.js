@@ -130,14 +130,20 @@ function formatLotLadder(baseLot, lotStep, layers) {
   ).join('→');
 }
 
+function formatSmartGridCurve(baseLot, mult, count = 6) {
+  return Array.from({ length: count }, (_, i) =>
+    Math.max(0.01, Math.round(baseLot * Math.pow(mult, i) * 100) / 100).toFixed(2)
+  ).join(', ');
+}
+
 function summarizeActiveParams(modId, cfg) {
   if (modId === 'MOD_EMA_SCALPER') {
     const e = cfg.params.MOD_EMA_SCALPER;
-    return `Lot ${e.baseLot} • M${e.timeframeMinutes} EMA(${e.emaPeriod}) • TP ${e.tpPips}p • CutSisi -${e.maxSingleLoss} • Basket ${e.basketExitEnabled ? 'ON' : 'OFF'}`;
+    return `Lot ${e.baseLot} • M${e.timeframeMinutes} EMA(${e.emaPeriod}) • TP ${e.tpPips}p • L3 TP ${e.layer3TpPips}p • +${e.maxFloatingProfit}/-${e.maxFloatingLoss}`;
   }
-  if (modId === 'MOD_CANDLE_MOMENTUM') {
-    const m = cfg.params.MOD_CANDLE_MOMENTUM;
-    return `Lot ${m.baseLot} • M${m.timeframeMinutes} Body >=${m.minBodyPips}p • TP ${m.tpPips}p • SL ${m.slPips}p • Trail ${m.trailingEnabled ? 'ON' : 'OFF'}`;
+  if (modId === 'MOD_SMART_GRID') {
+    const s = cfg.params.MOD_SMART_GRID;
+    return `Lot ${s.baseLot} (x${s.lotMultiplier}) • Step ${s.gridStepPips}p • Basket +${s.basketTargetUSC} • Spd <=${s.maxSpreadPoints}`;
   }
   const g = cfg.params.MOD_GRID_SCALPER;
   const ladder = formatLotLadder(g.baseLot, g.lotStep, g.layersPerSide);
@@ -398,75 +404,74 @@ function openTuneModal() {
         closeModal();
       };
     });
-  } else if (activeModId === 'MOD_CANDLE_MOMENTUM') {
-    const m = cfg.params.MOD_CANDLE_MOMENTUM;
-    openModal('TUNE • ZS-X CANDLE MOMENTUM', `
+  } else if (activeModId === 'MOD_SMART_GRID') {
+    const s = cfg.params.MOD_SMART_GRID;
+    const currency = currentState.telemetry?.accountCurrency || 'USC';
+    const lotCurve = formatSmartGridCurve(s.baseLot, s.lotMultiplier, 6);
+    openModal('TUNE • ZS-X SMART GRID BASKET', `
       <form id="tune-form" class="modal-body">
         <div class="form-grid-2">
           <div>
-            <label class="field-label">BASE LOT</label>
-            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${m.baseLot}" required />
+            <label class="field-label">LOT AWAL DASAR</label>
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${s.baseLot}" required />
           </div>
           <div>
-            <label class="field-label">TIMEFRAME</label>
-            <select class="select-dark" name="timeframeMinutes">
-              ${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${m.timeframeMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
-            </select>
+            <label class="field-label">MULTIPLIER LOT</label>
+            <input type="number" step="0.05" min="1.0" max="3.0" class="input-dark" name="lotMultiplier" value="${s.lotMultiplier}" required />
           </div>
           <div>
-            <label class="field-label">TAKE PROFIT (PIPS)</label>
-            <input type="number" step="1" min="1" max="500" class="input-dark" name="tpPips" value="${m.tpPips}" required />
+            <label class="field-label">GRID STEP (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="gridStepPips" value="${s.gridStepPips}" required />
           </div>
           <div>
-            <label class="field-label">STOP LOSS (PIPS)</label>
-            <input type="number" step="1" min="1" max="500" class="input-dark" name="slPips" value="${m.slPips}" required />
+            <label class="field-label">BASKET TARGET (${currency})</label>
+            <input type="number" step="0.5" min="0.1" class="input-dark" name="basketTargetUSC" value="${s.basketTargetUSC}" required />
           </div>
           <div>
-            <label class="field-label">MIN BODY CANDLE (PIPS)</label>
-            <input type="number" step="1" min="1" max="500" class="input-dark" name="minBodyPips" value="${m.minBodyPips}" required />
+            <label class="field-label">MAX LAYER / SISI</label>
+            <input type="number" step="1" min="1" max="30" class="input-dark" name="maxLayersPerSide" value="${s.maxLayersPerSide}" required />
           </div>
           <div>
-            <label class="field-label">MIN BODY SOLID (%)</label>
-            <input type="number" step="1" min="20" max="100" class="input-dark" name="minBodyRatioPct" value="${m.minBodyRatioPct}" required />
+            <label class="field-label">FILTER SPREAD MAX (PTS)</label>
+            <input type="number" step="10" min="0" max="5000" class="input-dark" name="sgMaxSpreadPoints" value="${s.maxSpreadPoints}" required />
           </div>
           <div>
-            <label class="field-label">MULT RATA-RATA BODY</label>
-            <input type="number" step="0.1" min="1.0" max="5.0" class="input-dark" name="bodyMultiplier" value="${m.bodyMultiplier}" required />
+            <label class="field-label">SALDO / STEP +0.01 (${currency})</label>
+            <input type="number" step="100" min="100" class="input-dark" name="balancePerStepUSC" value="${s.balancePerStepUSC}" required />
           </div>
           <div>
-            <label class="field-label">EMA PERIOD</label>
-            <input type="number" step="1" min="5" max="500" class="input-dark" name="emaPeriod" value="${m.emaPeriod}" required />
+            <label class="field-label">BATAS LOT AWAL MAX</label>
+            <input type="number" step="0.01" min="0.01" max="10" class="input-dark" name="maxStartLot" value="${s.maxStartLot}" required />
           </div>
           <div>
-            <label class="field-label">TRAIL START (PIPS)</label>
-            <input type="number" step="1" min="1" max="500" class="input-dark" name="trailingStartPips" value="${m.trailingStartPips}" required />
+            <label class="field-label">MAX LOT / ORDER</label>
+            <input type="number" step="0.1" min="0.01" max="50" class="input-dark" name="maxLot" value="${s.maxLot}" required />
           </div>
           <div>
-            <label class="field-label">TRAIL JARAK (PIPS)</label>
-            <input type="number" step="1" min="1" max="500" class="input-dark" name="trailingDistPips" value="${m.trailingDistPips}" required />
+            <label class="field-label">CUT LOSS BASKET (0=OFF)</label>
+            <input type="number" step="50" min="0" class="input-dark" name="basketCutLossUSC" value="${s.basketCutLossUSC}" required />
           </div>
           <div>
-            <label class="field-label">MAX POSISI AKTIF</label>
-            <input type="number" step="1" min="1" max="5" class="input-dark" name="maxOpenPositions" value="${m.maxOpenPositions}" required />
+            <label class="field-label">COOLDOWN BASKET (DTK)</label>
+            <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${s.cooldownSec}" required />
           </div>
           <div>
-            <label class="field-label">MAX SPREAD (PTS)</label>
+            <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
             <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
           </div>
         </div>
         <label class="toggle-row">
-          <span>Trailing SL Otomatis Mengikuti Momentum</span>
-          <input type="checkbox" name="trailingEnabled" ${m.trailingEnabled ? 'checked' : ''} />
+          <span>Auto-Compounding Konservatif (Jaga Lot Awal 0.01–${s.maxStartLot})</span>
+          <input type="checkbox" name="autoCompoundEnabled" ${s.autoCompoundEnabled ? 'checked' : ''} />
         </label>
         <label class="toggle-row">
-          <span>Filter Arah Tren EMA</span>
-          <input type="checkbox" name="useEmaFilter" ${m.useEmaFilter ? 'checked' : ''} />
+          <span>Dual-Side (Keranjang BUY &amp; SELL Bersamaan)</span>
+          <input type="checkbox" name="dualSideEnabled" ${s.dualSideEnabled ? 'checked' : ''} />
         </label>
-        <label class="toggle-row">
-          <span>Close Jika Muncul Candle Momentum Balik</span>
-          <input type="checkbox" name="closeOnOppositeCandle" ${m.closeOnOppositeCandle ? 'checked' : ''} />
-        </label>
-        <p class="helper-note">Entry otomatis saat muncul candle momentum kuat (body &ge; Min Body Pips &amp; body solid). TP &amp; SL dalam satuan pips Gold (10 pips = 1.00).</p>
+        <p class="helper-note">
+          <strong>Kurva Lot 6 Layer:</strong> ${lotCurve} (Step ${s.gridStepPips} pips = ${(s.gridStepPips * 0.1).toFixed(2)} Gold).<br/>
+          <strong>Basket Close Money:</strong> tutup serentak semua tiket per keranjang saat net profit &ge; <strong>+${s.basketTargetUSC} ${currency}</strong> (tanpa tiket tertinggal saat spread melebar). Filter Spread menahan layer baru saat rollover/news.
+        </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
           <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
@@ -474,31 +479,29 @@ function openTuneModal() {
       </form>
     `, (body) => {
       body.querySelector('#m-cancel').onclick = closeModal;
-      body.querySelector('#tune-form').onsubmit = async (e) => {
-        e.preventDefault();
-        const f = new FormData(e.target);
+      body.querySelector('#tune-form').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.target);
         await patchConfig({
           maxSpreadPoints: Number(f.get('maxSpreadPoints')),
           params: {
-            MOD_CANDLE_MOMENTUM: {
-              ...m,
+            MOD_SMART_GRID: {
               baseLot: Number(f.get('baseLot')),
-              timeframeMinutes: Number(f.get('timeframeMinutes')),
-              tpPips: Number(f.get('tpPips')),
-              slPips: Number(f.get('slPips')),
-              minBodyPips: Number(f.get('minBodyPips')),
-              minBodyRatioPct: Number(f.get('minBodyRatioPct')),
-              bodyMultiplier: Number(f.get('bodyMultiplier')),
-              emaPeriod: Number(f.get('emaPeriod')),
-              trailingStartPips: Number(f.get('trailingStartPips')),
-              trailingDistPips: Number(f.get('trailingDistPips')),
-              maxOpenPositions: Number(f.get('maxOpenPositions')),
-              trailingEnabled: Boolean(f.get('trailingEnabled')),
-              useEmaFilter: Boolean(f.get('useEmaFilter')),
-              closeOnOppositeCandle: Boolean(f.get('closeOnOppositeCandle'))
+              lotMultiplier: Number(f.get('lotMultiplier')),
+              gridStepPips: Number(f.get('gridStepPips')),
+              maxLayersPerSide: Number(f.get('maxLayersPerSide')),
+              maxLot: Number(f.get('maxLot')),
+              basketTargetUSC: Number(f.get('basketTargetUSC')),
+              basketCutLossUSC: Number(f.get('basketCutLossUSC')),
+              autoCompoundEnabled: Boolean(f.get('autoCompoundEnabled')),
+              balancePerStepUSC: Number(f.get('balancePerStepUSC')),
+              maxStartLot: Number(f.get('maxStartLot')),
+              maxSpreadPoints: Number(f.get('sgMaxSpreadPoints')),
+              dualSideEnabled: Boolean(f.get('dualSideEnabled')),
+              cooldownSec: Number(f.get('cooldownSec'))
             }
           }
-        }, 'Parameter Candle Momentum diperbarui!');
+        }, 'Parameter Smart Grid Basket diperbarui!');
         closeModal();
       };
     });
@@ -523,44 +526,53 @@ function openTuneModal() {
             <input type="number" step="1" min="2" max="500" class="input-dark" name="emaPeriod" value="${e.emaPeriod}" required />
           </div>
           <div>
-            <label class="field-label">TAKE PROFIT (PIPS)</label>
+            <label class="field-label">TP NORMAL 1-2 LAYER (PIPS)</label>
             <input type="number" step="0.5" min="0.5" max="500" class="input-dark" name="tpPips" value="${e.tpPips}" required />
+          </div>
+          <div>
+            <label class="field-label">TP DI LAYER KE-3 (PIPS)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="layer3TpPips" value="${e.layer3TpPips}" required />
           </div>
           <div>
             <label class="field-label">JARAK TAMBAH LAYER (PIPS)</label>
             <input type="number" step="1" min="1" max="500" class="input-dark" name="layerStepPips" value="${e.layerStepPips}" required />
           </div>
           <div>
-            <label class="field-label">MAX LAYER / SISI</label>
-            <input type="number" step="1" min="1" max="50" class="input-dark" name="maxOpenPerSide" value="${e.maxOpenPerSide}" required />
+            <label class="field-label">TARGET PROFIT TOTAL (${currency})</label>
+            <input type="number" step="100" min="0" class="input-dark" name="maxFloatingProfit" value="${e.maxFloatingProfit}" required />
+          </div>
+          <div>
+            <label class="field-label">CUT LOSS TOTAL (${currency})</label>
+            <input type="number" step="50" min="0" class="input-dark" name="maxFloatingLoss" value="${e.maxFloatingLoss}" required />
           </div>
           <div>
             <label class="field-label">CUT SISI TERJAUH (${currency})</label>
             <input type="number" step="10" min="0" class="input-dark" name="maxSingleLoss" value="${e.maxSingleLoss}" required />
           </div>
           <div>
-            <label class="field-label">CUT TOTAL SEMUA (${currency})</label>
-            <input type="number" step="50" min="0" class="input-dark" name="maxFloatingLoss" value="${e.maxFloatingLoss}" required />
+            <label class="field-label">MAX LAYER / SISI</label>
+            <input type="number" step="1" min="1" max="50" class="input-dark" name="maxOpenPerSide" value="${e.maxOpenPerSide}" required />
           </div>
           <div>
-            <label class="field-label">NET PROFIT BASKET (${currency})</label>
+            <label class="field-label">NET PROFIT BASKET 2L (${currency})</label>
             <input type="number" step="0.1" min="0.05" class="input-dark" name="basketProfitUSC" value="${e.basketProfitUSC}" required />
           </div>
           <div>
-            <label class="field-label">COOLDOWN CUT LOSS (DTK)</label>
+            <label class="field-label">COOLDOWN CUT/TP (DTK)</label>
             <input type="number" step="1" min="1" max="300" class="input-dark" name="cooldownSec" value="${e.cooldownSec}" required />
           </div>
         </div>
         <div>
-          <label class="field-label">MAX SPREAD (PTS)</label>
+          <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
           <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
         </div>
         <label class="toggle-row">
-          <span>Basket Exit Per Sisi (Close Serentak &ge;2 Layer Net Profit)</span>
+          <span>Basket Exit Saat 2 Layer Net Profit</span>
           <input type="checkbox" name="basketExitEnabled" ${e.basketExitEnabled ? 'checked' : ''} />
         </label>
         <p class="helper-note">
-          <strong>Harga &gt; EMA = BUY, Harga &lt; EMA = SELL.</strong> Single layer TP <strong>${e.tpPips} pips</strong> langsung buka lagi. Jika &ge;2 layer di satu sisi, Basket Exit menyelaraskan TP rata-rata &amp; menutup serentak saat net &ge; <strong>+${e.basketProfitUSC} ${currency}</strong>. Jika entry terjauh/terbawah minus <strong>-${e.maxSingleLoss} ${currency}</strong>, semua posisi <strong>sisi itu saja</strong> langsung ditutup (sisi lawan tetap jalan). Gabungan minus <strong>-${e.maxFloatingLoss} ${currency}</strong> langsung close semua.
+          <strong>1–2 Layer:</strong> TP <strong>${e.tpPips} pips</strong> / Basket Exit. <strong>&ge;3 Layer Terbuka:</strong> semua posisi sisi tsb otomatis diset TP <strong>${e.layer3TpPips} pips dari entry Layer ke-3</strong>.<br/>
+          <strong>Proteksi Uang:</strong> Profit &ge; <strong>+${e.maxFloatingProfit} ${currency}</strong> atau Rugi &le; <strong>-${e.maxFloatingLoss} ${currency}</strong> langsung tutup semua posisi (0 = OFF). Entry terjauh minus <strong>-${e.maxSingleLoss} ${currency}</strong> tutup semua posisi sisi itu saja.
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -580,9 +592,11 @@ function openTuneModal() {
               timeframeMinutes: Number(f.get('timeframeMinutes')),
               emaPeriod: Number(f.get('emaPeriod')),
               tpPips: Number(f.get('tpPips')),
+              layer3TpPips: Number(f.get('layer3TpPips')),
               layerStepPips: Number(f.get('layerStepPips')),
               maxOpenPerSide: Number(f.get('maxOpenPerSide')),
               maxSingleLoss: Number(f.get('maxSingleLoss')),
+              maxFloatingProfit: Number(f.get('maxFloatingProfit')),
               maxFloatingLoss: Number(f.get('maxFloatingLoss')),
               basketExitEnabled: Boolean(f.get('basketExitEnabled')),
               basketProfitUSC: Number(f.get('basketProfitUSC')),

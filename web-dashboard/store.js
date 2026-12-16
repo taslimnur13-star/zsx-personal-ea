@@ -18,15 +18,15 @@ const MODULE_META = [
     id: 'MOD_EMA_SCALPER',
     code: '02',
     name: 'ZS-X EMA SCALPER',
-    shortTag: 'EMA • TP 2P • CUT -100 / BSK',
-    description: 'Entry BUY di atas EMA & SELL di bawah EMA, TP 2 pips langsung buka lagi; Basket Exit close serentak saat >=2 layer net profit; Cut Sisi -100 jika entry terjauh/terbawah minus (sisi lawan tetap jalan); Cut Total -1.000.'
+    shortTag: 'EMA • L3 TP 10P • +10K/-1K',
+    description: 'Entry BUY di atas EMA & SELL di bawah EMA (TP 2p normal, saat 3 layer terbuka TP 10 pips di Layer ke-3), otomatis tutup saat profit +10.000 / rugi -1.000, serta Cut Sisi -100 jika entry terjauh minus.'
   },
   {
-    id: 'MOD_CANDLE_MOMENTUM',
+    id: 'MOD_SMART_GRID',
     code: '03',
-    name: 'ZS-X CANDLE MOMENTUM',
-    shortTag: 'MOMENTUM / TP + SL TRAIL',
-    description: 'Deteksi candle momentum kuat (body besar & solid) lalu entry searah dengan TP & SL dalam pips yang bisa diatur + Trailing SL mengikuti momentum.'
+    name: 'ZS-X SMART GRID BASKET',
+    shortTag: 'x1.35 • 13P • BASKET MONEY',
+    description: 'Grid halus Multiplier 1.35 & Step 13 pips (0.01, 0.01, 0.02, 0.02, 0.03, 0.04), Basket Close by Money (+5 USC serentak), Auto-Compounding konservatif (lot 0.01–0.02), dan Filter Spread Maksimal.'
   }
 ];
 
@@ -69,30 +69,30 @@ function createDefaultState() {
           timeframeMinutes: 1,
           emaPeriod: 50,
           tpPips: 2.0,
+          layer3TpPips: 10.0,
           layerStepPips: 10.0,
           maxOpenPerSide: 10,
           maxSingleLoss: 100.0,
+          maxFloatingProfit: 10000.0,
           maxFloatingLoss: 1000.0,
           basketExitEnabled: true,
           basketProfitUSC: 0.5,
           cooldownSec: 5
         },
-        MOD_CANDLE_MOMENTUM: {
-          baseLot: 0.03,
-          timeframeMinutes: 5,
-          minBodyPips: 15.0,
-          minBodyRatioPct: 65.0,
-          avgBodyBars: 10,
-          bodyMultiplier: 1.5,
-          useEmaFilter: true,
-          emaPeriod: 50,
-          tpPips: 15.0,
-          slPips: 10.0,
-          trailingEnabled: true,
-          trailingStartPips: 8.0,
-          trailingDistPips: 5.0,
-          closeOnOppositeCandle: false,
-          maxOpenPositions: 1
+        MOD_SMART_GRID: {
+          baseLot: 0.01,
+          lotMultiplier: 1.35,
+          gridStepPips: 13.0,
+          maxLayersPerSide: 12,
+          maxLot: 2.0,
+          basketTargetUSC: 5.0,
+          basketCutLossUSC: 0.0,
+          autoCompoundEnabled: true,
+          balancePerStepUSC: 1500.0,
+          maxStartLot: 0.02,
+          maxSpreadPoints: 350.0,
+          dualSideEnabled: true,
+          cooldownSec: 3
         }
       }
     },
@@ -104,7 +104,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v1.60 siap (Grid Stop 4-Layer, EMA Scalper Cut Sisi -100 + Basket Exit & Candle Momentum).'
+        message: 'Sistem ZS-X Personal Dashboard v1.70 siap (Grid Stop 4-Layer, EMA Scalper L3 TP 10p + TP/SL Uang & Smart Grid Basket x1.35).'
       }
     ]
   };
@@ -143,7 +143,7 @@ class StateStore {
       const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
       const cfg = deepMergeDefaults(def.config, raw.config);
 
-      // Migrasi otomatis v1.40 -> v1.50 untuk Modul 01 (0.04 -> 0.03 -> 0.02 -> 0.01, 4 layer)
+      // Migrasi otomatis v1.40 -> v1.50+ untuk Modul 01 (0.04 -> 0.03 -> 0.02 -> 0.01, 4 layer)
       const rawGrid = raw?.config?.params?.MOD_GRID_SCALPER;
       if (rawGrid && rawGrid.lotStep === undefined) {
         cfg.params.MOD_GRID_SCALPER.baseLot = def.config.params.MOD_GRID_SCALPER.baseLot;
@@ -151,7 +151,7 @@ class StateStore {
         cfg.params.MOD_GRID_SCALPER.layersPerSide = def.config.params.MOD_GRID_SCALPER.layersPerSide;
       }
 
-      // Migrasi otomatis jika sebelumnya aktif di modul lama yang sudah dihapus (misal MOD_TREND_BREAKOUT)
+      // Migrasi otomatis jika sebelumnya aktif di modul lama yang sudah diganti
       if (!VALID_MODULE_IDS.has(cfg.targetModule)) {
         cfg.targetModule = 'MOD_GRID_SCALPER';
       }
@@ -250,7 +250,7 @@ class StateStore {
       const v = clampNum(patch.maxSpreadPoints, 0, 5000, cfg.maxSpreadPoints);
       if (v !== cfg.maxSpreadPoints) {
         cfg.maxSpreadPoints = v;
-        changes.push(`Max Spread diatur ke ${v} pts`);
+        changes.push(`Max Spread Global diatur ke ${v} pts`);
       }
     }
 
@@ -316,37 +316,35 @@ class StateStore {
         }
         e.emaPeriod = clampInt(inc.emaPeriod, 2, 500, e.emaPeriod);
         e.tpPips = clampNum(inc.tpPips, 0.5, 500.0, e.tpPips);
+        e.layer3TpPips = clampNum(inc.layer3TpPips, 0.0, 500.0, e.layer3TpPips);
         e.layerStepPips = clampNum(inc.layerStepPips, 1.0, 500.0, e.layerStepPips);
         e.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 50, e.maxOpenPerSide);
         e.maxSingleLoss = clampNum(inc.maxSingleLoss, 0.0, 100000000, e.maxSingleLoss);
+        e.maxFloatingProfit = clampNum(inc.maxFloatingProfit, 0.0, 100000000, e.maxFloatingProfit);
         e.maxFloatingLoss = clampNum(inc.maxFloatingLoss, 0.0, 100000000, e.maxFloatingLoss);
         if (typeof inc.basketExitEnabled === 'boolean') e.basketExitEnabled = inc.basketExitEnabled;
         e.basketProfitUSC = clampNum(inc.basketProfitUSC, 0.05, 100000, e.basketProfitUSC);
         e.cooldownSec = clampInt(inc.cooldownSec, 1, 300, e.cooldownSec);
-        changes.push(`TUNE EMA Scalper disimpan (Lot ${e.baseLot}, M${e.timeframeMinutes} EMA${e.emaPeriod}, TP ${e.tpPips}p, CutSisi -${e.maxSingleLoss}, CutTot -${e.maxFloatingLoss}, Basket ${e.basketExitEnabled ? 'ON' : 'OFF'})`);
+        changes.push(`TUNE EMA Scalper disimpan (Lot ${e.baseLot}, M${e.timeframeMinutes} EMA${e.emaPeriod}, TP ${e.tpPips}p, L3 TP ${e.layer3TpPips}p, +${e.maxFloatingProfit}/-${e.maxFloatingLoss})`);
       }
 
-      if (patch.params.MOD_CANDLE_MOMENTUM && typeof patch.params.MOD_CANDLE_MOMENTUM === 'object') {
-        const m = cfg.params.MOD_CANDLE_MOMENTUM;
-        const inc = patch.params.MOD_CANDLE_MOMENTUM;
-        m.baseLot = clampNum(inc.baseLot, 0.01, 50, m.baseLot);
-        if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
-          m.timeframeMinutes = Number(inc.timeframeMinutes);
-        }
-        m.minBodyPips = clampNum(inc.minBodyPips, 1.0, 500.0, m.minBodyPips);
-        m.minBodyRatioPct = clampNum(inc.minBodyRatioPct, 20.0, 100.0, m.minBodyRatioPct);
-        m.avgBodyBars = clampInt(inc.avgBodyBars, 3, 100, m.avgBodyBars);
-        m.bodyMultiplier = clampNum(inc.bodyMultiplier, 1.0, 5.0, m.bodyMultiplier);
-        if (typeof inc.useEmaFilter === 'boolean') m.useEmaFilter = inc.useEmaFilter;
-        m.emaPeriod = clampInt(inc.emaPeriod, 5, 500, m.emaPeriod);
-        m.tpPips = clampNum(inc.tpPips, 1.0, 500.0, m.tpPips);
-        m.slPips = clampNum(inc.slPips, 1.0, 500.0, m.slPips);
-        if (typeof inc.trailingEnabled === 'boolean') m.trailingEnabled = inc.trailingEnabled;
-        m.trailingStartPips = clampNum(inc.trailingStartPips, 1.0, 500.0, m.trailingStartPips);
-        m.trailingDistPips = clampNum(inc.trailingDistPips, 1.0, 500.0, m.trailingDistPips);
-        if (typeof inc.closeOnOppositeCandle === 'boolean') m.closeOnOppositeCandle = inc.closeOnOppositeCandle;
-        m.maxOpenPositions = clampInt(inc.maxOpenPositions, 1, 5, m.maxOpenPositions);
-        changes.push(`TUNE Candle Momentum disimpan (Lot ${m.baseLot}, M${m.timeframeMinutes}, Body >=${m.minBodyPips}p, TP ${m.tpPips}p, SL ${m.slPips}p)`);
+      if (patch.params.MOD_SMART_GRID && typeof patch.params.MOD_SMART_GRID === 'object') {
+        const s = cfg.params.MOD_SMART_GRID;
+        const inc = patch.params.MOD_SMART_GRID;
+        s.baseLot = clampNum(inc.baseLot, 0.01, 10, s.baseLot);
+        s.lotMultiplier = clampNum(inc.lotMultiplier, 1.0, 3.0, s.lotMultiplier);
+        s.gridStepPips = clampNum(inc.gridStepPips, 1.0, 500.0, s.gridStepPips);
+        s.maxLayersPerSide = clampInt(inc.maxLayersPerSide, 1, 30, s.maxLayersPerSide);
+        s.maxLot = clampNum(inc.maxLot, 0.01, 50.0, s.maxLot);
+        s.basketTargetUSC = clampNum(inc.basketTargetUSC, 0.1, 1000000, s.basketTargetUSC);
+        s.basketCutLossUSC = clampNum(inc.basketCutLossUSC, 0.0, 100000000, s.basketCutLossUSC);
+        if (typeof inc.autoCompoundEnabled === 'boolean') s.autoCompoundEnabled = inc.autoCompoundEnabled;
+        s.balancePerStepUSC = clampNum(inc.balancePerStepUSC, 100.0, 10000000, s.balancePerStepUSC);
+        s.maxStartLot = clampNum(inc.maxStartLot, 0.01, 10.0, s.maxStartLot);
+        s.maxSpreadPoints = clampNum(inc.maxSpreadPoints, 0.0, 5000.0, s.maxSpreadPoints);
+        if (typeof inc.dualSideEnabled === 'boolean') s.dualSideEnabled = inc.dualSideEnabled;
+        s.cooldownSec = clampInt(inc.cooldownSec, 0, 300, s.cooldownSec);
+        changes.push(`TUNE Smart Grid Basket disimpan (Lot ${s.baseLot} x${s.lotMultiplier}, Step ${s.gridStepPips}p, Basket +${s.basketTargetUSC}, MaxSpd ${s.maxSpreadPoints})`);
       }
     }
 

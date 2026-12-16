@@ -100,7 +100,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(endStr != "")   ZSX_ParseHHMM(endStr, cfg.schedule.endHour, cfg.schedule.endMinute);
    }
 
-   // Module params (Grid Stop Scalper, EMA Scalper & Candle Momentum)
+   // Module params (Grid Stop Scalper, EMA Scalper & Smart Grid Basket)
    string paramsObj = ZSX_JsonGetObject(cfgObj, "params");
    if(paramsObj != "")
    {
@@ -123,33 +123,33 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.ema.timeframeMinutes  = ZSX_JsonGetInt(emaObj, "timeframeMinutes", cfg.ema.timeframeMinutes);
          cfg.ema.emaPeriod         = ZSX_JsonGetInt(emaObj, "emaPeriod", cfg.ema.emaPeriod);
          cfg.ema.tpPips            = ZSX_JsonGetDouble(emaObj, "tpPips", cfg.ema.tpPips);
+         cfg.ema.layer3TpPips      = ZSX_JsonGetDouble(emaObj, "layer3TpPips", cfg.ema.layer3TpPips);
          cfg.ema.layerStepPips     = ZSX_JsonGetDouble(emaObj, "layerStepPips", cfg.ema.layerStepPips);
          cfg.ema.maxOpenPerSide    = ZSX_JsonGetInt(emaObj, "maxOpenPerSide", cfg.ema.maxOpenPerSide);
          cfg.ema.maxSingleLoss     = ZSX_JsonGetDouble(emaObj, "maxSingleLoss", cfg.ema.maxSingleLoss);
+         cfg.ema.maxFloatingProfit = ZSX_JsonGetDouble(emaObj, "maxFloatingProfit", cfg.ema.maxFloatingProfit);
          cfg.ema.maxFloatingLoss   = ZSX_JsonGetDouble(emaObj, "maxFloatingLoss", cfg.ema.maxFloatingLoss);
          cfg.ema.basketExitEnabled = ZSX_JsonGetBool(emaObj, "basketExitEnabled", cfg.ema.basketExitEnabled);
          cfg.ema.basketProfitUSC   = ZSX_JsonGetDouble(emaObj, "basketProfitUSC", cfg.ema.basketProfitUSC);
          cfg.ema.cooldownSec       = ZSX_JsonGetInt(emaObj, "cooldownSec", cfg.ema.cooldownSec);
       }
 
-      string momObj = ZSX_JsonGetObject(paramsObj, "MOD_CANDLE_MOMENTUM");
-      if(momObj != "")
+      string sgObj = ZSX_JsonGetObject(paramsObj, "MOD_SMART_GRID");
+      if(sgObj != "")
       {
-         cfg.momentum.baseLot               = ZSX_JsonGetDouble(momObj, "baseLot", cfg.momentum.baseLot);
-         cfg.momentum.timeframeMinutes      = ZSX_JsonGetInt(momObj, "timeframeMinutes", cfg.momentum.timeframeMinutes);
-         cfg.momentum.minBodyPips           = ZSX_JsonGetDouble(momObj, "minBodyPips", cfg.momentum.minBodyPips);
-         cfg.momentum.minBodyRatioPct       = ZSX_JsonGetDouble(momObj, "minBodyRatioPct", cfg.momentum.minBodyRatioPct);
-         cfg.momentum.avgBodyBars           = ZSX_JsonGetInt(momObj, "avgBodyBars", cfg.momentum.avgBodyBars);
-         cfg.momentum.bodyMultiplier        = ZSX_JsonGetDouble(momObj, "bodyMultiplier", cfg.momentum.bodyMultiplier);
-         cfg.momentum.useEmaFilter          = ZSX_JsonGetBool(momObj, "useEmaFilter", cfg.momentum.useEmaFilter);
-         cfg.momentum.emaPeriod             = ZSX_JsonGetInt(momObj, "emaPeriod", cfg.momentum.emaPeriod);
-         cfg.momentum.tpPips                = ZSX_JsonGetDouble(momObj, "tpPips", cfg.momentum.tpPips);
-         cfg.momentum.slPips                = ZSX_JsonGetDouble(momObj, "slPips", cfg.momentum.slPips);
-         cfg.momentum.trailingEnabled       = ZSX_JsonGetBool(momObj, "trailingEnabled", cfg.momentum.trailingEnabled);
-         cfg.momentum.trailingStartPips     = ZSX_JsonGetDouble(momObj, "trailingStartPips", cfg.momentum.trailingStartPips);
-         cfg.momentum.trailingDistPips      = ZSX_JsonGetDouble(momObj, "trailingDistPips", cfg.momentum.trailingDistPips);
-         cfg.momentum.closeOnOppositeCandle = ZSX_JsonGetBool(momObj, "closeOnOppositeCandle", cfg.momentum.closeOnOppositeCandle);
-         cfg.momentum.maxOpenPositions      = ZSX_JsonGetInt(momObj, "maxOpenPositions", cfg.momentum.maxOpenPositions);
+         cfg.smartGrid.baseLot             = ZSX_JsonGetDouble(sgObj, "baseLot", cfg.smartGrid.baseLot);
+         cfg.smartGrid.lotMultiplier       = ZSX_JsonGetDouble(sgObj, "lotMultiplier", cfg.smartGrid.lotMultiplier);
+         cfg.smartGrid.gridStepPips        = ZSX_JsonGetDouble(sgObj, "gridStepPips", cfg.smartGrid.gridStepPips);
+         cfg.smartGrid.maxLayersPerSide    = ZSX_JsonGetInt(sgObj, "maxLayersPerSide", cfg.smartGrid.maxLayersPerSide);
+         cfg.smartGrid.maxLot              = ZSX_JsonGetDouble(sgObj, "maxLot", cfg.smartGrid.maxLot);
+         cfg.smartGrid.basketTargetUSC     = ZSX_JsonGetDouble(sgObj, "basketTargetUSC", cfg.smartGrid.basketTargetUSC);
+         cfg.smartGrid.basketCutLossUSC    = ZSX_JsonGetDouble(sgObj, "basketCutLossUSC", cfg.smartGrid.basketCutLossUSC);
+         cfg.smartGrid.autoCompoundEnabled = ZSX_JsonGetBool(sgObj, "autoCompoundEnabled", cfg.smartGrid.autoCompoundEnabled);
+         cfg.smartGrid.balancePerStepUSC   = ZSX_JsonGetDouble(sgObj, "balancePerStepUSC", cfg.smartGrid.balancePerStepUSC);
+         cfg.smartGrid.maxStartLot         = ZSX_JsonGetDouble(sgObj, "maxStartLot", cfg.smartGrid.maxStartLot);
+         cfg.smartGrid.maxSpreadPoints     = ZSX_JsonGetDouble(sgObj, "maxSpreadPoints", cfg.smartGrid.maxSpreadPoints);
+         cfg.smartGrid.dualSideEnabled     = ZSX_JsonGetBool(sgObj, "dualSideEnabled", cfg.smartGrid.dualSideEnabled);
+         cfg.smartGrid.cooldownSec         = ZSX_JsonGetInt(sgObj, "cooldownSec", cfg.smartGrid.cooldownSec);
       }
    }
 

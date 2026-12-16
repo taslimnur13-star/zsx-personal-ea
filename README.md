@@ -3,8 +3,8 @@
 Sistem trading pribadi bergaya **ZS-X** yang terdiri dari:
 1. **Master EA MQL5 Modular** (`mt5-ea/ZSX/`) dengan **3 modul fokus**:
    - **Modul 01 — `ZS-X GRID STOP SCALPER`**: Pasang `BUY STOP` & `SELL STOP` bersamaan 4 layer bertingkat menurun (`0.04 → 0.03 → 0.02 → 0.01`, jarak `10 pips = 1.00` Gold), `TP +5 pips` setelah melewati layer terakhir, `SL 10 pips` di belakang Layer 1, otomatis hapus semua sisa pending & tutup layer saat kena TP atau SL.
-   - **Modul 02 — `ZS-X EMA SCALPER`**: Entry `BUY` di atas 1 EMA & `SELL` di bawah 1 EMA, setiap `2 pips` langsung TP dan buka posisi lagi; **Basket Exit per Sisi** (close serentak saat `>= 2` layer net profit); **Cut Loss Per Sisi `-100`** bila entry terbawah SELL / teratas BUY minus `-100` (sisi lawan tetap jalan); serta **Cut Loss Total `-1.000`**.
-   - **Modul 03 — `ZS-X CANDLE MOMENTUM`**: Deteksi candle momentum kuat (body minimal pips, rasio body solid %, multiplier rata-rata body, opsional filter EMA) lalu entry otomatis searah momentum dengan TP & SL dalam pips + Trailing SL mengikuti momentum.
+   - **Modul 02 — `ZS-X EMA SCALPER`**: Entry `BUY` di atas 1 EMA & `SELL` di bawah 1 EMA, TP `2 pips` normal, **TP `10 pips` di Layer ke-3** saat `>= 3` layer terbuka, **Target Profit Total `+10.000`** & **Cut Loss Total `-1.000`** langsung close semua, serta **Cut Loss Per Sisi `-100`** (sisi lawan tetap jalan).
+   - **Modul 03 — `ZS-X SMART GRID BASKET`**: Grid halus Multiplier **`1.35`** & Step **`13 pips`** (`0.01, 0.01, 0.02, 0.02, 0.03, 0.04`), **Basket Close by Money / Equity (`+5.0 USC`)** tutup serentak tanpa tiket tertinggal, **Auto-Compounding konservatif** (lot awal tetap `0.01–0.02`), dan **Filter Spread Maksimal** anti-rollover/news.
 2. **Backend API & Web Dashboard Dark-Mode** (`web-dashboard/`):
    - **Tanpa dependency eksternal** (*zero `npm install`*, cukup Node.js >= 18) sehingga sangat mudah dijalankan di VPS Windows maupun VPS Linux.
    - Fitur kontrol lengkap: **Live Telemetry**, **TUNE Parameter Live**, **Graceful Switch**, **System Core (`ONLINE`, `Mode Aman`, `Kunci Penuh`)**, **Close All Darurat**, **Jadwal ON/OFF (WIB/WITA)**, **Target Profit Harian (Auto Close Semua Layer & Pending)**, dan **Equity Guard (Max DD %)**.
@@ -25,7 +25,7 @@ zsx-ea-system/
 │           ├── ZSX_ApiSync.mqh
 │           ├── ZSX_ModGridScalper.mqh
 │           ├── ZSX_ModEmaScalper.mqh
-│           ├── ZSX_ModCandleMomentum.mqh
+│           ├── ZSX_ModSmartGrid.mqh
 │           └── ZSX_Hud.mqh
 └── web-dashboard/
     ├── package.json
@@ -113,6 +113,6 @@ Simulator akan mengirim data simulasi akun `40.000 USC` pada `XAUUSDT` setiap 2,
 
 ## 3. Catatan Pengujian & Keamanan Modal 40K Cent
 
-- **Backtest di Strategy Tester MT5:** EA otomatis mendeteksi mode Strategy Tester (`MQL_TESTER`) dan menonaktifkan `WebRequest` sehingga kamu bisa langsung menguji performa **Modul 01 (`MOD_GRID_SCALPER`)**, **Modul 02 (`MOD_EMA_SCALPER`)**, maupun **Modul 03 (`MOD_CANDLE_MOMENTUM`)** dengan input lokal sebelum dipakai live.
+- **Backtest di Strategy Tester MT5:** EA otomatis mendeteksi mode Strategy Tester (`MQL_TESTER`) dan menonaktifkan `WebRequest` sehingga kamu bisa langsung menguji performa **Modul 01 (`MOD_GRID_SCALPER`)**, **Modul 02 (`MOD_EMA_SCALPER`)**, maupun **Modul 03 (`MOD_SMART_GRID`)** dengan input lokal sebelum dipakai live.
 - **Cek Spesifikasi Kontrak Broker:** Sebelum memakai lot default `0.03`, uji dulu di **Demo / lot `0.01`** untuk memastikan nilai 1 USD pergerakan emas di brokermu sama dengan skala cent (`0.01 lot = 1 USC / 1 USD`).
 - **Disiplin Jadwal & Equity Guard:** Target `1.000 USC/hari` (2,5% dari `40.000 USC`) tergolong agresif—pertahankan **Equity Guard (25%)** tetap aktif dan gunakan **Jadwal ON/OFF** atau **Mode Aman** menjelang news berdampak tinggi (CPI, NFP, FOMC).

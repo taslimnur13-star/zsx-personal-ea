@@ -36,6 +36,21 @@ double ZSX_NormalizeLots(const string sym, double lots)
    return NormalizeDouble(lots, ZSX_VolumeDigits(sym));
 }
 
+// Pembulatan lot ke step terdekat (untuk kurva halus 1.35x: 0.01, 0.01, 0.02, 0.02, 0.03, 0.04)
+double ZSX_NormalizeLotsNearest(const string sym, double lots)
+{
+   double minLot  = SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN);
+   double maxLot  = SymbolInfoDouble(sym, SYMBOL_VOLUME_MAX);
+   double lotStep = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
+   if(lotStep <= 0.0) lotStep = 0.01;
+
+   lots = MathRound(lots / lotStep) * lotStep;
+   if(lots < minLot) lots = minLot;
+   if(lots > maxLot) lots = maxLot;
+
+   return NormalizeDouble(lots, ZSX_VolumeDigits(sym));
+}
+
 double ZSX_NormalizePrice(const string sym, double price)
 {
    double tickSize = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_SIZE);
