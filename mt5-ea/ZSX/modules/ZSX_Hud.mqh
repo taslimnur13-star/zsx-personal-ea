@@ -7,7 +7,7 @@
 
 #include "ZSX_Types.mqh"
 
-void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg)
+void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const string extraModInfo = "")
 {
    string schedText = cfg.schedule.enabled
                       ? StringFormat("ON (%02d:%02d - %02d:%02d UTC%+d)",
@@ -60,6 +60,18 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg)
       hud += StringFormat("Limit Prot : CutSisi -%.0f | BskTP +%.1f | Trim %.2f\n",
                           cfg.gridLimit.sideCutLossUSC, cfg.gridLimit.sideBasketTpUSC,
                           cfg.gridLimit.autoTrimEnabled ? t.trimProfitPool : 0.0);
+   }
+   else if(t.activeModule == MOD_VOLUME_TREND)
+   {
+      hud += StringFormat("Vol Trend  : M%d | EMA(%d) %s | Lot %.2f | TP %.0fp / SL %.0fp\n",
+                          cfg.volumeTrend.timeframeMinutes, cfg.volumeTrend.emaPeriod,
+                          cfg.volumeTrend.useEmaFilter ? "ON" : "OFF",
+                          cfg.volumeTrend.baseLot, cfg.volumeTrend.tpPips, cfg.volumeTrend.slPips);
+      hud += StringFormat("Vol Profit : BE +%.0fp | Trail %.0fp | OppClose: %s\n",
+                          cfg.volumeTrend.beTriggerPips, cfg.volumeTrend.trailDistPips,
+                          cfg.volumeTrend.closeOnOpposite ? "ON" : "OFF");
+      if(extraModInfo != "")
+         hud += StringFormat("Vol Live   : %s\n", extraModInfo);
    }
    hud += "----------------------------------------\n";
    hud += StringFormat("Jadwal     : %s\n", schedText);

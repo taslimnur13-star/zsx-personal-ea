@@ -5,11 +5,12 @@
 #ifndef __ZSX_TYPES_MQH__
 #define __ZSX_TYPES_MQH__
 
-// Nilai integer dipertahankan (1 & 3) agar kompatibel saat upgrade dari versi lama
+// Nilai integer dipertahankan (1, 3, 9) agar kompatibel saat upgrade dari versi lama
 enum ENUM_ZSX_MODULE
 {
-   MOD_EMA_SCALPER = 1,  // 01: EMA Scalper (1 EMA + TP 2p + L3 TP 10p + TP/SL Uang + Cut Sisi)
-   MOD_GRID_LIMIT  = 3   // 02: Grid Limit Scalper (Dual-Side Limit + Auto-Trim + Hard SL + Cut Sisi + Basket TP)
+   MOD_EMA_SCALPER  = 1,  // 01: EMA Scalper (1 EMA + TP 2p + L3 TP 10p + TP/SL Uang + Cut Sisi)
+   MOD_GRID_LIMIT   = 3,  // 02: Grid Limit Scalper (Dual-Side Limit + Auto-Trim + Hard SL + Cut Sisi + Basket TP)
+   MOD_VOLUME_TREND = 9   // 03: Volume Trend (Vol Hijau=BUY / Merah=SELL + Opsi EMA 21 + BE + Trail)
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -71,6 +72,24 @@ struct ZSXGridLimitParams
    int    cutCooldownSec;    // Jeda detik sisi yang kena Cut Loss sebelum pasang limit baru (default 15)
 };
 
+// Modul 03: Volume Trend (Volume Hijau=BUY / Merah=SELL + Opsi EMA 21 + Auto BE + Trailing + Pyramid Profit)
+struct ZSXVolumeTrendParams
+{
+   double baseLot;           // Lot per entry (default 0.02, tanpa martingale)
+   int    timeframeMinutes;  // Timeframe Volume & EMA: 1, 5, 15, 30, 60 (default 5 = M5)
+   bool   useEmaFilter;      // Aktifkan Filter Tren EMA (ON = ikuti arah EMA; OFF = murni Volume)
+   int    emaPeriod;         // Periode EMA Tren (default 21, bisa diganti-ganti)
+   int    volMaPeriod;       // Periode Rata-rata Volume (default 20 candle)
+   double volMultiplier;     // Kekuatan Volume min (0 = Vol>Prev, 1.0 = >=Rata-rata, 1.3 = Spike)
+   double tpPips;            // Take Profit per posisi (default 25 pips, 0 = biarkan lari pakai Trail)
+   double slPips;            // Hard Stop Loss di broker (default 15 pips, 0 = OFF)
+   double beTriggerPips;     // Auto Breakeven saat profit >= X pips (default 8 pips, 0 = OFF)
+   double trailDistPips;     // Jarak Trailing Stop setelah BE (default 6 pips, 0 = OFF)
+   bool   closeOnOpposite;   // Tutup posisi otomatis jika muncul Volume lawan terkonfirmasi
+   int    maxOpenPerSide;    // Maksimal posisi searah tren (Positive Pyramiding, default 2)
+   int    cooldownSec;       // Jeda detik antar entry baru (default 10)
+};
+
 struct ZSXScheduleConfig
 {
    bool   enabled;
@@ -95,6 +114,7 @@ struct ZSXRemoteConfig
    ZSXScheduleConfig     schedule;
    ZSXEmaScalpParams     ema;
    ZSXGridLimitParams    gridLimit;
+   ZSXVolumeTrendParams  volumeTrend;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
 };
@@ -131,20 +151,23 @@ struct ZSXTelemetry
 
 string ModuleToId(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_EMA_SCALPER) return "MOD_EMA_SCALPER";
+   if(m == MOD_EMA_SCALPER)  return "MOD_EMA_SCALPER";
+   if(m == MOD_VOLUME_TREND) return "MOD_VOLUME_TREND";
    return "MOD_GRID_LIMIT";
 }
 
 string ModuleToLabel(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_EMA_SCALPER) return "EMA SCALPER";
+   if(m == MOD_EMA_SCALPER)  return "EMA SCALPER";
+   if(m == MOD_VOLUME_TREND) return "VOLUME TREND";
    return "GRID LIMIT SCALPER";
 }
 
 ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
 {
-   if(id == "MOD_EMA_SCALPER") return MOD_EMA_SCALPER;
-   if(id == "MOD_GRID_LIMIT")  return MOD_GRID_LIMIT;
+   if(id == "MOD_EMA_SCALPER")  return MOD_EMA_SCALPER;
+   if(id == "MOD_GRID_LIMIT")   return MOD_GRID_LIMIT;
+   if(id == "MOD_VOLUME_TREND") return MOD_VOLUME_TREND;
    return fallback;
 }
 

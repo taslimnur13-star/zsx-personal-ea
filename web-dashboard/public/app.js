@@ -129,6 +129,11 @@ function summarizeActiveParams(modId, cfg) {
     const e = cfg.params.MOD_EMA_SCALPER;
     return `Lot ${e.baseLot} • M${e.timeframeMinutes} EMA(${e.emaPeriod}) • TP ${e.tpPips}p • L3 TP ${e.layer3TpPips}p • +${e.maxFloatingProfit}/-${e.maxFloatingLoss}`;
   }
+  if (modId === 'MOD_VOLUME_TREND') {
+    const vt = cfg.params.MOD_VOLUME_TREND;
+    const emaTxt = vt.useEmaFilter ? `EMA(${vt.emaPeriod}) ON` : 'EMA OFF';
+    return `Lot ${vt.baseLot} • M${vt.timeframeMinutes} Vol(${vt.volMultiplier}x) • ${emaTxt} • TP ${vt.tpPips}p / SL ${vt.slPips}p • Trail ${vt.trailDistPips}p`;
+  }
   const gl = cfg.params.MOD_GRID_LIMIT;
   return `Lot ${gl.baseLot} • Step ${gl.gridStepUSD} • TP ${gl.takeProfitUSD} • SL ${gl.stopLossUSD > 0 ? gl.stopLossUSD : 'OFF'} • CutSisi -${gl.sideCutLossUSC} • Bsk +${gl.sideBasketTpUSC}`;
 }
@@ -408,6 +413,107 @@ function openTuneModal() {
             }
           }
         }, 'Parameter Grid Limit Scalper diperbarui!');
+        closeModal();
+      };
+    });
+  } else if (activeModId === 'MOD_VOLUME_TREND') {
+    const vt = cfg.params.MOD_VOLUME_TREND;
+    openModal('TUNE • ZS-X VOLUME TREND', `
+      <form id="tune-form" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">BASE LOT (NO MARTI)</label>
+            <input type="number" step="0.01" min="0.01" max="50" class="input-dark" name="baseLot" value="${vt.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">TIMEFRAME VOLUME &amp; EMA</label>
+            <select class="select-dark" name="timeframeMinutes">
+              ${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${vt.timeframeMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="field-label">PERIODE EMA TREN (BEBAS GANTI)</label>
+            <input type="number" step="1" min="2" max="500" class="input-dark" name="emaPeriod" value="${vt.emaPeriod}" required />
+          </div>
+          <div>
+            <label class="field-label">KEKUATAN VOLUME (x AVG, 0=NAIK)</label>
+            <input type="number" step="0.1" min="0" max="5" class="input-dark" name="volMultiplier" value="${vt.volMultiplier}" required />
+          </div>
+          <div>
+            <label class="field-label">PERIODE RATA-RATA VOLUME</label>
+            <input type="number" step="1" min="2" max="100" class="input-dark" name="volMaPeriod" value="${vt.volMaPeriod}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
+            <input type="number" step="10" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+          </div>
+          <div>
+            <label class="field-label">TAKE PROFIT (PIPS, 0=TRAIL)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="tpPips" value="${vt.tpPips}" required />
+          </div>
+          <div>
+            <label class="field-label">HARD STOP LOSS (PIPS, 0=OFF)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="slPips" value="${vt.slPips}" required />
+          </div>
+          <div>
+            <label class="field-label">AUTO BREAKEVEN (PIPS, 0=OFF)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="beTriggerPips" value="${vt.beTriggerPips}" required />
+          </div>
+          <div>
+            <label class="field-label">TRAILING STOP (PIPS, 0=OFF)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="trailDistPips" value="${vt.trailDistPips}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX POSISI / SISI (PYRAMID)</label>
+            <input type="number" step="1" min="1" max="5" class="input-dark" name="maxOpenPerSide" value="${vt.maxOpenPerSide}" required />
+          </div>
+          <div>
+            <label class="field-label">COOLDOWN ENTRY (DTK)</label>
+            <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${vt.cooldownSec}" required />
+          </div>
+        </div>
+        <label class="toggle-row">
+          <span>Filter Tren EMA(${vt.emaPeriod}) (ON = Searah EMA, OFF = Murni Volume)</span>
+          <input type="checkbox" name="useEmaFilter" ${vt.useEmaFilter ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Auto-Close saat Muncul Volume Lawan Kuat</span>
+          <input type="checkbox" name="closeOnOpposite" ${vt.closeOnOpposite ? 'checked' : ''} />
+        </label>
+        <p class="helper-note">
+          <strong>Volume Hijau = BUY, Volume Merah = SELL</strong> (murni satuan Pips, otomatis pas di akun <strong>IDR</strong> maupun <strong>Cent USC</strong>).<br/>
+          <strong>Maksimal Profit:</strong> Auto Breakeven di <strong>+${vt.beTriggerPips}p</strong>, Trailing mengikuti harga tiap <strong>${vt.trailDistPips}p</strong>, dan Positive Pyramiding hanya tambah peluru ke-2 saat posisi pertama sudah profit!
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_VOLUME_TREND: {
+              baseLot: Number(f.get('baseLot')),
+              timeframeMinutes: Number(f.get('timeframeMinutes')),
+              useEmaFilter: Boolean(f.get('useEmaFilter')),
+              emaPeriod: Number(f.get('emaPeriod')),
+              volMaPeriod: Number(f.get('volMaPeriod')),
+              volMultiplier: Number(f.get('volMultiplier')),
+              tpPips: Number(f.get('tpPips')),
+              slPips: Number(f.get('slPips')),
+              beTriggerPips: Number(f.get('beTriggerPips')),
+              trailDistPips: Number(f.get('trailDistPips')),
+              closeOnOpposite: Boolean(f.get('closeOnOpposite')),
+              maxOpenPerSide: Number(f.get('maxOpenPerSide')),
+              cooldownSec: Number(f.get('cooldownSec'))
+            }
+          }
+        }, 'Parameter ZS-X VOLUME TREND diperbarui!');
         closeModal();
       };
     });

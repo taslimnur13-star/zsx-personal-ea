@@ -20,6 +20,13 @@ const MODULE_META = [
     name: 'ZS-X GRID LIMIT SCALPER',
     shortTag: 'LIMIT • TRIM • SL/BASKET',
     description: 'Dual-Side Pending Limit Grid (BUY/SELL LIMIT) + Auto-Trim + Hard SL per tiket + Cut Loss Per Sisi (tutup sisi minus saja) + Basket TP Per Sisi.'
+  },
+  {
+    id: 'MOD_VOLUME_TREND',
+    code: '03',
+    name: 'ZS-X VOLUME TREND',
+    shortTag: 'VOL HIJAU/MERAH • EMA 21 • TRAIL',
+    description: 'Buy saat Volume Hijau kuat & Sell saat Volume Merah kuat + opsi filter tren EMA 21 (bisa ON/OFF & diganti periodenya) + Auto Breakeven + Trailing Stop + Auto-Close Volume Lawan + Positive Pyramiding.'
   }
 ];
 
@@ -77,6 +84,21 @@ function createDefaultState() {
           sideCutLossUSC: 500.0,
           sideBasketTpUSC: 10.0,
           cutCooldownSec: 15
+        },
+        MOD_VOLUME_TREND: {
+          baseLot: 0.02,
+          timeframeMinutes: 5,
+          useEmaFilter: true,
+          emaPeriod: 21,
+          volMaPeriod: 20,
+          volMultiplier: 1.0,
+          tpPips: 25.0,
+          slPips: 15.0,
+          beTriggerPips: 8.0,
+          trailDistPips: 6.0,
+          closeOnOpposite: true,
+          maxOpenPerSide: 2,
+          cooldownSec: 10
         }
       }
     },
@@ -88,7 +110,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v3.10 siap (2 Modul Fokus: 01 EMA Scalper & 02 Grid Limit Scalper).'
+        message: 'Sistem ZS-X Personal Dashboard v3.20 siap (3 Modul Fokus: 01 EMA Scalper, 02 Grid Limit, 03 Volume Trend).'
       }
     ]
   };
@@ -307,6 +329,27 @@ class StateStore {
         gl.sideBasketTpUSC = clampNum(inc.sideBasketTpUSC, 0, 100000000, gl.sideBasketTpUSC);
         gl.cutCooldownSec = clampInt(inc.cutCooldownSec, 0, 300, gl.cutCooldownSec);
         changes.push(`TUNE Grid Limit disimpan (Lot ${gl.baseLot}, Step ${gl.gridStepUSD}, TP ${gl.takeProfitUSD}, SL ${gl.stopLossUSD}, CutSisi -${gl.sideCutLossUSC}, BskTP +${gl.sideBasketTpUSC})`);
+      }
+
+      if (patch.params.MOD_VOLUME_TREND && typeof patch.params.MOD_VOLUME_TREND === 'object') {
+        const vt = cfg.params.MOD_VOLUME_TREND;
+        const inc = patch.params.MOD_VOLUME_TREND;
+        vt.baseLot = clampNum(inc.baseLot, 0.01, 50.0, vt.baseLot);
+        if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
+          vt.timeframeMinutes = Number(inc.timeframeMinutes);
+        }
+        if (typeof inc.useEmaFilter === 'boolean') vt.useEmaFilter = inc.useEmaFilter;
+        vt.emaPeriod = clampInt(inc.emaPeriod, 2, 500, vt.emaPeriod);
+        vt.volMaPeriod = clampInt(inc.volMaPeriod, 2, 100, vt.volMaPeriod);
+        vt.volMultiplier = clampNum(inc.volMultiplier, 0.0, 5.0, vt.volMultiplier);
+        vt.tpPips = clampNum(inc.tpPips, 0.0, 500.0, vt.tpPips);
+        vt.slPips = clampNum(inc.slPips, 0.0, 500.0, vt.slPips);
+        vt.beTriggerPips = clampNum(inc.beTriggerPips, 0.0, 500.0, vt.beTriggerPips);
+        vt.trailDistPips = clampNum(inc.trailDistPips, 0.0, 500.0, vt.trailDistPips);
+        if (typeof inc.closeOnOpposite === 'boolean') vt.closeOnOpposite = inc.closeOnOpposite;
+        vt.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 5, vt.maxOpenPerSide);
+        vt.cooldownSec = clampInt(inc.cooldownSec, 0, 300, vt.cooldownSec);
+        changes.push(`TUNE Volume Trend disimpan (Lot ${vt.baseLot}, M${vt.timeframeMinutes}, EMA${vt.emaPeriod} ${vt.useEmaFilter ? 'ON' : 'OFF'}, Vol ${vt.volMultiplier}x, TP ${vt.tpPips}p, SL ${vt.slPips}p, BE ${vt.beTriggerPips}p, Trail ${vt.trailDistPips}p)`);
       }
     }
 

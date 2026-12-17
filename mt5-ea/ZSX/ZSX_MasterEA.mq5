@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
 //|           ZS-X Personal Multi-Module Master EA for MT5           |
-//|         01: EMA Scalper  |  02: Grid Limit Scalper               |
+//|    01: EMA Scalper | 02: Grid Limit Scalper | 03: Volume Trend   |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "3.10"
-#property description "Master EA 2-Modul Fokus (01 EMA Scalper, 02 Grid Limit Scalper + Auto-Trim + Hard SL + Cut Sisi + Basket TP) dengan Auto Close All Target Harian."
+#property version   "3.20"
+#property description "Master EA 3-Modul Fokus (01 EMA Scalper, 02 Grid Limit Scalper, 03 Volume Trend Hijau/Merah + EMA 21 + BE + Trail) dengan Auto Close All Target Harian."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -14,6 +14,7 @@
 #include "modules/ZSX_ApiSync.mqh"
 #include "modules/ZSX_ModEmaScalper.mqh"
 #include "modules/ZSX_ModGridLimit.mqh"
+#include "modules/ZSX_ModVolumeTrend.mqh"
 #include "modules/ZSX_Hud.mqh"
 
 //--- 1. Koneksi Web Dashboard
@@ -70,10 +71,27 @@ input double InpGlSideCutLossUSC    = 500.0; // Cut Loss Per Sisi (tutup sisi mi
 input double InpGlSideBasketTpUSC   = 10.0;  // Basket TP Per Sisi saat >=2 Layer Net Profit (0 = OFF)
 input int    InpGlCutCooldownSec    = 15;    // Jeda Detik Sisi yang Kena Cut Loss Sebelum Pasang Limit Baru
 
+//--- 5. Modul 03: Volume Trend (Volume Hijau=BUY / Merah=SELL + Opsi EMA 21 + Auto BE + Trailing + Pyramid Profit)
+input group "=== 5. MODUL 03: VOLUME TREND ==="
+input double InpVtBaseLot           = 0.02;  // Lot per Entry (Tanpa Martingale)
+input int    InpVtTfMin             = 5;     // Timeframe Volume & EMA (1, 5, 15, 30, 60)
+input bool   InpVtUseEmaFilter      = true;  // Opsi Filter Tren EMA (ON = ikuti arah EMA; OFF = murni Volume)
+input int    InpVtEmaPeriod         = 21;    // Periode EMA Tren (default 21, bisa diganti-ganti)
+input int    InpVtVolMaPeriod       = 20;    // Periode Rata-rata Volume (candle)
+input double InpVtVolMult           = 1.0;   // Kekuatan Volume Min (0 = Vol>Prev, 1.0 = >=Avg, 1.3 = Spike)
+input double InpVtTpPips            = 25.0;  // Take Profit per Posisi (Pips, 25p = 2.50 Gold, 0 = pakai Trail)
+input double InpVtSlPips            = 15.0;  // Hard Stop Loss di Broker (Pips, 15p = 1.50 Gold, 0 = OFF)
+input double InpVtBeTriggerPips     = 8.0;   // Auto Breakeven saat Profit >= X Pips (0 = OFF)
+input double InpVtTrailDistPips     = 6.0;   // Jarak Trailing Stop Setelah Breakeven (Pips, 0 = OFF)
+input bool   InpVtCloseOnOpposite   = true;  // Auto-Close Posisi saat Muncul Volume Lawan Kuat
+input int    InpVtMaxOpenPerSide    = 2;     // Maksimal Posisi Searah (Positive Pyramiding saat Profit)
+input int    InpVtCooldownSec       = 10;    // Jeda Detik Antar Entry Baru
+
 //--- Global Objects & State
 CTrade           g_trade;
 CModEmaScalper   g_modEma;
 CModGridLimit    g_modGridLimit;
+CModVolumeTrend  g_modVolTrend;
 
 ZSXRemoteConfig  g_cfg;
 ZSXTelemetry     g_tel;
@@ -153,6 +171,20 @@ void LoadDefaultConfigFromInputs()
    g_cfg.gridLimit.sideCutLossUSC    = InpGlSideCutLossUSC;
    g_cfg.gridLimit.sideBasketTpUSC   = InpGlSideBasketTpUSC;
    g_cfg.gridLimit.cutCooldownSec    = InpGlCutCooldownSec;
+
+   g_cfg.volumeTrend.baseLot          = InpVtBaseLot;
+   g_cfg.volumeTrend.timeframeMinutes = InpVtTfMin;
+   g_cfg.volumeTrend.useEmaFilter     = InpVtUseEmaFilter;
+   g_cfg.volumeTrend.emaPeriod        = InpVtEmaPeriod;
+   g_cfg.volumeTrend.volMaPeriod      = InpVtVolMaPeriod;
+   g_cfg.volumeTrend.volMultiplier    = InpVtVolMult;
+   g_cfg.volumeTrend.tpPips           = InpVtTpPips;
+   g_cfg.volumeTrend.slPips           = InpVtSlPips;
+   g_cfg.volumeTrend.beTriggerPips    = InpVtBeTriggerPips;
+   g_cfg.volumeTrend.trailDistPips    = InpVtTrailDistPips;
+   g_cfg.volumeTrend.closeOnOpposite  = InpVtCloseOnOpposite;
+   g_cfg.volumeTrend.maxOpenPerSide   = InpVtMaxOpenPerSide;
+   g_cfg.volumeTrend.cooldownSec      = InpVtCooldownSec;
 
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
@@ -243,7 +275,8 @@ void RenderHud()
    g_tel.trimProfitPool       = g_trimProfitPool;
    if(MQLInfoInteger(MQL_TESTER) && !MQLInfoInteger(MQL_VISUAL_MODE))
       return;
-   ZSX_UpdateHud(g_tel, g_cfg);
+   string extraMod = (g_activeModule == MOD_VOLUME_TREND) ? g_modVolTrend.GetHudLine() : "";
+   ZSX_UpdateHud(g_tel, g_cfg, extraMod);
 }
 
 //+------------------------------------------------------------------+
@@ -255,6 +288,8 @@ void ExecuteActiveModule(const bool manageOnly, const bool spreadOk)
       g_modEma.OnTick(g_trade, g_cfg.ema, manageOnly, spreadOk);
    else if(g_activeModule == MOD_GRID_LIMIT)
       g_modGridLimit.OnTick(g_trade, g_cfg.gridLimit, manageOnly, spreadOk, g_trimProfitPool);
+   else if(g_activeModule == MOD_VOLUME_TREND)
+      g_modVolTrend.OnTick(g_trade, g_cfg.volumeTrend, manageOnly, spreadOk);
 }
 
 //+------------------------------------------------------------------+
@@ -294,7 +329,9 @@ int OnInit()
    if(!MQLInfoInteger(MQL_TESTER) && GlobalVariableCheck(g_gvModuleKey))
    {
       int savedMod = (int)GlobalVariableGet(g_gvModuleKey);
-      if(savedMod == (int)MOD_EMA_SCALPER || savedMod == (int)MOD_GRID_LIMIT)
+      if(savedMod == (int)MOD_EMA_SCALPER ||
+         savedMod == (int)MOD_GRID_LIMIT ||
+         savedMod == (int)MOD_VOLUME_TREND)
       {
          g_activeModule     = (ENUM_ZSX_MODULE)savedMod;
          g_cfg.targetModule = g_activeModule;
@@ -323,6 +360,7 @@ int OnInit()
 
    g_modEma.Init(_Symbol, InpMagicNumber);
    g_modGridLimit.Init(_Symbol, InpMagicNumber);
+   g_modVolTrend.Init(_Symbol, InpMagicNumber);
 
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
    g_tel.lastSyncTime   = 0;
@@ -343,7 +381,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v3.10 (2 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v3.20 (3 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -355,6 +393,7 @@ void OnDeinit(const int reason)
 {
    EventKillTimer();
    g_modEma.Deinit();
+   g_modVolTrend.Deinit();
    Comment("");
 }
 

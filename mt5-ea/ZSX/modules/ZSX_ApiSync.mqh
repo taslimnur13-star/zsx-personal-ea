@@ -100,7 +100,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(endStr != "")   ZSX_ParseHHMM(endStr, cfg.schedule.endHour, cfg.schedule.endMinute);
    }
 
-   // Module params (2 Modul Fokus: 01 EMA Scalper & 02 Grid Limit Scalper)
+   // Module params (3 Modul Fokus: 01 EMA Scalper, 02 Grid Limit, 03 Volume Trend)
    string paramsObj = ZSX_JsonGetObject(cfgObj, "params");
    if(paramsObj != "")
    {
@@ -137,6 +137,24 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gridLimit.sideCutLossUSC    = ZSX_JsonGetDouble(glObj, "sideCutLossUSC", cfg.gridLimit.sideCutLossUSC);
          cfg.gridLimit.sideBasketTpUSC   = ZSX_JsonGetDouble(glObj, "sideBasketTpUSC", cfg.gridLimit.sideBasketTpUSC);
          cfg.gridLimit.cutCooldownSec    = ZSX_JsonGetInt(glObj, "cutCooldownSec", cfg.gridLimit.cutCooldownSec);
+      }
+
+      string vtObj = ZSX_JsonGetObject(paramsObj, "MOD_VOLUME_TREND");
+      if(vtObj != "")
+      {
+         cfg.volumeTrend.baseLot          = ZSX_JsonGetDouble(vtObj, "baseLot", cfg.volumeTrend.baseLot);
+         cfg.volumeTrend.timeframeMinutes = ZSX_JsonGetInt(vtObj, "timeframeMinutes", cfg.volumeTrend.timeframeMinutes);
+         cfg.volumeTrend.useEmaFilter     = ZSX_JsonGetBool(vtObj, "useEmaFilter", cfg.volumeTrend.useEmaFilter);
+         cfg.volumeTrend.emaPeriod        = ZSX_JsonGetInt(vtObj, "emaPeriod", cfg.volumeTrend.emaPeriod);
+         cfg.volumeTrend.volMaPeriod      = ZSX_JsonGetInt(vtObj, "volMaPeriod", cfg.volumeTrend.volMaPeriod);
+         cfg.volumeTrend.volMultiplier    = ZSX_JsonGetDouble(vtObj, "volMultiplier", cfg.volumeTrend.volMultiplier);
+         cfg.volumeTrend.tpPips           = ZSX_JsonGetDouble(vtObj, "tpPips", cfg.volumeTrend.tpPips);
+         cfg.volumeTrend.slPips           = ZSX_JsonGetDouble(vtObj, "slPips", cfg.volumeTrend.slPips);
+         cfg.volumeTrend.beTriggerPips    = ZSX_JsonGetDouble(vtObj, "beTriggerPips", cfg.volumeTrend.beTriggerPips);
+         cfg.volumeTrend.trailDistPips    = ZSX_JsonGetDouble(vtObj, "trailDistPips", cfg.volumeTrend.trailDistPips);
+         cfg.volumeTrend.closeOnOpposite  = ZSX_JsonGetBool(vtObj, "closeOnOpposite", cfg.volumeTrend.closeOnOpposite);
+         cfg.volumeTrend.maxOpenPerSide   = ZSX_JsonGetInt(vtObj, "maxOpenPerSide", cfg.volumeTrend.maxOpenPerSide);
+         cfg.volumeTrend.cooldownSec      = ZSX_JsonGetInt(vtObj, "cooldownSec", cfg.volumeTrend.cooldownSec);
       }
    }
 
