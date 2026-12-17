@@ -80,14 +80,16 @@ if (Test-Path $existingEnv) {
     $envBackup = Get-Content -Path $existingEnv -Raw
 }
 
-# Bersihkan folder mt5-ea lama agar modul yang sudah dihapus tidak tersisa
+# Bersihkan file .mq5/.mqh lama agar modul yang sudah dihapus tidak tersisa
+# (tanpa menghapus foldernya agar tidak error jika File Explorer sedang membuka C:\ZSX\mt5-ea\ZSX)
 $oldEaDir = Join-Path $BaseDir 'mt5-ea'
 if (Test-Path $oldEaDir) {
-    Remove-Item -Recurse -Force $oldEaDir
+    Get-ChildItem -Path $oldEaDir -Recurse -File -Include '*.mq5','*.mqh' -ErrorAction SilentlyContinue |
+        Remove-Item -Force -ErrorAction SilentlyContinue
 }
 
 Copy-Item -Path (Join-Path $repoFolder.FullName '*') -Destination $BaseDir -Recurse -Force
-Remove-Item -Recurse -Force $repoTmp, $repoZip
+Remove-Item -Recurse -Force $repoTmp, $repoZip -ErrorAction SilentlyContinue
 
 if ($envBackup) {
     Set-Content -Path $existingEnv -Value $envBackup -Encoding UTF8
