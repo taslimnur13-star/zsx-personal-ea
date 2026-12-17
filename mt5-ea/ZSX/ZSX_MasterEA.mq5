@@ -4,8 +4,8 @@
 //| 01: Grid Stop | 02: EMA Scalp | 03: Smart Grid | 04: Grid Limit  |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "1.80"
-#property description "Master EA 4-Modul (01 Grid Stop Scalper, 02 EMA Scalper, 03 Smart Grid Basket, 04 Grid Limit Scalper + Auto-Trim) dengan Auto Close All saat Target Harian Tercapai."
+#property version   "1.90"
+#property description "Master EA 4-Modul (01 Grid Stop, 02 EMA Scalper, 03 Smart Grid Basket, 04 Grid Limit + Auto-Trim + Cut Sisi + Hard SL + Basket TP) dengan Auto Close All Target Harian."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -83,16 +83,20 @@ input double InpSgMaxSpreadPoints    = 350.0;  // Filter Spread Maksimal Buka La
 input bool   InpSgDualSide           = true;   // Dual-Side (Keranjang BUY & SELL Bersamaan; false = searah EMA)
 input int    InpSgCooldownSec        = 3;      // Jeda Detik Setelah Keranjang Tutup Sebelum Buka Lagi
 
-//--- 6. Modul 04: Grid Limit Scalper (Dual-Side BUY/SELL LIMIT + Auto-Trim)
+//--- 6. Modul 04: Grid Limit Scalper (Dual-Side BUY/SELL LIMIT + Auto-Trim + Cut Sisi + Hard SL + Basket TP)
 input group "=== 6. MODUL 04: GRID LIMIT SCALPER ==="
-input double InpGlBaseLot           = 0.03; // Lot per Grid Limit Level
-input double InpGlGridStepUSD       = 1.00; // Jarak Grid Limit (satuan harga Gold, misal 1.00)
-input double InpGlTakeProfitUSD     = 1.00; // Take Profit per Level (satuan harga Gold)
-input int    InpGlPendingLevels     = 6;    // Jumlah Antrean Pending Limit per Sisi
-input int    InpGlMaxOpenPerSide    = 20;   // Maksimal Posisi Aktif per Sisi
-input bool   InpGlAutoTrim          = true; // Aktifkan Auto-Trim (Potong Layer Terjauh)
-input int    InpGlAutoTrimMinLayers = 6;    // Mulai Auto-Trim jika Layer >=
-input double InpGlAutoTrimBufferUSC = 1.0;  // Buffer Profit Surplus Auto-Trim (USC)
+input double InpGlBaseLot           = 0.03;  // Lot per Grid Limit Level
+input double InpGlGridStepUSD       = 1.00;  // Jarak Grid Limit (satuan harga Gold, misal 1.00)
+input double InpGlTakeProfitUSD     = 1.00;  // Take Profit per Level (satuan harga Gold)
+input double InpGlStopLossUSD       = 25.0;  // Hard SL Jauh per Tiket di Broker (USD, 0 = OFF)
+input int    InpGlPendingLevels     = 6;     // Jumlah Antrean Pending Limit per Sisi
+input int    InpGlMaxOpenPerSide    = 14;    // Maksimal Posisi Aktif per Sisi
+input bool   InpGlAutoTrim          = true;  // Aktifkan Auto-Trim (Potong Layer Terjauh)
+input int    InpGlAutoTrimMinLayers = 6;     // Mulai Auto-Trim jika Layer >=
+input double InpGlAutoTrimBufferUSC = 1.0;   // Buffer Profit Surplus Auto-Trim (USC)
+input double InpGlSideCutLossUSC    = 500.0; // Cut Loss Per Sisi (USC, tutup sisi minus saja, 0 = OFF)
+input double InpGlSideBasketTpUSC   = 10.0;  // Basket TP Per Sisi saat >=2 Layer Net Profit (USC, 0 = OFF)
+input int    InpGlCutCooldownSec    = 15;    // Jeda Detik Sisi yang Kena Cut Loss Sebelum Pasang Limit Baru
 
 //--- Global Objects & State
 CTrade           g_trade;
@@ -192,11 +196,15 @@ void LoadDefaultConfigFromInputs()
    g_cfg.gridLimit.baseLot           = InpGlBaseLot;
    g_cfg.gridLimit.gridStepUSD       = InpGlGridStepUSD;
    g_cfg.gridLimit.takeProfitUSD     = InpGlTakeProfitUSD;
+   g_cfg.gridLimit.stopLossUSD       = InpGlStopLossUSD;
    g_cfg.gridLimit.pendingLevels     = InpGlPendingLevels;
    g_cfg.gridLimit.maxOpenPerSide    = InpGlMaxOpenPerSide;
    g_cfg.gridLimit.autoTrimEnabled   = InpGlAutoTrim;
    g_cfg.gridLimit.autoTrimMinLayers = InpGlAutoTrimMinLayers;
    g_cfg.gridLimit.autoTrimBufferUSC = InpGlAutoTrimBufferUSC;
+   g_cfg.gridLimit.sideCutLossUSC    = InpGlSideCutLossUSC;
+   g_cfg.gridLimit.sideBasketTpUSC   = InpGlSideBasketTpUSC;
+   g_cfg.gridLimit.cutCooldownSec    = InpGlCutCooldownSec;
 
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
@@ -397,7 +405,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v1.80 aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v1.90 aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }

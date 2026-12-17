@@ -85,17 +85,21 @@ struct ZSXSmartGridParams
    int    cooldownSec;         // Jeda detik setelah keranjang close sebelum buka keranjang baru (default 3)
 };
 
-// Modul 04: Grid Limit Scalper (Dual-Side Pending Limit Grid + Auto-Trim)
+// Modul 04: Grid Limit Scalper (Dual-Side Pending Limit Grid + Auto-Trim + SL/Basket Proteksi)
 struct ZSXGridLimitParams
 {
    double baseLot;           // Lot per grid level (cth: 0.03)
    double gridStepUSD;       // Jarak antar grid dalam satuan harga chart (cth: 1.00)
    double takeProfitUSD;     // TP per level dalam satuan harga chart (cth: 1.00)
+   double stopLossUSD;       // Hard SL jauh per tiket dalam satuan harga Gold (default 25.0, 0 = OFF)
    int    pendingLevels;     // Jumlah antrean pending per sisi (atas & bawah)
    int    maxOpenPerSide;    // Maksimal posisi aktif per sisi (Buy/Sell)
    bool   autoTrimEnabled;   // Aktifkan pemotong layer terjauh
    int    autoTrimMinLayers; // Mulai Auto-Trim jika layer >= angka ini
    double autoTrimBufferUSC; // Surplus profit tambahan sebelum memotong layer
+   double sideCutLossUSC;    // Cut Loss per sisi jika total floating sisi tsb <= -X USC (default 500, 0 = OFF)
+   double sideBasketTpUSC;   // Basket TP per sisi jika >=2 layer & net floating >= +X USC (default 10, 0 = OFF)
+   int    cutCooldownSec;    // Jeda detik sisi yang kena Cut Loss sebelum pasang limit baru (default 15)
 };
 
 struct ZSXScheduleConfig

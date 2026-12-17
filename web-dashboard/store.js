@@ -32,8 +32,8 @@ const MODULE_META = [
     id: 'MOD_GRID_LIMIT',
     code: '04',
     name: 'ZS-X GRID LIMIT SCALPER',
-    shortTag: 'SIDEWAYS / AUTO-TRIM',
-    description: 'Dual-Side Pending Limit Grid (BUY LIMIT & SELL LIMIT) dengan Auto-Trim pemotong layer terjauh memakai akumulasi profit grid. Cocok untuk sesi Asia & market berayun.'
+    shortTag: 'LIMIT • TRIM • SL/BASKET',
+    description: 'Dual-Side Pending Limit Grid (BUY/SELL LIMIT) + Auto-Trim + Hard SL per tiket + Cut Loss Per Sisi (tutup sisi minus saja) + Basket TP Per Sisi.'
   }
 ];
 
@@ -105,11 +105,15 @@ function createDefaultState() {
           baseLot: 0.03,
           gridStepUSD: 1.0,
           takeProfitUSD: 1.0,
+          stopLossUSD: 25.0,
           pendingLevels: 6,
-          maxOpenPerSide: 20,
+          maxOpenPerSide: 14,
           autoTrimEnabled: true,
           autoTrimMinLayers: 6,
-          autoTrimBufferUSC: 1.0
+          autoTrimBufferUSC: 1.0,
+          sideCutLossUSC: 500.0,
+          sideBasketTpUSC: 10.0,
+          cutCooldownSec: 15
         }
       }
     },
@@ -121,7 +125,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v1.80 siap (4 Modul: Grid Stop, EMA Scalper, Smart Grid Basket & Grid Limit Scalper).'
+        message: 'Sistem ZS-X Personal Dashboard v1.90 siap (Modul 04 Grid Limit dilengkapi Hard SL, Cut Loss Per Sisi & Basket TP).'
       }
     ]
   };
@@ -370,12 +374,16 @@ class StateStore {
         gl.baseLot = clampNum(inc.baseLot, 0.01, 50, gl.baseLot);
         gl.gridStepUSD = clampNum(inc.gridStepUSD, 0.1, 100, gl.gridStepUSD);
         gl.takeProfitUSD = clampNum(inc.takeProfitUSD, 0.1, 100, gl.takeProfitUSD);
+        gl.stopLossUSD = clampNum(inc.stopLossUSD, 0.0, 500, gl.stopLossUSD);
         gl.pendingLevels = clampInt(inc.pendingLevels, 1, 25, gl.pendingLevels);
         gl.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 100, gl.maxOpenPerSide);
         if (typeof inc.autoTrimEnabled === 'boolean') gl.autoTrimEnabled = inc.autoTrimEnabled;
         gl.autoTrimMinLayers = clampInt(inc.autoTrimMinLayers, 2, 50, gl.autoTrimMinLayers);
         gl.autoTrimBufferUSC = clampNum(inc.autoTrimBufferUSC, 0, 100000, gl.autoTrimBufferUSC);
-        changes.push(`TUNE Grid Limit Scalper disimpan (Lot ${gl.baseLot}, Step ${gl.gridStepUSD} USD, TP ${gl.takeProfitUSD} USD, Auto-Trim ${gl.autoTrimEnabled ? 'ON' : 'OFF'})`);
+        gl.sideCutLossUSC = clampNum(inc.sideCutLossUSC, 0, 100000000, gl.sideCutLossUSC);
+        gl.sideBasketTpUSC = clampNum(inc.sideBasketTpUSC, 0, 100000000, gl.sideBasketTpUSC);
+        gl.cutCooldownSec = clampInt(inc.cutCooldownSec, 0, 300, gl.cutCooldownSec);
+        changes.push(`TUNE Grid Limit disimpan (Lot ${gl.baseLot}, Step ${gl.gridStepUSD}, TP ${gl.takeProfitUSD}, SL ${gl.stopLossUSD}, CutSisi -${gl.sideCutLossUSC}, BskTP +${gl.sideBasketTpUSC})`);
       }
     }
 

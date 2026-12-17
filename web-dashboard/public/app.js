@@ -147,7 +147,7 @@ function summarizeActiveParams(modId, cfg) {
   }
   if (modId === 'MOD_GRID_LIMIT') {
     const gl = cfg.params.MOD_GRID_LIMIT;
-    return `Lot ${gl.baseLot} • Step ${gl.gridStepUSD} USD • TP ${gl.takeProfitUSD} USD • Trim ${gl.autoTrimEnabled ? 'ON' : 'OFF'}`;
+    return `Lot ${gl.baseLot} • Step ${gl.gridStepUSD} • TP ${gl.takeProfitUSD} • SL ${gl.stopLossUSD > 0 ? gl.stopLossUSD : 'OFF'} • CutSisi -${gl.sideCutLossUSC} • Bsk +${gl.sideBasketTpUSC}`;
   }
   const g = cfg.params.MOD_GRID_SCALPER;
   const ladder = formatLotLadder(g.baseLot, g.lotStep, g.layersPerSide);
@@ -511,6 +511,7 @@ function openTuneModal() {
     });
   } else if (activeModId === 'MOD_GRID_LIMIT') {
     const gl = cfg.params.MOD_GRID_LIMIT;
+    const currency = currentState.telemetry?.accountCurrency || 'USC';
     openModal('TUNE • ZS-X GRID LIMIT SCALPER', `
       <form id="tune-form" class="modal-body">
         <div class="form-grid-2">
@@ -531,6 +532,22 @@ function openTuneModal() {
             <input type="number" step="0.05" min="0.1" class="input-dark" name="takeProfitUSD" value="${gl.takeProfitUSD}" required />
           </div>
           <div>
+            <label class="field-label">HARD SL / TIKET (USD, 0=OFF)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="stopLossUSD" value="${gl.stopLossUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">CUT LOSS PER SISI (${currency})</label>
+            <input type="number" step="50" min="0" class="input-dark" name="sideCutLossUSC" value="${gl.sideCutLossUSC}" required />
+          </div>
+          <div>
+            <label class="field-label">BASKET TP PER SISI (${currency})</label>
+            <input type="number" step="1" min="0" class="input-dark" name="sideBasketTpUSC" value="${gl.sideBasketTpUSC}" required />
+          </div>
+          <div>
+            <label class="field-label">COOLDOWN CUT SISI (DTK)</label>
+            <input type="number" step="1" min="0" max="300" class="input-dark" name="cutCooldownSec" value="${gl.cutCooldownSec}" required />
+          </div>
+          <div>
             <label class="field-label">ANTREAN PENDING / SISI</label>
             <input type="number" step="1" min="1" max="25" class="input-dark" name="pendingLevels" value="${gl.pendingLevels}" required />
           </div>
@@ -549,11 +566,13 @@ function openTuneModal() {
             <input type="number" step="1" min="2" max="50" class="input-dark" name="autoTrimMinLayers" value="${gl.autoTrimMinLayers}" required />
           </div>
           <div>
-            <label class="field-label">BUFFER SURPLUS (USC)</label>
+            <label class="field-label">BUFFER SURPLUS (${currency})</label>
             <input type="number" step="0.5" min="0" class="input-dark" name="autoTrimBufferUSC" value="${gl.autoTrimBufferUSC}" required />
           </div>
         </div>
-        <p class="helper-note">Dual-Side BUY LIMIT (bawah harga) &amp; SELL LIMIT (atas harga) dengan Auto-Trim. Mengubah Lot, Step, atau TP akan otomatis menyusun ulang antrean pending limit di MT5.</p>
+        <p class="helper-note">
+          <strong>Proteksi 3 Lapis:</strong> Hard SL <strong>${gl.stopLossUSD > 0 ? gl.stopLossUSD + ' USD' : 'OFF'}</strong> per tiket, <strong>Cut Loss Per Sisi -${gl.sideCutLossUSC} ${currency}</strong> (tutup sisi minus saja, sisi lawan tetap panen), dan <strong>Basket TP +${gl.sideBasketTpUSC} ${currency}</strong> (tutup serentak &ge;2 layer net profit). Isi <code>0</code> untuk mematikan fitur tertentu.
+        </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
           <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
@@ -571,11 +590,15 @@ function openTuneModal() {
               baseLot: Number(f.get('baseLot')),
               gridStepUSD: Number(f.get('gridStepUSD')),
               takeProfitUSD: Number(f.get('takeProfitUSD')),
+              stopLossUSD: Number(f.get('stopLossUSD')),
               pendingLevels: Number(f.get('pendingLevels')),
               maxOpenPerSide: Number(f.get('maxOpenPerSide')),
               autoTrimEnabled: Boolean(f.get('autoTrimEnabled')),
               autoTrimMinLayers: Number(f.get('autoTrimMinLayers')),
-              autoTrimBufferUSC: Number(f.get('autoTrimBufferUSC'))
+              autoTrimBufferUSC: Number(f.get('autoTrimBufferUSC')),
+              sideCutLossUSC: Number(f.get('sideCutLossUSC')),
+              sideBasketTpUSC: Number(f.get('sideBasketTpUSC')),
+              cutCooldownSec: Number(f.get('cutCooldownSec'))
             }
           }
         }, 'Parameter Grid Limit Scalper diperbarui!');

@@ -158,11 +158,15 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gridLimit.baseLot           = ZSX_JsonGetDouble(glObj, "baseLot", cfg.gridLimit.baseLot);
          cfg.gridLimit.gridStepUSD       = ZSX_JsonGetDouble(glObj, "gridStepUSD", cfg.gridLimit.gridStepUSD);
          cfg.gridLimit.takeProfitUSD     = ZSX_JsonGetDouble(glObj, "takeProfitUSD", cfg.gridLimit.takeProfitUSD);
+         cfg.gridLimit.stopLossUSD       = ZSX_JsonGetDouble(glObj, "stopLossUSD", cfg.gridLimit.stopLossUSD);
          cfg.gridLimit.pendingLevels     = ZSX_JsonGetInt(glObj, "pendingLevels", cfg.gridLimit.pendingLevels);
          cfg.gridLimit.maxOpenPerSide    = ZSX_JsonGetInt(glObj, "maxOpenPerSide", cfg.gridLimit.maxOpenPerSide);
          cfg.gridLimit.autoTrimEnabled   = ZSX_JsonGetBool(glObj, "autoTrimEnabled", cfg.gridLimit.autoTrimEnabled);
          cfg.gridLimit.autoTrimMinLayers = ZSX_JsonGetInt(glObj, "autoTrimMinLayers", cfg.gridLimit.autoTrimMinLayers);
          cfg.gridLimit.autoTrimBufferUSC = ZSX_JsonGetDouble(glObj, "autoTrimBufferUSC", cfg.gridLimit.autoTrimBufferUSC);
+         cfg.gridLimit.sideCutLossUSC    = ZSX_JsonGetDouble(glObj, "sideCutLossUSC", cfg.gridLimit.sideCutLossUSC);
+         cfg.gridLimit.sideBasketTpUSC   = ZSX_JsonGetDouble(glObj, "sideBasketTpUSC", cfg.gridLimit.sideBasketTpUSC);
+         cfg.gridLimit.cutCooldownSec    = ZSX_JsonGetInt(glObj, "cutCooldownSec", cfg.gridLimit.cutCooldownSec);
       }
    }
 

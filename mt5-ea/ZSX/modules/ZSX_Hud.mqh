@@ -64,11 +64,12 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg)
                           cfg.smartGrid.maxSpreadPoints);
    else if(t.activeModule == MOD_GRID_LIMIT)
    {
-      hud += StringFormat("Grid Limit : Lot %.2f | Step %.2f | TP %.2f | Lvl %d\n",
+      hud += StringFormat("Grid Limit : Lot %.2f | Step %.2f | TP %.2f | SL %.1f\n",
                           cfg.gridLimit.baseLot, cfg.gridLimit.gridStepUSD,
-                          cfg.gridLimit.takeProfitUSD, cfg.gridLimit.pendingLevels);
-      if(cfg.gridLimit.autoTrimEnabled)
-         hud += StringFormat("Trim Pool  : %.2f %s\n", t.trimProfitPool, t.accountCurrency);
+                          cfg.gridLimit.takeProfitUSD, cfg.gridLimit.stopLossUSD);
+      hud += StringFormat("Limit Prot : CutSisi -%.0f | BskTP +%.1f | Trim %.2f\n",
+                          cfg.gridLimit.sideCutLossUSC, cfg.gridLimit.sideBasketTpUSC,
+                          cfg.gridLimit.autoTrimEnabled ? t.trimProfitPool : 0.0);
    }
    hud += "----------------------------------------\n";
    hud += StringFormat("Jadwal     : %s\n", schedText);

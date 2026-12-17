@@ -324,20 +324,30 @@ async function tick() {
     } else if (activeModule === 'MOD_GRID_LIMIT') {
       const gl = cfg.params.MOD_GRID_LIMIT;
       pendingCount = gl.pendingLevels * 2;
-      if (Math.random() < 0.45) {
-        const gain = Number((gl.baseLot * 100 * gl.takeProfitUSD).toFixed(2));
-        todayProfit += gain;
-        balance += gain;
-      }
-      if (openBuy.length < 3 && Math.random() < 0.35) {
+      const buyPl = openBuy.reduce((s, p) => s + (bid - p.entry) * (p.lot * 100), 0);
+      const sellPl = openSell.reduce((s, p) => s + (p.entry - ask) * (p.lot * 100), 0);
+      if (gl.sideCutLossUSC > 0 && openBuy.length > 0 && buyPl <= -gl.sideCutLossUSC) {
+        balance += buyPl; todayProfit += buyPl; openBuy = [];
+      } else if (gl.sideBasketTpUSC > 0 && openBuy.length >= 2 && buyPl >= gl.sideBasketTpUSC) {
+        balance += buyPl; todayProfit += buyPl; openBuy = [];
+      } else if (openBuy.length < 3 && Math.random() < 0.35) {
         openBuy.push({ entry: bid + 0.5, lot: gl.baseLot });
       } else if (openBuy.length > 1 && Math.random() < 0.4) {
         openBuy.pop();
       }
-      if (openSell.length < 2 && Math.random() < 0.3) {
+      if (gl.sideCutLossUSC > 0 && openSell.length > 0 && sellPl <= -gl.sideCutLossUSC) {
+        balance += sellPl; todayProfit += sellPl; openSell = [];
+      } else if (gl.sideBasketTpUSC > 0 && openSell.length >= 2 && sellPl >= gl.sideBasketTpUSC) {
+        balance += sellPl; todayProfit += sellPl; openSell = [];
+      } else if (openSell.length < 2 && Math.random() < 0.3) {
         openSell.push({ entry: ask - 0.4, lot: gl.baseLot });
       } else if (openSell.length > 1 && Math.random() < 0.4) {
         openSell.pop();
+      }
+      if (Math.random() < 0.45) {
+        const gain = Number((gl.baseLot * 100 * gl.takeProfitUSD).toFixed(2));
+        todayProfit += gain;
+        balance += gain;
       }
     }
   } catch (err) {
@@ -345,6 +355,6 @@ async function tick() {
   }
 }
 
-console.log(`[SIM] Memulai simulator MT5 EA v1.80 ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator MT5 EA v1.90 ke ${SERVER_URL} setiap 2.5 detik...`);
 tick();
 setInterval(tick, 2500);
