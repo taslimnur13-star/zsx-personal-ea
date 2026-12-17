@@ -1,10 +1,12 @@
 'use strict';
 
 /**
- * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v1.50:
+ * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v2.00 (5 Modul):
  * - Modul 01: Grid Stop Scalper (Buy Stop & Sell Stop 4-Layer 0.04->0.01 + TP/SL Auto-Clear)
- * - Modul 02: EMA Scalper (1 EMA + TP 2 Pips + Auto Re-Entry + Cut Loss -1000)
- * - Modul 03: Candle Momentum (Momentum Body + TP/SL + Trailing)
+ * - Modul 02: EMA Scalper (1 EMA + TP 2p + Layer-3 TP 10p + TP +10000 / Cut -1000 / Cut Sisi -100)
+ * - Modul 03: Smart Grid Basket (Mult 1.35 + Step 13p + Basket Close Money + Auto-Lot + Spread Filter)
+ * - Modul 04: Grid Limit Scalper (Dual-Side Pending Limit + Auto-Trim + Hard SL + Cut Sisi + Basket TP)
+ * - Modul 05: Gold VWAP Scalp M5 (HTF H1 + VWAP Band ±1 SD + RSI + Split 2 TP 1.0R/2.5R + Trail)
  * Termasuk Auto Close All saat Target Profit Harian tercapai.
  */
 
@@ -52,6 +54,7 @@ function modLabel(id) {
   if (id === 'MOD_EMA_SCALPER') return 'ZS-X EMA SCALPER';
   if (id === 'MOD_SMART_GRID') return 'ZS-X SMART GRID BASKET';
   if (id === 'MOD_GRID_LIMIT') return 'ZS-X GRID LIMIT SCALPER';
+  if (id === 'MOD_VWAP_SCALP') return 'ZS-X GOLD VWAP SCALP';
   return 'ZS-X GRID STOP SCALPER';
 }
 
@@ -349,12 +352,44 @@ async function tick() {
         todayProfit += gain;
         balance += gain;
       }
+    } else if (activeModule === 'MOD_VWAP_SCALP') {
+      const vw = cfg.params.MOD_VWAP_SCALP;
+      pendingCount = 0;
+      const totalOpenNow = openBuy.length + openSell.length;
+      if (totalOpenNow === 0 && Math.random() < 0.35) {
+        const halfLot = Number(Math.max(0.01, (vw.useRiskPercent ? 0.04 : vw.baseLot) / 2).toFixed(2));
+        if (Math.random() < 0.55) {
+          openBuy.push({ entry: ask, lot: halfLot }, { entry: ask, lot: halfLot });
+        } else {
+          openSell.push({ entry: bid, lot: halfLot }, { entry: bid, lot: halfLot });
+        }
+      } else if (openBuy.length === 2 && Math.random() < 0.45) {
+        const p1 = openBuy.pop();
+        const gain = Number((p1.lot * 100 * 1.5 * vw.tp1R).toFixed(2));
+        todayProfit += gain;
+        balance += gain;
+      } else if (openBuy.length === 1 && Math.random() < 0.45) {
+        const p2 = openBuy.pop();
+        const gain = Number((p2.lot * 100 * 1.5 * vw.tp2R).toFixed(2));
+        todayProfit += gain;
+        balance += gain;
+      } else if (openSell.length === 2 && Math.random() < 0.45) {
+        const p1 = openSell.pop();
+        const gain = Number((p1.lot * 100 * 1.5 * vw.tp1R).toFixed(2));
+        todayProfit += gain;
+        balance += gain;
+      } else if (openSell.length === 1 && Math.random() < 0.45) {
+        const p2 = openSell.pop();
+        const gain = Number((p2.lot * 100 * 1.5 * vw.tp2R).toFixed(2));
+        todayProfit += gain;
+        balance += gain;
+      }
     }
   } catch (err) {
     console.error('[SIM] Tidak bisa terhubung ke server:', err.message);
   }
 }
 
-console.log(`[SIM] Memulai simulator MT5 EA v1.90 ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator MT5 EA v2.00 (5 Modul) ke ${SERVER_URL} setiap 2.5 detik...`);
 tick();
 setInterval(tick, 2500);

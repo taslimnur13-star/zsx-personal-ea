@@ -34,6 +34,13 @@ const MODULE_META = [
     name: 'ZS-X GRID LIMIT SCALPER',
     shortTag: 'LIMIT • TRIM • SL/BASKET',
     description: 'Dual-Side Pending Limit Grid (BUY/SELL LIMIT) + Auto-Trim + Hard SL per tiket + Cut Loss Per Sisi (tutup sisi minus saja) + Basket TP Per Sisi.'
+  },
+  {
+    id: 'MOD_VWAP_SCALP',
+    code: '05',
+    name: 'ZS-X GOLD VWAP SCALP',
+    shortTag: 'M5 VWAP • H1 BIAS • 2 TP',
+    description: 'Strategi Gold Scalp M5 (Ea_Super_cuan): Bias H1 EMA 21/55 + Session VWAP ±1 SD (07–20 GMT) + RSI(14) + EMA 9/21 + SL 1.2x ATR + Split 2 TP (1.0R & 2.5R) + Trailing 0.5x ATR.'
   }
 ];
 
@@ -114,6 +121,35 @@ function createDefaultState() {
           sideCutLossUSC: 500.0,
           sideBasketTpUSC: 10.0,
           cutCooldownSec: 15
+        },
+        MOD_VWAP_SCALP: {
+          useRiskPercent: true,
+          riskPct: 0.75,
+          baseLot: 0.04,
+          maxLot: 2.0,
+          execTimeframeMin: 5,
+          htfMinutes: 60,
+          htfEmaFast: 21,
+          htfEmaSlow: 55,
+          useHtfBias: true,
+          useVwapZone: true,
+          vwapStartHourGMT: 7,
+          vwapEndHourGMT: 20,
+          rsiLength: 14,
+          rsiBuyLevel: 52.0,
+          rsiSellLevel: 48.0,
+          emaFast: 9,
+          emaSlow: 21,
+          useEmaFilter: true,
+          useFvgFilter: false,
+          atrLength: 14,
+          slAtrMult: 1.2,
+          tp1R: 1.0,
+          tp2R: 2.5,
+          useTrailing: true,
+          useSessionFilter: true,
+          sessStartHourGMT: 7,
+          sessEndHourGMT: 20
         }
       }
     },
@@ -125,7 +161,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v1.90 siap (Modul 04 Grid Limit dilengkapi Hard SL, Cut Loss Per Sisi & Basket TP).'
+        message: 'Sistem ZS-X Personal Dashboard v2.00 siap (5 Modul aktif, termasuk Modul 05 Gold VWAP Scalp M5).'
       }
     ]
   };
@@ -384,6 +420,45 @@ class StateStore {
         gl.sideBasketTpUSC = clampNum(inc.sideBasketTpUSC, 0, 100000000, gl.sideBasketTpUSC);
         gl.cutCooldownSec = clampInt(inc.cutCooldownSec, 0, 300, gl.cutCooldownSec);
         changes.push(`TUNE Grid Limit disimpan (Lot ${gl.baseLot}, Step ${gl.gridStepUSD}, TP ${gl.takeProfitUSD}, SL ${gl.stopLossUSD}, CutSisi -${gl.sideCutLossUSC}, BskTP +${gl.sideBasketTpUSC})`);
+      }
+
+      if (patch.params.MOD_VWAP_SCALP && typeof patch.params.MOD_VWAP_SCALP === 'object') {
+        const vw = cfg.params.MOD_VWAP_SCALP;
+        const inc = patch.params.MOD_VWAP_SCALP;
+        if (typeof inc.useRiskPercent === 'boolean') vw.useRiskPercent = inc.useRiskPercent;
+        vw.riskPct = clampNum(inc.riskPct, 0.05, 10.0, vw.riskPct);
+        vw.baseLot = clampNum(inc.baseLot, 0.01, 50.0, vw.baseLot);
+        vw.maxLot = clampNum(inc.maxLot, 0.01, 50.0, vw.maxLot);
+        if ([1, 5, 15, 30, 60].includes(Number(inc.execTimeframeMin))) {
+          vw.execTimeframeMin = Number(inc.execTimeframeMin);
+        }
+        if ([15, 30, 60, 240].includes(Number(inc.htfMinutes))) {
+          vw.htfMinutes = Number(inc.htfMinutes);
+        }
+        vw.htfEmaFast = clampInt(inc.htfEmaFast, 2, 300, vw.htfEmaFast);
+        vw.htfEmaSlow = clampInt(inc.htfEmaSlow, 3, 500, vw.htfEmaSlow);
+        if (typeof inc.useHtfBias === 'boolean') vw.useHtfBias = inc.useHtfBias;
+        if (typeof inc.useVwapZone === 'boolean') vw.useVwapZone = inc.useVwapZone;
+        vw.vwapStartHourGMT = clampInt(inc.vwapStartHourGMT, 0, 23, vw.vwapStartHourGMT);
+        vw.vwapEndHourGMT = clampInt(inc.vwapEndHourGMT, 0, 23, vw.vwapEndHourGMT);
+        vw.rsiLength = clampInt(inc.rsiLength, 2, 100, vw.rsiLength);
+        vw.rsiBuyLevel = clampNum(inc.rsiBuyLevel, 10.0, 90.0, vw.rsiBuyLevel);
+        vw.rsiSellLevel = clampNum(inc.rsiSellLevel, 10.0, 90.0, vw.rsiSellLevel);
+        vw.emaFast = clampInt(inc.emaFast, 2, 200, vw.emaFast);
+        vw.emaSlow = clampInt(inc.emaSlow, 3, 300, vw.emaSlow);
+        if (typeof inc.useEmaFilter === 'boolean') vw.useEmaFilter = inc.useEmaFilter;
+        if (typeof inc.useFvgFilter === 'boolean') vw.useFvgFilter = inc.useFvgFilter;
+        vw.atrLength = clampInt(inc.atrLength, 2, 100, vw.atrLength);
+        vw.slAtrMult = clampNum(inc.slAtrMult, 0.3, 10.0, vw.slAtrMult);
+        vw.tp1R = clampNum(inc.tp1R, 0.3, 10.0, vw.tp1R);
+        vw.tp2R = clampNum(inc.tp2R, 0.5, 20.0, vw.tp2R);
+        if (vw.tp2R < vw.tp1R) vw.tp2R = vw.tp1R;
+        if (typeof inc.useTrailing === 'boolean') vw.useTrailing = inc.useTrailing;
+        if (typeof inc.useSessionFilter === 'boolean') vw.useSessionFilter = inc.useSessionFilter;
+        vw.sessStartHourGMT = clampInt(inc.sessStartHourGMT, 0, 23, vw.sessStartHourGMT);
+        vw.sessEndHourGMT = clampInt(inc.sessEndHourGMT, 0, 23, vw.sessEndHourGMT);
+        const htfLbl = vw.htfMinutes >= 60 ? `H${vw.htfMinutes / 60}` : `M${vw.htfMinutes}`;
+        changes.push(`TUNE Gold VWAP Scalp disimpan (${vw.useRiskPercent ? `Risk ${vw.riskPct}%` : `Lot ${vw.baseLot}`}, M${vw.execTimeframeMin}/${htfLbl}, SL ${vw.slAtrMult}xATR, TP ${vw.tp1R}R/${vw.tp2R}R)`);
       }
     }
 

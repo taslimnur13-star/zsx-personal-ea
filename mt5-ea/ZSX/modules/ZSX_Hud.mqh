@@ -7,7 +7,7 @@
 
 #include "ZSX_Types.mqh"
 
-void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg)
+void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const string extraModInfo = "")
 {
    string schedText = cfg.schedule.enabled
                       ? StringFormat("ON (%02d:%02d - %02d:%02d UTC%+d)",
@@ -70,6 +70,15 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg)
       hud += StringFormat("Limit Prot : CutSisi -%.0f | BskTP +%.1f | Trim %.2f\n",
                           cfg.gridLimit.sideCutLossUSC, cfg.gridLimit.sideBasketTpUSC,
                           cfg.gridLimit.autoTrimEnabled ? t.trimProfitPool : 0.0);
+   }
+   else if(t.activeModule == MOD_VWAP_SCALP)
+   {
+      hud += StringFormat("VWAP Scalp : M%d | %s | SL %.1fxATR | TP %.1fR/%.1fR\n",
+                          cfg.vwapScalp.execTimeframeMin,
+                          cfg.vwapScalp.useRiskPercent ? StringFormat("Risk %.2f%%", cfg.vwapScalp.riskPct) : StringFormat("Lot %.2f", cfg.vwapScalp.baseLot),
+                          cfg.vwapScalp.slAtrMult, cfg.vwapScalp.tp1R, cfg.vwapScalp.tp2R);
+      if(extraModInfo != "")
+         hud += StringFormat("VWAP Live  : %s\n", extraModInfo);
    }
    hud += "----------------------------------------\n";
    hud += StringFormat("Jadwal     : %s\n", schedText);

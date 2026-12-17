@@ -10,7 +10,8 @@ enum ENUM_ZSX_MODULE
    MOD_GRID_SCALPER = 0,  // 01: Grid Stop Scalper (Buy/Sell Stop 4-Layer 0.04->0.01)
    MOD_EMA_SCALPER  = 1,  // 02: EMA Scalper (1 EMA + TP 2p + L3 TP 10p + TP/SL Uang)
    MOD_SMART_GRID   = 2,  // 03: Smart Grid Basket (Mult 1.35 + Step 13p + Close Money + Auto-Lot)
-   MOD_GRID_LIMIT   = 3   // 04: Grid Limit Scalper (Dual-Side Pending Limit + Auto-Trim)
+   MOD_GRID_LIMIT   = 3,  // 04: Grid Limit Scalper (Dual-Side Pending Limit + Auto-Trim)
+   MOD_VWAP_SCALP   = 4   // 05: Gold VWAP Scalp M5 (HTF H1 + VWAP Band + RSI + 2 TP + Trail)
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -102,6 +103,38 @@ struct ZSXGridLimitParams
    int    cutCooldownSec;    // Jeda detik sisi yang kena Cut Loss sebelum pasang limit baru (default 15)
 };
 
+// Modul 05: Gold VWAP Scalp M5 (Konversi Ea_Super_cuan.txt: HTF H1 + VWAP Band + RSI + 2 TP)
+struct ZSXVwapScalpParams
+{
+   bool   useRiskPercent;    // true = auto-lot dari Risk % Equity | false = pakai baseLot tetap
+   double riskPct;           // Risk % per trade (default 0.75%)
+   double baseLot;           // Lot tetap jika useRiskPercent = false (default 0.04)
+   double maxLot;            // Batas lot maksimal total per sinyal (default 2.0)
+   int    execTimeframeMin;  // Timeframe eksekusi (default 5 = M5)
+   int    htfMinutes;        // Timeframe Bias HTF (default 60 = H1)
+   int    htfEmaFast;        // HTF EMA Fast (default 21)
+   int    htfEmaSlow;        // HTF EMA Slow (default 55)
+   bool   useHtfBias;        // Wajib ikut bias HTF (default true)
+   bool   useVwapZone;       // Wajib patuh VWAP ±1 SD zone (default true)
+   int    vwapStartHourGMT;  // Jam mulai sesi VWAP GMT (default 7 = 07:00 GMT)
+   int    vwapEndHourGMT;    // Jam selesai sesi VWAP GMT (default 20 = 20:00 GMT)
+   int    rsiLength;         // RSI Length (default 14)
+   double rsiBuyLevel;       // RSI Buy crossover >= (default 52)
+   double rsiSellLevel;      // RSI Sell crossover <= (default 48)
+   int    emaFast;           // M5 EMA Fast (default 9)
+   int    emaSlow;           // M5 EMA Slow (default 21)
+   bool   useEmaFilter;      // Wajib EMA M5 searah (default true)
+   bool   useFvgFilter;      // Wajib FVG ekstra selektif (default false)
+   int    atrLength;         // ATR Length (default 14)
+   double slAtrMult;         // SL = ATR x (default 1.2)
+   double tp1R;              // TP1 = SL x (default 1.0 — close 50% lot)
+   double tp2R;              // TP2 = SL x (default 2.5 — close sisa 50% lot)
+   bool   useTrailing;       // Trailing 0.5x ATR setelah TP1 (default true)
+   bool   useSessionFilter;  // Filter sesi London+NY GMT (default true)
+   int    sessStartHourGMT;  // Jam mulai sesi entry GMT (default 7)
+   int    sessEndHourGMT;    // Jam selesai sesi entry GMT (default 20)
+};
+
 struct ZSXScheduleConfig
 {
    bool   enabled;
@@ -128,6 +161,7 @@ struct ZSXRemoteConfig
    ZSXEmaScalpParams     ema;
    ZSXSmartGridParams    smartGrid;
    ZSXGridLimitParams    gridLimit;
+   ZSXVwapScalpParams    vwapScalp;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
 };
@@ -167,6 +201,7 @@ string ModuleToId(ENUM_ZSX_MODULE m)
    if(m == MOD_EMA_SCALPER) return "MOD_EMA_SCALPER";
    if(m == MOD_SMART_GRID)  return "MOD_SMART_GRID";
    if(m == MOD_GRID_LIMIT)  return "MOD_GRID_LIMIT";
+   if(m == MOD_VWAP_SCALP)  return "MOD_VWAP_SCALP";
    return "MOD_GRID_SCALPER";
 }
 
@@ -175,6 +210,7 @@ string ModuleToLabel(ENUM_ZSX_MODULE m)
    if(m == MOD_EMA_SCALPER) return "EMA SCALPER";
    if(m == MOD_SMART_GRID)  return "SMART GRID BASKET";
    if(m == MOD_GRID_LIMIT)  return "GRID LIMIT SCALPER";
+   if(m == MOD_VWAP_SCALP)  return "GOLD VWAP SCALP M5";
    return "GRID STOP SCALPER";
 }
 
@@ -184,6 +220,7 @@ ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
    if(id == "MOD_EMA_SCALPER")  return MOD_EMA_SCALPER;
    if(id == "MOD_SMART_GRID")   return MOD_SMART_GRID;
    if(id == "MOD_GRID_LIMIT")   return MOD_GRID_LIMIT;
+   if(id == "MOD_VWAP_SCALP")   return MOD_VWAP_SCALP;
    return fallback;
 }
 

@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
 //|           ZS-X Personal Multi-Module Master EA for MT5           |
-//| 01: Grid Stop | 02: EMA Scalp | 03: Smart Grid | 04: Grid Limit  |
+//| 01: Grid Stop | 02: EMA | 03: Smart Grid | 04: Limit | 05: VWAP  |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "1.90"
-#property description "Master EA 4-Modul (01 Grid Stop, 02 EMA Scalper, 03 Smart Grid Basket, 04 Grid Limit + Auto-Trim + Cut Sisi + Hard SL + Basket TP) dengan Auto Close All Target Harian."
+#property version   "2.00"
+#property description "Master EA 5-Modul (01 Grid Stop, 02 EMA Scalper, 03 Smart Grid Basket, 04 Grid Limit, 05 Gold VWAP Scalp M5) dengan Auto Close All Target Harian."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -16,6 +16,7 @@
 #include "modules/ZSX_ModEmaScalper.mqh"
 #include "modules/ZSX_ModSmartGrid.mqh"
 #include "modules/ZSX_ModGridLimit.mqh"
+#include "modules/ZSX_ModVwapScalp.mqh"
 #include "modules/ZSX_Hud.mqh"
 
 //--- 1. Koneksi Web Dashboard
@@ -98,12 +99,43 @@ input double InpGlSideCutLossUSC    = 500.0; // Cut Loss Per Sisi (USC, tutup si
 input double InpGlSideBasketTpUSC   = 10.0;  // Basket TP Per Sisi saat >=2 Layer Net Profit (USC, 0 = OFF)
 input int    InpGlCutCooldownSec    = 15;    // Jeda Detik Sisi yang Kena Cut Loss Sebelum Pasang Limit Baru
 
+//--- 7. Modul 05: Gold VWAP Scalp M5 (Konversi Ea_Super_cuan.txt: HTF H1 + VWAP Band + RSI + 2 TP + Trail)
+input group "=== 7. MODUL 05: GOLD VWAP SCALP M5 ==="
+input bool   InpVwUseRiskPct        = true;  // Auto-Lot berdasarkan Risk % Equity (false = pakai Base Lot)
+input double InpVwRiskPct           = 0.75;  // Risk % per Sinyal (default 0.75%)
+input double InpVwBaseLot           = 0.04;  // Lot Tetap jika Auto-Lot OFF (default 0.04 -> split 0.02 + 0.02)
+input double InpVwMaxLot            = 2.00;  // Batas Maksimal Total Lot per Sinyal
+input int    InpVwExecTfMin         = 5;     // Timeframe Eksekusi (default 5 = M5)
+input int    InpVwHtfMin            = 60;    // Timeframe Bias HTF (default 60 = H1)
+input int    InpVwHtfEmaFast        = 21;    // HTF EMA Fast (default 21)
+input int    InpVwHtfEmaSlow        = 55;    // HTF EMA Slow (default 55)
+input bool   InpVwUseHtfBias        = true;  // Wajib Ikut Bias HTF H1
+input bool   InpVwUseVwapZone       = true;  // Wajib Patuh Zona VWAP +-1 SD (Buy <= -1SD, Sell >= +1SD)
+input int    InpVwVwapStartGmt      = 7;     // Jam Mulai Sesi VWAP GMT (default 7 = 07:00 GMT)
+input int    InpVwVwapEndGmt        = 20;    // Jam Selesai Sesi VWAP GMT (default 20 = 20:00 GMT)
+input int    InpVwRsiLen            = 14;    // RSI Length (default 14)
+input double InpVwRsiBuy            = 52.0;  // RSI Buy Crossover >= (default 52)
+input double InpVwRsiSell           = 48.0;  // RSI Sell Crossunder <= (default 48)
+input int    InpVwEmaFast           = 9;     // M5 EMA Fast (default 9)
+input int    InpVwEmaSlow           = 21;    // M5 EMA Slow (default 21)
+input bool   InpVwUseEma            = true;  // Wajib Filter EMA M5 Searah
+input bool   InpVwUseFvg            = false; // Wajib FVG Ekstra Selektif (default false)
+input int    InpVwAtrLen            = 14;    // ATR Length untuk SL & Trailing (default 14)
+input double InpVwSlAtrMult         = 1.2;   // Stop Loss = ATR x (default 1.2)
+input double InpVwTp1R              = 1.0;   // TP1 = SL x (default 1.0R -> tutup 50% lot)
+input double InpVwTp2R              = 2.5;   // TP2 = SL x (default 2.5R -> tutup sisa 50% lot)
+input bool   InpVwUseTrail          = true;  // Trailing Stop (0.5x ATR) + Breakeven Setelah TP1
+input bool   InpVwUseSess           = true;  // Filter Sesi Entry London + NY (GMT)
+input int    InpVwSessStartGmt      = 7;     // Jam Mulai Entry GMT (default 7 = 14:00 WIB)
+input int    InpVwSessEndGmt        = 20;    // Jam Selesai Entry GMT (default 20 = 03:00 WIB)
+
 //--- Global Objects & State
 CTrade           g_trade;
 CModGridScalper  g_modGrid;
 CModEmaScalper   g_modEma;
 CModSmartGrid    g_modSmartGrid;
 CModGridLimit    g_modGridLimit;
+CModVwapScalp    g_modVwapScalp;
 
 ZSXRemoteConfig  g_cfg;
 ZSXTelemetry     g_tel;
@@ -206,6 +238,34 @@ void LoadDefaultConfigFromInputs()
    g_cfg.gridLimit.sideBasketTpUSC   = InpGlSideBasketTpUSC;
    g_cfg.gridLimit.cutCooldownSec    = InpGlCutCooldownSec;
 
+   g_cfg.vwapScalp.useRiskPercent    = InpVwUseRiskPct;
+   g_cfg.vwapScalp.riskPct           = InpVwRiskPct;
+   g_cfg.vwapScalp.baseLot           = InpVwBaseLot;
+   g_cfg.vwapScalp.maxLot            = InpVwMaxLot;
+   g_cfg.vwapScalp.execTimeframeMin  = InpVwExecTfMin;
+   g_cfg.vwapScalp.htfMinutes        = InpVwHtfMin;
+   g_cfg.vwapScalp.htfEmaFast        = InpVwHtfEmaFast;
+   g_cfg.vwapScalp.htfEmaSlow        = InpVwHtfEmaSlow;
+   g_cfg.vwapScalp.useHtfBias        = InpVwUseHtfBias;
+   g_cfg.vwapScalp.useVwapZone       = InpVwUseVwapZone;
+   g_cfg.vwapScalp.vwapStartHourGMT  = InpVwVwapStartGmt;
+   g_cfg.vwapScalp.vwapEndHourGMT    = InpVwVwapEndGmt;
+   g_cfg.vwapScalp.rsiLength         = InpVwRsiLen;
+   g_cfg.vwapScalp.rsiBuyLevel       = InpVwRsiBuy;
+   g_cfg.vwapScalp.rsiSellLevel      = InpVwRsiSell;
+   g_cfg.vwapScalp.emaFast           = InpVwEmaFast;
+   g_cfg.vwapScalp.emaSlow           = InpVwEmaSlow;
+   g_cfg.vwapScalp.useEmaFilter      = InpVwUseEma;
+   g_cfg.vwapScalp.useFvgFilter      = InpVwUseFvg;
+   g_cfg.vwapScalp.atrLength         = InpVwAtrLen;
+   g_cfg.vwapScalp.slAtrMult         = InpVwSlAtrMult;
+   g_cfg.vwapScalp.tp1R              = InpVwTp1R;
+   g_cfg.vwapScalp.tp2R              = InpVwTp2R;
+   g_cfg.vwapScalp.useTrailing       = InpVwUseTrail;
+   g_cfg.vwapScalp.useSessionFilter  = InpVwUseSess;
+   g_cfg.vwapScalp.sessStartHourGMT  = InpVwSessStartGmt;
+   g_cfg.vwapScalp.sessEndHourGMT    = InpVwSessEndGmt;
+
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
 }
@@ -296,7 +356,8 @@ void RenderHud()
    g_tel.trimProfitPool       = g_trimProfitPool;
    if(MQLInfoInteger(MQL_TESTER) && !MQLInfoInteger(MQL_VISUAL_MODE))
       return;
-   ZSX_UpdateHud(g_tel, g_cfg);
+   string extraMod = (g_activeModule == MOD_VWAP_SCALP) ? g_modVwapScalp.GetHudLine() : "";
+   ZSX_UpdateHud(g_tel, g_cfg, extraMod);
 }
 
 //+------------------------------------------------------------------+
@@ -312,6 +373,8 @@ void ExecuteActiveModule(const bool manageOnly, const bool spreadOk)
       g_modSmartGrid.OnTick(g_trade, g_cfg.smartGrid, manageOnly, spreadOk);
    else if(g_activeModule == MOD_GRID_LIMIT)
       g_modGridLimit.OnTick(g_trade, g_cfg.gridLimit, manageOnly, spreadOk, g_trimProfitPool);
+   else if(g_activeModule == MOD_VWAP_SCALP)
+      g_modVwapScalp.OnTick(g_trade, g_cfg.vwapScalp, manageOnly, spreadOk);
 }
 
 //+------------------------------------------------------------------+
@@ -354,7 +417,8 @@ int OnInit()
       if(savedMod == (int)MOD_GRID_SCALPER ||
          savedMod == (int)MOD_EMA_SCALPER ||
          savedMod == (int)MOD_SMART_GRID ||
-         savedMod == (int)MOD_GRID_LIMIT)
+         savedMod == (int)MOD_GRID_LIMIT ||
+         savedMod == (int)MOD_VWAP_SCALP)
       {
          g_activeModule     = (ENUM_ZSX_MODULE)savedMod;
          g_cfg.targetModule = g_activeModule;
@@ -385,6 +449,7 @@ int OnInit()
    g_modEma.Init(_Symbol, InpMagicNumber);
    g_modSmartGrid.Init(_Symbol, InpMagicNumber);
    g_modGridLimit.Init(_Symbol, InpMagicNumber);
+   g_modVwapScalp.Init(_Symbol, InpMagicNumber);
 
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
    g_tel.lastSyncTime   = 0;
@@ -405,7 +470,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v1.90 aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v2.00 aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -418,6 +483,7 @@ void OnDeinit(const int reason)
    EventKillTimer();
    g_modEma.Deinit();
    g_modSmartGrid.Deinit();
+   g_modVwapScalp.Deinit();
    Comment("");
 }
 

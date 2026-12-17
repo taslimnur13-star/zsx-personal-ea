@@ -149,6 +149,12 @@ function summarizeActiveParams(modId, cfg) {
     const gl = cfg.params.MOD_GRID_LIMIT;
     return `Lot ${gl.baseLot} • Step ${gl.gridStepUSD} • TP ${gl.takeProfitUSD} • SL ${gl.stopLossUSD > 0 ? gl.stopLossUSD : 'OFF'} • CutSisi -${gl.sideCutLossUSC} • Bsk +${gl.sideBasketTpUSC}`;
   }
+  if (modId === 'MOD_VWAP_SCALP') {
+    const vw = cfg.params.MOD_VWAP_SCALP;
+    const lotText = vw.useRiskPercent ? `Risk ${vw.riskPct}%` : `Lot ${vw.baseLot}`;
+    const htfText = vw.htfMinutes >= 60 ? `H${vw.htfMinutes / 60}` : `M${vw.htfMinutes}`;
+    return `${lotText} • M${vw.execTimeframeMin}/${htfText} VWAP • RSI ${vw.rsiBuyLevel}/${vw.rsiSellLevel} • SL ${vw.slAtrMult}xATR • TP ${vw.tp1R}R/${vw.tp2R}R`;
+  }
   const g = cfg.params.MOD_GRID_SCALPER;
   const ladder = formatLotLadder(g.baseLot, g.lotStep, g.layersPerSide);
   return `Lot ${ladder} • Jarak ${g.stepPips}p • TP +${g.tpAfterLastPips}p • SL ${g.slPips > 0 ? g.slPips + 'p' : 'OFF'}`;
@@ -602,6 +608,178 @@ function openTuneModal() {
             }
           }
         }, 'Parameter Grid Limit Scalper diperbarui!');
+        closeModal();
+      };
+    });
+  } else if (activeModId === 'MOD_VWAP_SCALP') {
+    const vw = cfg.params.MOD_VWAP_SCALP;
+    openModal('TUNE • ZS-X GOLD VWAP SCALP', `
+      <form id="tune-form" class="modal-body">
+        <label class="toggle-row">
+          <span>Auto-Lot Risk % Equity (OFF = pakai Lot Tetap)</span>
+          <input type="checkbox" name="useRiskPercent" ${vw.useRiskPercent ? 'checked' : ''} />
+        </label>
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">RISK % PER SINYAL</label>
+            <input type="number" step="0.05" min="0.05" max="10" class="input-dark" name="riskPct" value="${vw.riskPct}" required />
+          </div>
+          <div>
+            <label class="field-label">LOT TETAP (JIKA RISK OFF)</label>
+            <input type="number" step="0.01" min="0.01" max="50" class="input-dark" name="baseLot" value="${vw.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">BATAS LOT MAKSIMAL</label>
+            <input type="number" step="0.1" min="0.01" max="50" class="input-dark" name="maxLot" value="${vw.maxLot}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
+            <input type="number" step="10" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+          </div>
+          <div>
+            <label class="field-label">TF EKSEKUSI</label>
+            <select class="select-dark" name="execTimeframeMin">
+              ${[1, 5, 15, 30, 60].map((tf) => `<option value="${tf}" ${vw.execTimeframeMin === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="field-label">TF BIAS HTF</label>
+            <select class="select-dark" name="htfMinutes">
+              ${[15, 30, 60, 240].map((tf) => `<option value="${tf}" ${vw.htfMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="field-label">HTF EMA FAST</label>
+            <input type="number" step="1" min="2" max="300" class="input-dark" name="htfEmaFast" value="${vw.htfEmaFast}" required />
+          </div>
+          <div>
+            <label class="field-label">HTF EMA SLOW</label>
+            <input type="number" step="1" min="3" max="500" class="input-dark" name="htfEmaSlow" value="${vw.htfEmaSlow}" required />
+          </div>
+          <div>
+            <label class="field-label">M5 EMA FAST</label>
+            <input type="number" step="1" min="2" max="200" class="input-dark" name="emaFast" value="${vw.emaFast}" required />
+          </div>
+          <div>
+            <label class="field-label">M5 EMA SLOW</label>
+            <input type="number" step="1" min="3" max="300" class="input-dark" name="emaSlow" value="${vw.emaSlow}" required />
+          </div>
+          <div>
+            <label class="field-label">RSI LENGTH</label>
+            <input type="number" step="1" min="2" max="100" class="input-dark" name="rsiLength" value="${vw.rsiLength}" required />
+          </div>
+          <div>
+            <label class="field-label">ATR LENGTH</label>
+            <input type="number" step="1" min="2" max="100" class="input-dark" name="atrLength" value="${vw.atrLength}" required />
+          </div>
+          <div>
+            <label class="field-label">RSI BUY CROSS (&ge;)</label>
+            <input type="number" step="1" min="10" max="90" class="input-dark" name="rsiBuyLevel" value="${vw.rsiBuyLevel}" required />
+          </div>
+          <div>
+            <label class="field-label">RSI SELL CROSS (&le;)</label>
+            <input type="number" step="1" min="10" max="90" class="input-dark" name="rsiSellLevel" value="${vw.rsiSellLevel}" required />
+          </div>
+          <div>
+            <label class="field-label">SL = ATR &times;</label>
+            <input type="number" step="0.1" min="0.3" max="10" class="input-dark" name="slAtrMult" value="${vw.slAtrMult}" required />
+          </div>
+          <div>
+            <label class="field-label">TP1 = SL &times; (50% LOT)</label>
+            <input type="number" step="0.1" min="0.3" max="10" class="input-dark" name="tp1R" value="${vw.tp1R}" required />
+          </div>
+          <div>
+            <label class="field-label">TP2 = SL &times; (SISA 50%)</label>
+            <input type="number" step="0.1" min="0.5" max="20" class="input-dark" name="tp2R" value="${vw.tp2R}" required />
+          </div>
+          <div>
+            <label class="field-label">VWAP MULAI (JAM GMT)</label>
+            <input type="number" step="1" min="0" max="23" class="input-dark" name="vwapStartHourGMT" value="${vw.vwapStartHourGMT}" required />
+          </div>
+          <div>
+            <label class="field-label">VWAP SELESAI (JAM GMT)</label>
+            <input type="number" step="1" min="0" max="23" class="input-dark" name="vwapEndHourGMT" value="${vw.vwapEndHourGMT}" required />
+          </div>
+          <div>
+            <label class="field-label">SESI ENTRY MULAI (GMT)</label>
+            <input type="number" step="1" min="0" max="23" class="input-dark" name="sessStartHourGMT" value="${vw.sessStartHourGMT}" required />
+          </div>
+          <div>
+            <label class="field-label">SESI ENTRY SELESAI (GMT)</label>
+            <input type="number" step="1" min="0" max="23" class="input-dark" name="sessEndHourGMT" value="${vw.sessEndHourGMT}" required />
+          </div>
+        </div>
+        <label class="toggle-row">
+          <span>Wajib Bias HTF (EMA ${vw.htfEmaFast}/${vw.htfEmaSlow})</span>
+          <input type="checkbox" name="useHtfBias" ${vw.useHtfBias ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Wajib Zona VWAP &plusmn;1 SD (Buy &le;-1SD, Sell &ge;+1SD)</span>
+          <input type="checkbox" name="useVwapZone" ${vw.useVwapZone ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Wajib Filter EMA M5 (${vw.emaFast}/${vw.emaSlow})</span>
+          <input type="checkbox" name="useEmaFilter" ${vw.useEmaFilter ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Wajib Filter FVG (Ekstra Selektif)</span>
+          <input type="checkbox" name="useFvgFilter" ${vw.useFvgFilter ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Trailing Stop (0.5&times; ATR) + Breakeven Setelah TP1</span>
+          <input type="checkbox" name="useTrailing" ${vw.useTrailing ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Filter Sesi London + NY (${vw.sessStartHourGMT}:00–${vw.sessEndHourGMT}:00 GMT)</span>
+          <input type="checkbox" name="useSessionFilter" ${vw.useSessionFilter ? 'checked' : ''} />
+        </label>
+        <p class="helper-note">
+          <strong>Konversi Penuh Ea_Super_cuan:</strong> 1 sinyal masuk <strong>2 order split 50/50</strong> (TP1 <strong>${vw.tp1R}R</strong> &amp; TP2 <strong>${vw.tp2R}R</strong> + Trailing). Jam <code>07–20 GMT</code> = <strong>14:00–03:00 WIB</strong>. Max Spread memakai filter global Exness (<code>${cfg.maxSpreadPoints} pts</code>).
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_VWAP_SCALP: {
+              useRiskPercent: Boolean(f.get('useRiskPercent')),
+              riskPct: Number(f.get('riskPct')),
+              baseLot: Number(f.get('baseLot')),
+              maxLot: Number(f.get('maxLot')),
+              execTimeframeMin: Number(f.get('execTimeframeMin')),
+              htfMinutes: Number(f.get('htfMinutes')),
+              htfEmaFast: Number(f.get('htfEmaFast')),
+              htfEmaSlow: Number(f.get('htfEmaSlow')),
+              useHtfBias: Boolean(f.get('useHtfBias')),
+              useVwapZone: Boolean(f.get('useVwapZone')),
+              vwapStartHourGMT: Number(f.get('vwapStartHourGMT')),
+              vwapEndHourGMT: Number(f.get('vwapEndHourGMT')),
+              rsiLength: Number(f.get('rsiLength')),
+              rsiBuyLevel: Number(f.get('rsiBuyLevel')),
+              rsiSellLevel: Number(f.get('rsiSellLevel')),
+              emaFast: Number(f.get('emaFast')),
+              emaSlow: Number(f.get('emaSlow')),
+              useEmaFilter: Boolean(f.get('useEmaFilter')),
+              useFvgFilter: Boolean(f.get('useFvgFilter')),
+              atrLength: Number(f.get('atrLength')),
+              slAtrMult: Number(f.get('slAtrMult')),
+              tp1R: Number(f.get('tp1R')),
+              tp2R: Number(f.get('tp2R')),
+              useTrailing: Boolean(f.get('useTrailing')),
+              useSessionFilter: Boolean(f.get('useSessionFilter')),
+              sessStartHourGMT: Number(f.get('sessStartHourGMT')),
+              sessEndHourGMT: Number(f.get('sessEndHourGMT'))
+            }
+          }
+        }, 'Parameter Gold VWAP Scalp M5 diperbarui!');
         closeModal();
       };
     });

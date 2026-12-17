@@ -100,7 +100,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(endStr != "")   ZSX_ParseHHMM(endStr, cfg.schedule.endHour, cfg.schedule.endMinute);
    }
 
-   // Module params (Grid Stop Scalper, EMA Scalper & Smart Grid Basket)
+   // Module params (01 Grid Stop, 02 EMA, 03 Smart Grid, 04 Grid Limit, 05 Gold VWAP Scalp)
    string paramsObj = ZSX_JsonGetObject(cfgObj, "params");
    if(paramsObj != "")
    {
@@ -167,6 +167,38 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gridLimit.sideCutLossUSC    = ZSX_JsonGetDouble(glObj, "sideCutLossUSC", cfg.gridLimit.sideCutLossUSC);
          cfg.gridLimit.sideBasketTpUSC   = ZSX_JsonGetDouble(glObj, "sideBasketTpUSC", cfg.gridLimit.sideBasketTpUSC);
          cfg.gridLimit.cutCooldownSec    = ZSX_JsonGetInt(glObj, "cutCooldownSec", cfg.gridLimit.cutCooldownSec);
+      }
+
+      string vwObj = ZSX_JsonGetObject(paramsObj, "MOD_VWAP_SCALP");
+      if(vwObj != "")
+      {
+         cfg.vwapScalp.useRiskPercent   = ZSX_JsonGetBool(vwObj, "useRiskPercent", cfg.vwapScalp.useRiskPercent);
+         cfg.vwapScalp.riskPct          = ZSX_JsonGetDouble(vwObj, "riskPct", cfg.vwapScalp.riskPct);
+         cfg.vwapScalp.baseLot          = ZSX_JsonGetDouble(vwObj, "baseLot", cfg.vwapScalp.baseLot);
+         cfg.vwapScalp.maxLot           = ZSX_JsonGetDouble(vwObj, "maxLot", cfg.vwapScalp.maxLot);
+         cfg.vwapScalp.execTimeframeMin = ZSX_JsonGetInt(vwObj, "execTimeframeMin", cfg.vwapScalp.execTimeframeMin);
+         cfg.vwapScalp.htfMinutes       = ZSX_JsonGetInt(vwObj, "htfMinutes", cfg.vwapScalp.htfMinutes);
+         cfg.vwapScalp.htfEmaFast       = ZSX_JsonGetInt(vwObj, "htfEmaFast", cfg.vwapScalp.htfEmaFast);
+         cfg.vwapScalp.htfEmaSlow       = ZSX_JsonGetInt(vwObj, "htfEmaSlow", cfg.vwapScalp.htfEmaSlow);
+         cfg.vwapScalp.useHtfBias       = ZSX_JsonGetBool(vwObj, "useHtfBias", cfg.vwapScalp.useHtfBias);
+         cfg.vwapScalp.useVwapZone      = ZSX_JsonGetBool(vwObj, "useVwapZone", cfg.vwapScalp.useVwapZone);
+         cfg.vwapScalp.vwapStartHourGMT = ZSX_JsonGetInt(vwObj, "vwapStartHourGMT", cfg.vwapScalp.vwapStartHourGMT);
+         cfg.vwapScalp.vwapEndHourGMT   = ZSX_JsonGetInt(vwObj, "vwapEndHourGMT", cfg.vwapScalp.vwapEndHourGMT);
+         cfg.vwapScalp.rsiLength        = ZSX_JsonGetInt(vwObj, "rsiLength", cfg.vwapScalp.rsiLength);
+         cfg.vwapScalp.rsiBuyLevel      = ZSX_JsonGetDouble(vwObj, "rsiBuyLevel", cfg.vwapScalp.rsiBuyLevel);
+         cfg.vwapScalp.rsiSellLevel     = ZSX_JsonGetDouble(vwObj, "rsiSellLevel", cfg.vwapScalp.rsiSellLevel);
+         cfg.vwapScalp.emaFast          = ZSX_JsonGetInt(vwObj, "emaFast", cfg.vwapScalp.emaFast);
+         cfg.vwapScalp.emaSlow          = ZSX_JsonGetInt(vwObj, "emaSlow", cfg.vwapScalp.emaSlow);
+         cfg.vwapScalp.useEmaFilter     = ZSX_JsonGetBool(vwObj, "useEmaFilter", cfg.vwapScalp.useEmaFilter);
+         cfg.vwapScalp.useFvgFilter     = ZSX_JsonGetBool(vwObj, "useFvgFilter", cfg.vwapScalp.useFvgFilter);
+         cfg.vwapScalp.atrLength        = ZSX_JsonGetInt(vwObj, "atrLength", cfg.vwapScalp.atrLength);
+         cfg.vwapScalp.slAtrMult        = ZSX_JsonGetDouble(vwObj, "slAtrMult", cfg.vwapScalp.slAtrMult);
+         cfg.vwapScalp.tp1R             = ZSX_JsonGetDouble(vwObj, "tp1R", cfg.vwapScalp.tp1R);
+         cfg.vwapScalp.tp2R             = ZSX_JsonGetDouble(vwObj, "tp2R", cfg.vwapScalp.tp2R);
+         cfg.vwapScalp.useTrailing      = ZSX_JsonGetBool(vwObj, "useTrailing", cfg.vwapScalp.useTrailing);
+         cfg.vwapScalp.useSessionFilter = ZSX_JsonGetBool(vwObj, "useSessionFilter", cfg.vwapScalp.useSessionFilter);
+         cfg.vwapScalp.sessStartHourGMT = ZSX_JsonGetInt(vwObj, "sessStartHourGMT", cfg.vwapScalp.sessStartHourGMT);
+         cfg.vwapScalp.sessEndHourGMT   = ZSX_JsonGetInt(vwObj, "sessEndHourGMT", cfg.vwapScalp.sessEndHourGMT);
       }
    }
 
