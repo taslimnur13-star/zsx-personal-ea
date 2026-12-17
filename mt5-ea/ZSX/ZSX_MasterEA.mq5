@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
 //|           ZS-X Personal Multi-Module Master EA for MT5           |
-//|   01: Grid Stop Scalper | 02: EMA Scalper | 03: Smart Grid Basket|
+//| 01: Grid Stop | 02: EMA Scalp | 03: Smart Grid | 04: Grid Limit  |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "1.70"
-#property description "Master EA 3-Modul Fokus (Grid Stop Scalper 4-Layer, EMA Scalper TP Layer-3 10p + TP/SL Uang & Smart Grid Basket Mult 1.35 + Step 13p + Close Money + Auto-Lot + Spread Filter)."
+#property version   "1.80"
+#property description "Master EA 4-Modul (01 Grid Stop Scalper, 02 EMA Scalper, 03 Smart Grid Basket, 04 Grid Limit Scalper + Auto-Trim) dengan Auto Close All saat Target Harian Tercapai."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -15,6 +15,7 @@
 #include "modules/ZSX_ModGridScalper.mqh"
 #include "modules/ZSX_ModEmaScalper.mqh"
 #include "modules/ZSX_ModSmartGrid.mqh"
+#include "modules/ZSX_ModGridLimit.mqh"
 #include "modules/ZSX_Hud.mqh"
 
 //--- 1. Koneksi Web Dashboard
@@ -82,11 +83,23 @@ input double InpSgMaxSpreadPoints    = 350.0;  // Filter Spread Maksimal Buka La
 input bool   InpSgDualSide           = true;   // Dual-Side (Keranjang BUY & SELL Bersamaan; false = searah EMA)
 input int    InpSgCooldownSec        = 3;      // Jeda Detik Setelah Keranjang Tutup Sebelum Buka Lagi
 
+//--- 6. Modul 04: Grid Limit Scalper (Dual-Side BUY/SELL LIMIT + Auto-Trim)
+input group "=== 6. MODUL 04: GRID LIMIT SCALPER ==="
+input double InpGlBaseLot           = 0.03; // Lot per Grid Limit Level
+input double InpGlGridStepUSD       = 1.00; // Jarak Grid Limit (satuan harga Gold, misal 1.00)
+input double InpGlTakeProfitUSD     = 1.00; // Take Profit per Level (satuan harga Gold)
+input int    InpGlPendingLevels     = 6;    // Jumlah Antrean Pending Limit per Sisi
+input int    InpGlMaxOpenPerSide    = 20;   // Maksimal Posisi Aktif per Sisi
+input bool   InpGlAutoTrim          = true; // Aktifkan Auto-Trim (Potong Layer Terjauh)
+input int    InpGlAutoTrimMinLayers = 6;    // Mulai Auto-Trim jika Layer >=
+input double InpGlAutoTrimBufferUSC = 1.0;  // Buffer Profit Surplus Auto-Trim (USC)
+
 //--- Global Objects & State
 CTrade           g_trade;
 CModGridScalper  g_modGrid;
 CModEmaScalper   g_modEma;
 CModSmartGrid    g_modSmartGrid;
+CModGridLimit    g_modGridLimit;
 
 ZSXRemoteConfig  g_cfg;
 ZSXTelemetry     g_tel;
@@ -176,6 +189,15 @@ void LoadDefaultConfigFromInputs()
    g_cfg.smartGrid.dualSideEnabled     = InpSgDualSide;
    g_cfg.smartGrid.cooldownSec         = InpSgCooldownSec;
 
+   g_cfg.gridLimit.baseLot           = InpGlBaseLot;
+   g_cfg.gridLimit.gridStepUSD       = InpGlGridStepUSD;
+   g_cfg.gridLimit.takeProfitUSD     = InpGlTakeProfitUSD;
+   g_cfg.gridLimit.pendingLevels     = InpGlPendingLevels;
+   g_cfg.gridLimit.maxOpenPerSide    = InpGlMaxOpenPerSide;
+   g_cfg.gridLimit.autoTrimEnabled   = InpGlAutoTrim;
+   g_cfg.gridLimit.autoTrimMinLayers = InpGlAutoTrimMinLayers;
+   g_cfg.gridLimit.autoTrimBufferUSC = InpGlAutoTrimBufferUSC;
+
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
 }
@@ -188,6 +210,9 @@ void RefreshTelemetry()
    int    bCnt = 0, sCnt = 0, pCnt = 0;
    double bLots = 0.0, sLots = 0.0, fltPL = 0.0;
    ZSX_CountExposure(_Symbol, InpMagicNumber, bCnt, sCnt, bLots, sLots, fltPL, pCnt);
+
+   if(bCnt + sCnt == 0)
+      g_trimProfitPool = 0.0;
 
    double bal = AccountInfoDouble(ACCOUNT_BALANCE);
    double eq  = AccountInfoDouble(ACCOUNT_EQUITY);
@@ -277,6 +302,8 @@ void ExecuteActiveModule(const bool manageOnly, const bool spreadOk)
       g_modEma.OnTick(g_trade, g_cfg.ema, manageOnly, spreadOk);
    else if(g_activeModule == MOD_SMART_GRID)
       g_modSmartGrid.OnTick(g_trade, g_cfg.smartGrid, manageOnly, spreadOk);
+   else if(g_activeModule == MOD_GRID_LIMIT)
+      g_modGridLimit.OnTick(g_trade, g_cfg.gridLimit, manageOnly, spreadOk, g_trimProfitPool);
 }
 
 //+------------------------------------------------------------------+
@@ -318,7 +345,8 @@ int OnInit()
       int savedMod = (int)GlobalVariableGet(g_gvModuleKey);
       if(savedMod == (int)MOD_GRID_SCALPER ||
          savedMod == (int)MOD_EMA_SCALPER ||
-         savedMod == (int)MOD_SMART_GRID)
+         savedMod == (int)MOD_SMART_GRID ||
+         savedMod == (int)MOD_GRID_LIMIT)
       {
          g_activeModule     = (ENUM_ZSX_MODULE)savedMod;
          g_cfg.targetModule = g_activeModule;
@@ -348,6 +376,7 @@ int OnInit()
    g_modGrid.Init(_Symbol, InpMagicNumber);
    g_modEma.Init(_Symbol, InpMagicNumber);
    g_modSmartGrid.Init(_Symbol, InpMagicNumber);
+   g_modGridLimit.Init(_Symbol, InpMagicNumber);
 
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
    g_tel.lastSyncTime   = 0;
@@ -368,7 +397,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v1.70 aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v1.80 aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -404,7 +433,7 @@ void OnTimer()
 }
 
 //+------------------------------------------------------------------+
-//| Deteksi TP / SL pada Modul 01 (Grid Stop Scalper)                |
+//| Event transaksi: deteksi TP/SL Modul 01 & Auto-Trim Modul 04     |
 //+------------------------------------------------------------------+
 void OnTradeTransaction(const MqlTradeTransaction &trans,
                         const MqlTradeRequest &request,
@@ -413,7 +442,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    if(trans.type != TRADE_TRANSACTION_DEAL_ADD || trans.deal == 0)
       return;
 
-   if(g_activeModule != MOD_GRID_SCALPER)
+   if(g_activeModule != MOD_GRID_SCALPER && g_activeModule != MOD_GRID_LIMIT)
       return;
 
    if(!HistoryDealSelect(trans.deal))
@@ -425,8 +454,19 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    ENUM_DEAL_ENTRY entry = (ENUM_DEAL_ENTRY)HistoryDealGetInteger(trans.deal, DEAL_ENTRY);
    if(entry != DEAL_ENTRY_OUT && entry != DEAL_ENTRY_INOUT) return;
 
-   ENUM_DEAL_REASON reason = (ENUM_DEAL_REASON)HistoryDealGetInteger(trans.deal, DEAL_REASON);
-   g_modGrid.NotifyDealClosed(reason);
+   if(g_activeModule == MOD_GRID_SCALPER)
+   {
+      ENUM_DEAL_REASON reason = (ENUM_DEAL_REASON)HistoryDealGetInteger(trans.deal, DEAL_REASON);
+      g_modGrid.NotifyDealClosed(reason);
+   }
+   else if(g_activeModule == MOD_GRID_LIMIT && g_cfg.gridLimit.autoTrimEnabled)
+   {
+      double netProfit = HistoryDealGetDouble(trans.deal, DEAL_PROFIT) +
+                         HistoryDealGetDouble(trans.deal, DEAL_SWAP) +
+                         HistoryDealGetDouble(trans.deal, DEAL_COMMISSION);
+      if(netProfit > 0.0 && ZSX_CountTotalPositions(_Symbol, InpMagicNumber) > 0)
+         g_trimProfitPool += netProfit;
+   }
 }
 
 //+------------------------------------------------------------------+

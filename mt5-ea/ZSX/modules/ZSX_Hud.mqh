@@ -62,6 +62,14 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg)
                           cfg.smartGrid.baseLot, cfg.smartGrid.lotMultiplier,
                           cfg.smartGrid.gridStepPips, cfg.smartGrid.basketTargetUSC,
                           cfg.smartGrid.maxSpreadPoints);
+   else if(t.activeModule == MOD_GRID_LIMIT)
+   {
+      hud += StringFormat("Grid Limit : Lot %.2f | Step %.2f | TP %.2f | Lvl %d\n",
+                          cfg.gridLimit.baseLot, cfg.gridLimit.gridStepUSD,
+                          cfg.gridLimit.takeProfitUSD, cfg.gridLimit.pendingLevels);
+      if(cfg.gridLimit.autoTrimEnabled)
+         hud += StringFormat("Trim Pool  : %.2f %s\n", t.trimProfitPool, t.accountCurrency);
+   }
    hud += "----------------------------------------\n";
    hud += StringFormat("Jadwal     : %s\n", schedText);
    hud += StringFormat("EquityGuard: %s\n", guardText);

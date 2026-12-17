@@ -145,6 +145,10 @@ function summarizeActiveParams(modId, cfg) {
     const s = cfg.params.MOD_SMART_GRID;
     return `Lot ${s.baseLot} (x${s.lotMultiplier}) • Step ${s.gridStepPips}p • Basket +${s.basketTargetUSC} • Spd <=${s.maxSpreadPoints}`;
   }
+  if (modId === 'MOD_GRID_LIMIT') {
+    const gl = cfg.params.MOD_GRID_LIMIT;
+    return `Lot ${gl.baseLot} • Step ${gl.gridStepUSD} USD • TP ${gl.takeProfitUSD} USD • Trim ${gl.autoTrimEnabled ? 'ON' : 'OFF'}`;
+  }
   const g = cfg.params.MOD_GRID_SCALPER;
   const ladder = formatLotLadder(g.baseLot, g.lotStep, g.layersPerSide);
   return `Lot ${ladder} • Jarak ${g.stepPips}p • TP +${g.tpAfterLastPips}p • SL ${g.slPips > 0 ? g.slPips + 'p' : 'OFF'}`;
@@ -502,6 +506,79 @@ function openTuneModal() {
             }
           }
         }, 'Parameter Smart Grid Basket diperbarui!');
+        closeModal();
+      };
+    });
+  } else if (activeModId === 'MOD_GRID_LIMIT') {
+    const gl = cfg.params.MOD_GRID_LIMIT;
+    openModal('TUNE • ZS-X GRID LIMIT SCALPER', `
+      <form id="tune-form" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">BASE LOT</label>
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${gl.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX SPREAD (PTS)</label>
+            <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+          </div>
+          <div>
+            <label class="field-label">GRID STEP (USD)</label>
+            <input type="number" step="0.05" min="0.1" class="input-dark" name="gridStepUSD" value="${gl.gridStepUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">TP PER LEVEL (USD)</label>
+            <input type="number" step="0.05" min="0.1" class="input-dark" name="takeProfitUSD" value="${gl.takeProfitUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">ANTREAN PENDING / SISI</label>
+            <input type="number" step="1" min="1" max="25" class="input-dark" name="pendingLevels" value="${gl.pendingLevels}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX OPEN / SISI</label>
+            <input type="number" step="1" min="1" max="100" class="input-dark" name="maxOpenPerSide" value="${gl.maxOpenPerSide}" required />
+          </div>
+        </div>
+        <label class="toggle-row">
+          <span>Aktifkan Auto-Trim (Potong Layer Terjauh)</span>
+          <input type="checkbox" name="autoTrimEnabled" ${gl.autoTrimEnabled ? 'checked' : ''} />
+        </label>
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">MULAI TRIM &gt;= LAYER</label>
+            <input type="number" step="1" min="2" max="50" class="input-dark" name="autoTrimMinLayers" value="${gl.autoTrimMinLayers}" required />
+          </div>
+          <div>
+            <label class="field-label">BUFFER SURPLUS (USC)</label>
+            <input type="number" step="0.5" min="0" class="input-dark" name="autoTrimBufferUSC" value="${gl.autoTrimBufferUSC}" required />
+          </div>
+        </div>
+        <p class="helper-note">Dual-Side BUY LIMIT (bawah harga) &amp; SELL LIMIT (atas harga) dengan Auto-Trim. Mengubah Lot, Step, atau TP akan otomatis menyusun ulang antrean pending limit di MT5.</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_GRID_LIMIT: {
+              baseLot: Number(f.get('baseLot')),
+              gridStepUSD: Number(f.get('gridStepUSD')),
+              takeProfitUSD: Number(f.get('takeProfitUSD')),
+              pendingLevels: Number(f.get('pendingLevels')),
+              maxOpenPerSide: Number(f.get('maxOpenPerSide')),
+              autoTrimEnabled: Boolean(f.get('autoTrimEnabled')),
+              autoTrimMinLayers: Number(f.get('autoTrimMinLayers')),
+              autoTrimBufferUSC: Number(f.get('autoTrimBufferUSC'))
+            }
+          }
+        }, 'Parameter Grid Limit Scalper diperbarui!');
         closeModal();
       };
     });

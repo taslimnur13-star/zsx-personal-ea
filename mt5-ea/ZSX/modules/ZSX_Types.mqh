@@ -9,7 +9,8 @@ enum ENUM_ZSX_MODULE
 {
    MOD_GRID_SCALPER = 0,  // 01: Grid Stop Scalper (Buy/Sell Stop 4-Layer 0.04->0.01)
    MOD_EMA_SCALPER  = 1,  // 02: EMA Scalper (1 EMA + TP 2p + L3 TP 10p + TP/SL Uang)
-   MOD_SMART_GRID   = 2   // 03: Smart Grid Basket (Mult 1.35 + Step 13p + Close Money + Auto-Lot)
+   MOD_SMART_GRID   = 2,  // 03: Smart Grid Basket (Mult 1.35 + Step 13p + Close Money + Auto-Lot)
+   MOD_GRID_LIMIT   = 3   // 04: Grid Limit Scalper (Dual-Side Pending Limit + Auto-Trim)
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -84,6 +85,19 @@ struct ZSXSmartGridParams
    int    cooldownSec;         // Jeda detik setelah keranjang close sebelum buka keranjang baru (default 3)
 };
 
+// Modul 04: Grid Limit Scalper (Dual-Side Pending Limit Grid + Auto-Trim)
+struct ZSXGridLimitParams
+{
+   double baseLot;           // Lot per grid level (cth: 0.03)
+   double gridStepUSD;       // Jarak antar grid dalam satuan harga chart (cth: 1.00)
+   double takeProfitUSD;     // TP per level dalam satuan harga chart (cth: 1.00)
+   int    pendingLevels;     // Jumlah antrean pending per sisi (atas & bawah)
+   int    maxOpenPerSide;    // Maksimal posisi aktif per sisi (Buy/Sell)
+   bool   autoTrimEnabled;   // Aktifkan pemotong layer terjauh
+   int    autoTrimMinLayers; // Mulai Auto-Trim jika layer >= angka ini
+   double autoTrimBufferUSC; // Surplus profit tambahan sebelum memotong layer
+};
+
 struct ZSXScheduleConfig
 {
    bool   enabled;
@@ -109,6 +123,7 @@ struct ZSXRemoteConfig
    ZSXGridParams         grid;
    ZSXEmaScalpParams     ema;
    ZSXSmartGridParams    smartGrid;
+   ZSXGridLimitParams    gridLimit;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
 };
@@ -147,6 +162,7 @@ string ModuleToId(ENUM_ZSX_MODULE m)
 {
    if(m == MOD_EMA_SCALPER) return "MOD_EMA_SCALPER";
    if(m == MOD_SMART_GRID)  return "MOD_SMART_GRID";
+   if(m == MOD_GRID_LIMIT)  return "MOD_GRID_LIMIT";
    return "MOD_GRID_SCALPER";
 }
 
@@ -154,6 +170,7 @@ string ModuleToLabel(ENUM_ZSX_MODULE m)
 {
    if(m == MOD_EMA_SCALPER) return "EMA SCALPER";
    if(m == MOD_SMART_GRID)  return "SMART GRID BASKET";
+   if(m == MOD_GRID_LIMIT)  return "GRID LIMIT SCALPER";
    return "GRID STOP SCALPER";
 }
 
@@ -162,6 +179,7 @@ ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
    if(id == "MOD_GRID_SCALPER") return MOD_GRID_SCALPER;
    if(id == "MOD_EMA_SCALPER")  return MOD_EMA_SCALPER;
    if(id == "MOD_SMART_GRID")   return MOD_SMART_GRID;
+   if(id == "MOD_GRID_LIMIT")   return MOD_GRID_LIMIT;
    return fallback;
 }
 

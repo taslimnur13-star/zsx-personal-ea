@@ -51,6 +51,7 @@ let stateReason = 'Berjalan normal (Simulasi XAUUSDc)';
 function modLabel(id) {
   if (id === 'MOD_EMA_SCALPER') return 'ZS-X EMA SCALPER';
   if (id === 'MOD_SMART_GRID') return 'ZS-X SMART GRID BASKET';
+  if (id === 'MOD_GRID_LIMIT') return 'ZS-X GRID LIMIT SCALPER';
   return 'ZS-X GRID STOP SCALPER';
 }
 
@@ -320,12 +321,30 @@ async function tick() {
           openSell.push({ entry: bid, lot });
         }
       }
+    } else if (activeModule === 'MOD_GRID_LIMIT') {
+      const gl = cfg.params.MOD_GRID_LIMIT;
+      pendingCount = gl.pendingLevels * 2;
+      if (Math.random() < 0.45) {
+        const gain = Number((gl.baseLot * 100 * gl.takeProfitUSD).toFixed(2));
+        todayProfit += gain;
+        balance += gain;
+      }
+      if (openBuy.length < 3 && Math.random() < 0.35) {
+        openBuy.push({ entry: bid + 0.5, lot: gl.baseLot });
+      } else if (openBuy.length > 1 && Math.random() < 0.4) {
+        openBuy.pop();
+      }
+      if (openSell.length < 2 && Math.random() < 0.3) {
+        openSell.push({ entry: ask - 0.4, lot: gl.baseLot });
+      } else if (openSell.length > 1 && Math.random() < 0.4) {
+        openSell.pop();
+      }
     }
   } catch (err) {
     console.error('[SIM] Tidak bisa terhubung ke server:', err.message);
   }
 }
 
-console.log(`[SIM] Memulai simulator MT5 EA v1.70 ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator MT5 EA v1.80 ke ${SERVER_URL} setiap 2.5 detik...`);
 tick();
 setInterval(tick, 2500);

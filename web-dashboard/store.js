@@ -27,6 +27,13 @@ const MODULE_META = [
     name: 'ZS-X SMART GRID BASKET',
     shortTag: 'x1.35 • 13P • BASKET MONEY',
     description: 'Grid halus Multiplier 1.35 & Step 13 pips (0.01, 0.01, 0.02, 0.02, 0.03, 0.04), Basket Close by Money (+5 USC serentak), Auto-Compounding konservatif (lot 0.01–0.02), dan Filter Spread Maksimal.'
+  },
+  {
+    id: 'MOD_GRID_LIMIT',
+    code: '04',
+    name: 'ZS-X GRID LIMIT SCALPER',
+    shortTag: 'SIDEWAYS / AUTO-TRIM',
+    description: 'Dual-Side Pending Limit Grid (BUY LIMIT & SELL LIMIT) dengan Auto-Trim pemotong layer terjauh memakai akumulasi profit grid. Cocok untuk sesi Asia & market berayun.'
   }
 ];
 
@@ -93,6 +100,16 @@ function createDefaultState() {
           maxSpreadPoints: 350.0,
           dualSideEnabled: true,
           cooldownSec: 3
+        },
+        MOD_GRID_LIMIT: {
+          baseLot: 0.03,
+          gridStepUSD: 1.0,
+          takeProfitUSD: 1.0,
+          pendingLevels: 6,
+          maxOpenPerSide: 20,
+          autoTrimEnabled: true,
+          autoTrimMinLayers: 6,
+          autoTrimBufferUSC: 1.0
         }
       }
     },
@@ -104,7 +121,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v1.70 siap (Grid Stop 4-Layer, EMA Scalper L3 TP 10p + TP/SL Uang & Smart Grid Basket x1.35).'
+        message: 'Sistem ZS-X Personal Dashboard v1.80 siap (4 Modul: Grid Stop, EMA Scalper, Smart Grid Basket & Grid Limit Scalper).'
       }
     ]
   };
@@ -345,6 +362,20 @@ class StateStore {
         if (typeof inc.dualSideEnabled === 'boolean') s.dualSideEnabled = inc.dualSideEnabled;
         s.cooldownSec = clampInt(inc.cooldownSec, 0, 300, s.cooldownSec);
         changes.push(`TUNE Smart Grid Basket disimpan (Lot ${s.baseLot} x${s.lotMultiplier}, Step ${s.gridStepPips}p, Basket +${s.basketTargetUSC}, MaxSpd ${s.maxSpreadPoints})`);
+      }
+
+      if (patch.params.MOD_GRID_LIMIT && typeof patch.params.MOD_GRID_LIMIT === 'object') {
+        const gl = cfg.params.MOD_GRID_LIMIT;
+        const inc = patch.params.MOD_GRID_LIMIT;
+        gl.baseLot = clampNum(inc.baseLot, 0.01, 50, gl.baseLot);
+        gl.gridStepUSD = clampNum(inc.gridStepUSD, 0.1, 100, gl.gridStepUSD);
+        gl.takeProfitUSD = clampNum(inc.takeProfitUSD, 0.1, 100, gl.takeProfitUSD);
+        gl.pendingLevels = clampInt(inc.pendingLevels, 1, 25, gl.pendingLevels);
+        gl.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 100, gl.maxOpenPerSide);
+        if (typeof inc.autoTrimEnabled === 'boolean') gl.autoTrimEnabled = inc.autoTrimEnabled;
+        gl.autoTrimMinLayers = clampInt(inc.autoTrimMinLayers, 2, 50, gl.autoTrimMinLayers);
+        gl.autoTrimBufferUSC = clampNum(inc.autoTrimBufferUSC, 0, 100000, gl.autoTrimBufferUSC);
+        changes.push(`TUNE Grid Limit Scalper disimpan (Lot ${gl.baseLot}, Step ${gl.gridStepUSD} USD, TP ${gl.takeProfitUSD} USD, Auto-Trim ${gl.autoTrimEnabled ? 'ON' : 'OFF'})`);
       }
     }
 
