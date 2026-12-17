@@ -1,12 +1,9 @@
 'use strict';
 
 /**
- * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v2.00 (5 Modul):
- * - Modul 01: Grid Stop Scalper (Buy Stop & Sell Stop 4-Layer 0.04->0.01 + TP/SL Auto-Clear)
- * - Modul 02: EMA Scalper (1 EMA + TP 2p + Layer-3 TP 10p + TP +10000 / Cut -1000 / Cut Sisi -100)
- * - Modul 03: Smart Grid Basket (Mult 1.35 + Step 13p + Basket Close Money + Auto-Lot + Spread Filter)
- * - Modul 04: Grid Limit Scalper (Dual-Side Pending Limit + Auto-Trim + Hard SL + Cut Sisi + Basket TP)
- * - Modul 05: Gold VWAP Scalp M5 (HTF H1 + VWAP Band ±1 SD + RSI + Split 2 TP 1.0R/2.5R + Trail)
+ * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v3.00 (9 Modul):
+ * - 01 Grid Stop | 02 EMA Scalper | 03 Smart Grid | 04 Grid Limit | 05 Gold VWAP Scalp
+ * - 06 RSI Marti | 07 Tepos (BB Flat) | 08 Gilingan (Dual Grinder) | 09 Bingung (Zone Recovery)
  * Termasuk Auto Close All saat Target Profit Harian tercapai.
  */
 
@@ -55,6 +52,10 @@ function modLabel(id) {
   if (id === 'MOD_SMART_GRID') return 'ZS-X SMART GRID BASKET';
   if (id === 'MOD_GRID_LIMIT') return 'ZS-X GRID LIMIT SCALPER';
   if (id === 'MOD_VWAP_SCALP') return 'ZS-X GOLD VWAP SCALP';
+  if (id === 'MOD_RSI_MARTI') return 'ZS-X RSI MARTI';
+  if (id === 'MOD_TEPOS') return 'ZS-X TEPOS';
+  if (id === 'MOD_GILINGAN') return 'ZS-X GILINGAN';
+  if (id === 'MOD_BINGUNG') return 'ZS-X BINGUNG';
   return 'ZS-X GRID STOP SCALPER';
 }
 
@@ -384,12 +385,68 @@ async function tick() {
         todayProfit += gain;
         balance += gain;
       }
+    } else if (activeModule === 'MOD_RSI_MARTI') {
+      const rm = cfg.params.MOD_RSI_MARTI;
+      pendingCount = 0;
+      const buyPl = openBuy.reduce((s, p) => s + (bid - p.entry) * (p.lot * 100), 0);
+      if (openBuy.length > 0 && (buyPl >= rm.basketTpMoney || Math.random() < 0.4)) {
+        const gain = Math.max(rm.basketTpMoney, Number(buyPl.toFixed(2)));
+        todayProfit += gain;
+        balance += gain;
+        openBuy = [];
+      } else if (openBuy.length < Math.min(4, rm.maxLayersPerSide) && Math.random() < 0.45) {
+        const lot = Math.max(0.01, Math.round(rm.baseLot * Math.pow(rm.lotMultiplier, openBuy.length) * 100) / 100);
+        openBuy.push({ entry: ask, lot });
+      }
+    } else if (activeModule === 'MOD_TEPOS') {
+      const tp = cfg.params.MOD_TEPOS;
+      pendingCount = 0;
+      if (openBuy.length === 0 && openSell.length === 0 && Math.random() < 0.4) {
+        if (Math.random() < 0.5) openBuy.push({ entry: ask, lot: tp.baseLot });
+        else openSell.push({ entry: bid, lot: tp.baseLot });
+      } else if (openBuy.length > 0 && Math.random() < 0.55) {
+        const pnl = Math.random() < 0.65 ? tp.baseLot * 100 * (tp.tpPips * 0.1) : -tp.baseLot * 100 * (tp.slPips * 0.1);
+        todayProfit += pnl;
+        balance += pnl;
+        openBuy.pop();
+      } else if (openSell.length > 0 && Math.random() < 0.55) {
+        const pnl = Math.random() < 0.65 ? tp.baseLot * 100 * (tp.tpPips * 0.1) : -tp.baseLot * 100 * (tp.slPips * 0.1);
+        todayProfit += pnl;
+        balance += pnl;
+        openSell.pop();
+      }
+    } else if (activeModule === 'MOD_GILINGAN') {
+      const g = cfg.params.MOD_GILINGAN;
+      pendingCount = 0;
+      if (openBuy.length === 0) openBuy.push({ entry: ask, lot: g.baseLot });
+      if (g.dualSide && openSell.length === 0) openSell.push({ entry: bid, lot: g.baseLot });
+      if (Math.random() < 0.5) {
+        const gain = Number((g.baseLot * 100 * (g.tpPips * 0.1)).toFixed(2));
+        todayProfit += gain;
+        balance += gain;
+      }
+    } else if (activeModule === 'MOD_BINGUNG') {
+      const b = cfg.params.MOD_BINGUNG;
+      pendingCount = 0;
+      const steps = openBuy.length + openSell.length;
+      if (steps === 0) {
+        openBuy.push({ entry: ask, lot: b.baseLot });
+      } else if (steps < Math.min(3, b.maxRecoverySteps) && Math.random() < 0.45) {
+        const lot = Number(Math.max(0.01, Math.round(b.baseLot * Math.pow(b.recoveryMult, steps) * 100) / 100).toFixed(2));
+        if (steps % 2 === 1) openSell.push({ entry: bid, lot });
+        else openBuy.push({ entry: ask, lot });
+      } else if (Math.random() < 0.55) {
+        todayProfit += b.targetMoney;
+        balance += b.targetMoney;
+        openBuy = [];
+        openSell = [];
+      }
     }
   } catch (err) {
     console.error('[SIM] Tidak bisa terhubung ke server:', err.message);
   }
 }
 
-console.log(`[SIM] Memulai simulator MT5 EA v2.00 (5 Modul) ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator MT5 EA v3.00 (9 Modul) ke ${SERVER_URL} setiap 2.5 detik...`);
 tick();
 setInterval(tick, 2500);

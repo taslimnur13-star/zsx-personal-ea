@@ -80,6 +80,41 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
       if(extraModInfo != "")
          hud += StringFormat("VWAP Live  : %s\n", extraModInfo);
    }
+   else if(t.activeModule == MOD_RSI_MARTI)
+   {
+      hud += StringFormat("RSI Marti  : M%d RSI(%d) <=%.0f/>=%.0f | %.2f x%.2f | Step %.0fp\n",
+                          cfg.rsiMarti.timeframeMinutes, cfg.rsiMarti.rsiPeriod,
+                          cfg.rsiMarti.rsiOversold, cfg.rsiMarti.rsiOverbought,
+                          cfg.rsiMarti.baseLot, cfg.rsiMarti.lotMultiplier, cfg.rsiMarti.stepPips);
+      hud += StringFormat("Marti Prot : Basket +%.1f | CutSisi -%.0f | %s\n",
+                          cfg.rsiMarti.basketTpMoney, cfg.rsiMarti.sideCutLossMoney, extraModInfo);
+   }
+   else if(t.activeModule == MOD_TEPOS)
+   {
+      hud += StringFormat("TEPOS Flat : M%d BB(%d/%.1f) | Lot %.2f | TP %.0fp | SL %.0fp\n",
+                          cfg.tepos.timeframeMinutes, cfg.tepos.bbPeriod, cfg.tepos.bbDeviation,
+                          cfg.tepos.baseLot, cfg.tepos.tpPips, cfg.tepos.slPips);
+      if(extraModInfo != "")
+         hud += StringFormat("TEPOS Live : %s\n", extraModInfo);
+   }
+   else if(t.activeModule == MOD_GILINGAN)
+   {
+      hud += StringFormat("GILINGAN   : Lot %.2f x%.2f | Step %.0fp | TP %.0fp | %s\n",
+                          cfg.gilingan.baseLot, cfg.gilingan.lotMultiplier,
+                          cfg.gilingan.stepPips, cfg.gilingan.tpPips,
+                          cfg.gilingan.dualSide ? "2-Arah" : "1-Arah");
+      hud += StringFormat("Giling Prot: Basket +%.1f | CutSisi -%.0f\n",
+                          cfg.gilingan.basketTpMoney, cfg.gilingan.sideCutLossMoney);
+   }
+   else if(t.activeModule == MOD_BINGUNG)
+   {
+      hud += StringFormat("BINGUNG    : Lot %.2f x%.2f | Zona %.0fp | MaxStep %d | Cut -%.0f\n",
+                          cfg.bingung.baseLot, cfg.bingung.recoveryMult,
+                          cfg.bingung.zonePips, cfg.bingung.maxRecoverySteps,
+                          cfg.bingung.maxCycleLossMoney);
+      if(extraModInfo != "")
+         hud += StringFormat("Recovery   : %s\n", extraModInfo);
+   }
    hud += "----------------------------------------\n";
    hud += StringFormat("Jadwal     : %s\n", schedText);
    hud += StringFormat("EquityGuard: %s\n", guardText);

@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
 //|           ZS-X Personal Multi-Module Master EA for MT5           |
-//| 01: Grid Stop | 02: EMA | 03: Smart Grid | 04: Limit | 05: VWAP  |
+//| 01-05 Core + 06 RSI Marti | 07 Tepos | 08 Gilingan | 09 Bingung  |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "2.00"
-#property description "Master EA 5-Modul (01 Grid Stop, 02 EMA Scalper, 03 Smart Grid Basket, 04 Grid Limit, 05 Gold VWAP Scalp M5) dengan Auto Close All Target Harian."
+#property version   "3.00"
+#property description "Master EA 9-Modul (01 Grid Stop, 02 EMA, 03 Smart Grid, 04 Grid Limit, 05 VWAP Scalp, 06 RSI Marti, 07 Tepos, 08 Gilingan, 09 Bingung) dengan Auto Close All Target Harian."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -17,6 +17,10 @@
 #include "modules/ZSX_ModSmartGrid.mqh"
 #include "modules/ZSX_ModGridLimit.mqh"
 #include "modules/ZSX_ModVwapScalp.mqh"
+#include "modules/ZSX_ModRsiMarti.mqh"
+#include "modules/ZSX_ModTepos.mqh"
+#include "modules/ZSX_ModGilingan.mqh"
+#include "modules/ZSX_ModBingung.mqh"
 #include "modules/ZSX_Hud.mqh"
 
 //--- 1. Koneksi Web Dashboard
@@ -129,6 +133,60 @@ input bool   InpVwUseSess           = true;  // Filter Sesi Entry London + NY (G
 input int    InpVwSessStartGmt      = 7;     // Jam Mulai Entry GMT (default 7 = 14:00 WIB)
 input int    InpVwSessEndGmt        = 20;    // Jam Selesai Entry GMT (default 20 = 03:00 WIB)
 
+//--- 8. Modul 06: ZS-X RSI MARTI (RSI Oversold/Overbought + Martingale Halus + Basket TP)
+input group "=== 8. MODUL 06: ZS-X RSI MARTI ==="
+input double InpRmBaseLot           = 0.01;  // Lot Layer 1 (default 0.01)
+input double InpRmLotMult           = 1.40;  // Pengali Lot Martingale Halus (default 1.4)
+input double InpRmMaxLot            = 2.00;  // Batas Maksimal Lot per Order
+input int    InpRmTfMin             = 5;     // Timeframe RSI (1, 5, 15, 30, 60)
+input int    InpRmRsiPeriod         = 14;    // Periode RSI
+input double InpRmRsiOversold       = 30.0;  // Level BUY saat RSI <= (default 30)
+input double InpRmRsiOverbought     = 70.0;  // Level SELL saat RSI >= (default 70)
+input double InpRmStepPips          = 15.0;  // Jarak Averaging Martingale (Pips, 15p = 1.50 Gold)
+input int    InpRmMaxLayers         = 8;     // Maksimal Layer Aktif per Sisi
+input double InpRmBasketTpMoney     = 5.0;   // Basket TP per Sisi (mata uang akun, default +5.0)
+input double InpRmSideCutLossMoney  = 500.0; // Cut Loss per Sisi (0 = OFF, tutup sisi minus saja)
+input int    InpRmCooldownSec       = 10;    // Jeda Detik Setelah Basket TP / Cut Loss
+
+//--- 9. Modul 07: ZS-X TEPOS (Scalper Tipis Lot Flat / Bollinger Sideways — Tanpa Martingale)
+input group "=== 9. MODUL 07: ZS-X TEPOS ==="
+input double InpTpBaseLot           = 0.02;  // Lot Flat (Tanpa Martingale)
+input int    InpTpTfMin             = 5;     // Timeframe Bollinger Bands (1, 5, 15, 30, 60)
+input int    InpTpBbPeriod          = 20;    // Periode Bollinger Bands
+input double InpTpBbDev             = 2.0;   // Deviasi Bollinger Bands
+input double InpTpTpPips            = 8.0;   // Take Profit Tipis (Pips, 8p = 0.80 Gold)
+input double InpTpSlPips            = 12.0;  // Hard Stop Loss Ketat di Broker (Pips, 0 = OFF)
+input double InpTpTrailTrigPips     = 5.0;   // Geser SL ke Breakeven saat Profit >= X Pips (0 = OFF)
+input int    InpTpMaxOpenSide       = 2;     // Maksimal Posisi Tipis Terbuka per Sisi
+input double InpTpMinStepPips       = 10.0;  // Jarak Minimal Antar Entry jika Buka Posisi ke-2
+input int    InpTpCooldownSec       = 15;    // Jeda Detik Antar Entry Baru
+
+//--- 10. Modul 08: ZS-X GILINGAN (Dual-Side Grinder Agresif + TP Cepat)
+input group "=== 10. MODUL 08: ZS-X GILINGAN ==="
+input double InpGlnBaseLot          = 0.01;  // Lot Awal per Sisi
+input double InpGlnLotMult          = 1.20;  // Pengali Lot Layer (1.0 = flat, 1.2 = halus)
+input double InpGlnMaxLot           = 1.00;  // Batas Maksimal Lot per Order
+input double InpGlnStepPips         = 10.0;  // Jarak Tambah Layer (Pips, 10p = 1.00 Gold)
+input double InpGlnTpPips           = 6.0;   // TP Cepat per Tiket (Pips, 6p = 0.60 Gold)
+input int    InpGlnMaxLayers        = 10;    // Maksimal Layer Aktif per Sisi
+input double InpGlnBasketTpMoney    = 8.0;   // Basket TP Serentak saat >=2 Layer Net Profit (0 = OFF)
+input double InpGlnSideCutLossMoney = 500.0; // Cut Loss per Sisi (tutup sisi minus saja, 0 = OFF)
+input bool   InpGlnDualSide         = true;  // Giling 2 Arah BUY & SELL Bersamaan (false = searah EMA)
+input int    InpGlnCooldownSec      = 3;     // Jeda Detik Setelah Basket TP / Cut Loss
+
+//--- 11. Modul 09: ZS-X BINGUNG (Hedging & Zone Recovery untuk Market Galau)
+input group "=== 11. MODUL 09: ZS-X BINGUNG ==="
+input double InpBngBaseLot          = 0.01;  // Lot Posisi Awal Step 1
+input double InpBngRecoveryMult     = 1.50;  // Pengali Lot Tiap Balik Arah / Hedge
+input double InpBngMaxLot           = 2.00;  // Batas Maksimal Lot per Order
+input double InpBngZonePips         = 15.0;  // Lebar Zona Balik Arah / Hedge (Pips, 15p = 1.50 Gold)
+input double InpBngTpPips           = 10.0;  // Target TP Cepat saat Step 1 (Pips, 0 = pakai Target Uang)
+input double InpBngTargetMoney      = 5.0;   // Net Profit Target Penutup Semua Kaki Recovery
+input int    InpBngMaxSteps         = 6;     // Maksimal Step Recovery Bolak-Balik
+input double InpBngMaxCycleLoss     = 500.0; // Cut Loss Total Siklus Gabungan (0 = OFF)
+input int    InpBngEmaPeriod        = 20;    // Periode EMA M5 Penentu Arah Step 1
+input int    InpBngCooldownSec      = 10;    // Jeda Detik Setelah Siklus Selesai / Cut Loss
+
 //--- Global Objects & State
 CTrade           g_trade;
 CModGridScalper  g_modGrid;
@@ -136,6 +194,10 @@ CModEmaScalper   g_modEma;
 CModSmartGrid    g_modSmartGrid;
 CModGridLimit    g_modGridLimit;
 CModVwapScalp    g_modVwapScalp;
+CModRsiMarti     g_modRsiMarti;
+CModTepos        g_modTepos;
+CModGilingan     g_modGilingan;
+CModBingung      g_modBingung;
 
 ZSXRemoteConfig  g_cfg;
 ZSXTelemetry     g_tel;
@@ -266,6 +328,52 @@ void LoadDefaultConfigFromInputs()
    g_cfg.vwapScalp.sessStartHourGMT  = InpVwSessStartGmt;
    g_cfg.vwapScalp.sessEndHourGMT    = InpVwSessEndGmt;
 
+   g_cfg.rsiMarti.baseLot            = InpRmBaseLot;
+   g_cfg.rsiMarti.lotMultiplier      = InpRmLotMult;
+   g_cfg.rsiMarti.maxLot             = InpRmMaxLot;
+   g_cfg.rsiMarti.timeframeMinutes   = InpRmTfMin;
+   g_cfg.rsiMarti.rsiPeriod          = InpRmRsiPeriod;
+   g_cfg.rsiMarti.rsiOversold        = InpRmRsiOversold;
+   g_cfg.rsiMarti.rsiOverbought      = InpRmRsiOverbought;
+   g_cfg.rsiMarti.stepPips           = InpRmStepPips;
+   g_cfg.rsiMarti.maxLayersPerSide   = InpRmMaxLayers;
+   g_cfg.rsiMarti.basketTpMoney      = InpRmBasketTpMoney;
+   g_cfg.rsiMarti.sideCutLossMoney   = InpRmSideCutLossMoney;
+   g_cfg.rsiMarti.cooldownSec        = InpRmCooldownSec;
+
+   g_cfg.tepos.baseLot               = InpTpBaseLot;
+   g_cfg.tepos.timeframeMinutes      = InpTpTfMin;
+   g_cfg.tepos.bbPeriod              = InpTpBbPeriod;
+   g_cfg.tepos.bbDeviation           = InpTpBbDev;
+   g_cfg.tepos.tpPips                = InpTpTpPips;
+   g_cfg.tepos.slPips                = InpTpSlPips;
+   g_cfg.tepos.trailTriggerPips      = InpTpTrailTrigPips;
+   g_cfg.tepos.maxOpenPerSide        = InpTpMaxOpenSide;
+   g_cfg.tepos.minStepPips           = InpTpMinStepPips;
+   g_cfg.tepos.cooldownSec           = InpTpCooldownSec;
+
+   g_cfg.gilingan.baseLot            = InpGlnBaseLot;
+   g_cfg.gilingan.lotMultiplier      = InpGlnLotMult;
+   g_cfg.gilingan.maxLot             = InpGlnMaxLot;
+   g_cfg.gilingan.stepPips           = InpGlnStepPips;
+   g_cfg.gilingan.tpPips             = InpGlnTpPips;
+   g_cfg.gilingan.maxLayersPerSide   = InpGlnMaxLayers;
+   g_cfg.gilingan.basketTpMoney      = InpGlnBasketTpMoney;
+   g_cfg.gilingan.sideCutLossMoney   = InpGlnSideCutLossMoney;
+   g_cfg.gilingan.dualSide           = InpGlnDualSide;
+   g_cfg.gilingan.cooldownSec        = InpGlnCooldownSec;
+
+   g_cfg.bingung.baseLot             = InpBngBaseLot;
+   g_cfg.bingung.recoveryMult        = InpBngRecoveryMult;
+   g_cfg.bingung.maxLot              = InpBngMaxLot;
+   g_cfg.bingung.zonePips            = InpBngZonePips;
+   g_cfg.bingung.tpPips              = InpBngTpPips;
+   g_cfg.bingung.targetMoney         = InpBngTargetMoney;
+   g_cfg.bingung.maxRecoverySteps    = InpBngMaxSteps;
+   g_cfg.bingung.maxCycleLossMoney   = InpBngMaxCycleLoss;
+   g_cfg.bingung.emaPeriod           = InpBngEmaPeriod;
+   g_cfg.bingung.cooldownSec         = InpBngCooldownSec;
+
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
 }
@@ -356,7 +464,11 @@ void RenderHud()
    g_tel.trimProfitPool       = g_trimProfitPool;
    if(MQLInfoInteger(MQL_TESTER) && !MQLInfoInteger(MQL_VISUAL_MODE))
       return;
-   string extraMod = (g_activeModule == MOD_VWAP_SCALP) ? g_modVwapScalp.GetHudLine() : "";
+   string extraMod = "";
+   if(g_activeModule == MOD_VWAP_SCALP)     extraMod = g_modVwapScalp.GetHudLine();
+   else if(g_activeModule == MOD_RSI_MARTI) extraMod = g_modRsiMarti.GetHudLine();
+   else if(g_activeModule == MOD_TEPOS)     extraMod = g_modTepos.GetHudLine();
+   else if(g_activeModule == MOD_BINGUNG)   extraMod = g_modBingung.GetHudLine();
    ZSX_UpdateHud(g_tel, g_cfg, extraMod);
 }
 
@@ -375,6 +487,14 @@ void ExecuteActiveModule(const bool manageOnly, const bool spreadOk)
       g_modGridLimit.OnTick(g_trade, g_cfg.gridLimit, manageOnly, spreadOk, g_trimProfitPool);
    else if(g_activeModule == MOD_VWAP_SCALP)
       g_modVwapScalp.OnTick(g_trade, g_cfg.vwapScalp, manageOnly, spreadOk);
+   else if(g_activeModule == MOD_RSI_MARTI)
+      g_modRsiMarti.OnTick(g_trade, g_cfg.rsiMarti, manageOnly, spreadOk);
+   else if(g_activeModule == MOD_TEPOS)
+      g_modTepos.OnTick(g_trade, g_cfg.tepos, manageOnly, spreadOk);
+   else if(g_activeModule == MOD_GILINGAN)
+      g_modGilingan.OnTick(g_trade, g_cfg.gilingan, manageOnly, spreadOk);
+   else if(g_activeModule == MOD_BINGUNG)
+      g_modBingung.OnTick(g_trade, g_cfg.bingung, manageOnly, spreadOk);
 }
 
 //+------------------------------------------------------------------+
@@ -414,11 +534,7 @@ int OnInit()
    if(!MQLInfoInteger(MQL_TESTER) && GlobalVariableCheck(g_gvModuleKey))
    {
       int savedMod = (int)GlobalVariableGet(g_gvModuleKey);
-      if(savedMod == (int)MOD_GRID_SCALPER ||
-         savedMod == (int)MOD_EMA_SCALPER ||
-         savedMod == (int)MOD_SMART_GRID ||
-         savedMod == (int)MOD_GRID_LIMIT ||
-         savedMod == (int)MOD_VWAP_SCALP)
+      if(savedMod >= (int)MOD_GRID_SCALPER && savedMod <= (int)MOD_BINGUNG)
       {
          g_activeModule     = (ENUM_ZSX_MODULE)savedMod;
          g_cfg.targetModule = g_activeModule;
@@ -450,6 +566,10 @@ int OnInit()
    g_modSmartGrid.Init(_Symbol, InpMagicNumber);
    g_modGridLimit.Init(_Symbol, InpMagicNumber);
    g_modVwapScalp.Init(_Symbol, InpMagicNumber);
+   g_modRsiMarti.Init(_Symbol, InpMagicNumber);
+   g_modTepos.Init(_Symbol, InpMagicNumber);
+   g_modGilingan.Init(_Symbol, InpMagicNumber);
+   g_modBingung.Init(_Symbol, InpMagicNumber);
 
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
    g_tel.lastSyncTime   = 0;
@@ -470,7 +590,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v2.00 aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v3.00 (9 Modul) aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -484,6 +604,10 @@ void OnDeinit(const int reason)
    g_modEma.Deinit();
    g_modSmartGrid.Deinit();
    g_modVwapScalp.Deinit();
+   g_modRsiMarti.Deinit();
+   g_modTepos.Deinit();
+   g_modGilingan.Deinit();
+   g_modBingung.Deinit();
    Comment("");
 }
 

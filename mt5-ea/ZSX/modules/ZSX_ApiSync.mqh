@@ -100,7 +100,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(endStr != "")   ZSX_ParseHHMM(endStr, cfg.schedule.endHour, cfg.schedule.endMinute);
    }
 
-   // Module params (01 Grid Stop, 02 EMA, 03 Smart Grid, 04 Grid Limit, 05 Gold VWAP Scalp)
+   // Module params (9 Modul: 01 Grid Stop .. 09 Bingung)
    string paramsObj = ZSX_JsonGetObject(cfgObj, "params");
    if(paramsObj != "")
    {
@@ -199,6 +199,68 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.vwapScalp.useSessionFilter = ZSX_JsonGetBool(vwObj, "useSessionFilter", cfg.vwapScalp.useSessionFilter);
          cfg.vwapScalp.sessStartHourGMT = ZSX_JsonGetInt(vwObj, "sessStartHourGMT", cfg.vwapScalp.sessStartHourGMT);
          cfg.vwapScalp.sessEndHourGMT   = ZSX_JsonGetInt(vwObj, "sessEndHourGMT", cfg.vwapScalp.sessEndHourGMT);
+      }
+
+      string rmObj = ZSX_JsonGetObject(paramsObj, "MOD_RSI_MARTI");
+      if(rmObj != "")
+      {
+         cfg.rsiMarti.baseLot          = ZSX_JsonGetDouble(rmObj, "baseLot", cfg.rsiMarti.baseLot);
+         cfg.rsiMarti.lotMultiplier    = ZSX_JsonGetDouble(rmObj, "lotMultiplier", cfg.rsiMarti.lotMultiplier);
+         cfg.rsiMarti.maxLot           = ZSX_JsonGetDouble(rmObj, "maxLot", cfg.rsiMarti.maxLot);
+         cfg.rsiMarti.timeframeMinutes = ZSX_JsonGetInt(rmObj, "timeframeMinutes", cfg.rsiMarti.timeframeMinutes);
+         cfg.rsiMarti.rsiPeriod        = ZSX_JsonGetInt(rmObj, "rsiPeriod", cfg.rsiMarti.rsiPeriod);
+         cfg.rsiMarti.rsiOversold      = ZSX_JsonGetDouble(rmObj, "rsiOversold", cfg.rsiMarti.rsiOversold);
+         cfg.rsiMarti.rsiOverbought    = ZSX_JsonGetDouble(rmObj, "rsiOverbought", cfg.rsiMarti.rsiOverbought);
+         cfg.rsiMarti.stepPips         = ZSX_JsonGetDouble(rmObj, "stepPips", cfg.rsiMarti.stepPips);
+         cfg.rsiMarti.maxLayersPerSide = ZSX_JsonGetInt(rmObj, "maxLayersPerSide", cfg.rsiMarti.maxLayersPerSide);
+         cfg.rsiMarti.basketTpMoney    = ZSX_JsonGetDouble(rmObj, "basketTpMoney", cfg.rsiMarti.basketTpMoney);
+         cfg.rsiMarti.sideCutLossMoney = ZSX_JsonGetDouble(rmObj, "sideCutLossMoney", cfg.rsiMarti.sideCutLossMoney);
+         cfg.rsiMarti.cooldownSec      = ZSX_JsonGetInt(rmObj, "cooldownSec", cfg.rsiMarti.cooldownSec);
+      }
+
+      string tpObj = ZSX_JsonGetObject(paramsObj, "MOD_TEPOS");
+      if(tpObj != "")
+      {
+         cfg.tepos.baseLot          = ZSX_JsonGetDouble(tpObj, "baseLot", cfg.tepos.baseLot);
+         cfg.tepos.timeframeMinutes = ZSX_JsonGetInt(tpObj, "timeframeMinutes", cfg.tepos.timeframeMinutes);
+         cfg.tepos.bbPeriod         = ZSX_JsonGetInt(tpObj, "bbPeriod", cfg.tepos.bbPeriod);
+         cfg.tepos.bbDeviation      = ZSX_JsonGetDouble(tpObj, "bbDeviation", cfg.tepos.bbDeviation);
+         cfg.tepos.tpPips           = ZSX_JsonGetDouble(tpObj, "tpPips", cfg.tepos.tpPips);
+         cfg.tepos.slPips           = ZSX_JsonGetDouble(tpObj, "slPips", cfg.tepos.slPips);
+         cfg.tepos.trailTriggerPips = ZSX_JsonGetDouble(tpObj, "trailTriggerPips", cfg.tepos.trailTriggerPips);
+         cfg.tepos.maxOpenPerSide   = ZSX_JsonGetInt(tpObj, "maxOpenPerSide", cfg.tepos.maxOpenPerSide);
+         cfg.tepos.minStepPips      = ZSX_JsonGetDouble(tpObj, "minStepPips", cfg.tepos.minStepPips);
+         cfg.tepos.cooldownSec      = ZSX_JsonGetInt(tpObj, "cooldownSec", cfg.tepos.cooldownSec);
+      }
+
+      string glnObj = ZSX_JsonGetObject(paramsObj, "MOD_GILINGAN");
+      if(glnObj != "")
+      {
+         cfg.gilingan.baseLot          = ZSX_JsonGetDouble(glnObj, "baseLot", cfg.gilingan.baseLot);
+         cfg.gilingan.lotMultiplier    = ZSX_JsonGetDouble(glnObj, "lotMultiplier", cfg.gilingan.lotMultiplier);
+         cfg.gilingan.maxLot           = ZSX_JsonGetDouble(glnObj, "maxLot", cfg.gilingan.maxLot);
+         cfg.gilingan.stepPips         = ZSX_JsonGetDouble(glnObj, "stepPips", cfg.gilingan.stepPips);
+         cfg.gilingan.tpPips           = ZSX_JsonGetDouble(glnObj, "tpPips", cfg.gilingan.tpPips);
+         cfg.gilingan.maxLayersPerSide = ZSX_JsonGetInt(glnObj, "maxLayersPerSide", cfg.gilingan.maxLayersPerSide);
+         cfg.gilingan.basketTpMoney    = ZSX_JsonGetDouble(glnObj, "basketTpMoney", cfg.gilingan.basketTpMoney);
+         cfg.gilingan.sideCutLossMoney = ZSX_JsonGetDouble(glnObj, "sideCutLossMoney", cfg.gilingan.sideCutLossMoney);
+         cfg.gilingan.dualSide         = ZSX_JsonGetBool(glnObj, "dualSide", cfg.gilingan.dualSide);
+         cfg.gilingan.cooldownSec      = ZSX_JsonGetInt(glnObj, "cooldownSec", cfg.gilingan.cooldownSec);
+      }
+
+      string bngObj = ZSX_JsonGetObject(paramsObj, "MOD_BINGUNG");
+      if(bngObj != "")
+      {
+         cfg.bingung.baseLot           = ZSX_JsonGetDouble(bngObj, "baseLot", cfg.bingung.baseLot);
+         cfg.bingung.recoveryMult      = ZSX_JsonGetDouble(bngObj, "recoveryMult", cfg.bingung.recoveryMult);
+         cfg.bingung.maxLot            = ZSX_JsonGetDouble(bngObj, "maxLot", cfg.bingung.maxLot);
+         cfg.bingung.zonePips          = ZSX_JsonGetDouble(bngObj, "zonePips", cfg.bingung.zonePips);
+         cfg.bingung.tpPips            = ZSX_JsonGetDouble(bngObj, "tpPips", cfg.bingung.tpPips);
+         cfg.bingung.targetMoney       = ZSX_JsonGetDouble(bngObj, "targetMoney", cfg.bingung.targetMoney);
+         cfg.bingung.maxRecoverySteps  = ZSX_JsonGetInt(bngObj, "maxRecoverySteps", cfg.bingung.maxRecoverySteps);
+         cfg.bingung.maxCycleLossMoney = ZSX_JsonGetDouble(bngObj, "maxCycleLossMoney", cfg.bingung.maxCycleLossMoney);
+         cfg.bingung.emaPeriod         = ZSX_JsonGetInt(bngObj, "emaPeriod", cfg.bingung.emaPeriod);
+         cfg.bingung.cooldownSec       = ZSX_JsonGetInt(bngObj, "cooldownSec", cfg.bingung.cooldownSec);
       }
    }
 

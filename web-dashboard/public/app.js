@@ -155,6 +155,22 @@ function summarizeActiveParams(modId, cfg) {
     const htfText = vw.htfMinutes >= 60 ? `H${vw.htfMinutes / 60}` : `M${vw.htfMinutes}`;
     return `${lotText} • M${vw.execTimeframeMin}/${htfText} VWAP • RSI ${vw.rsiBuyLevel}/${vw.rsiSellLevel} • SL ${vw.slAtrMult}xATR • TP ${vw.tp1R}R/${vw.tp2R}R`;
   }
+  if (modId === 'MOD_RSI_MARTI') {
+    const rm = cfg.params.MOD_RSI_MARTI;
+    return `Lot ${rm.baseLot} (x${rm.lotMultiplier}) • M${rm.timeframeMinutes} RSI(${rm.rsiPeriod}) ${rm.rsiOversold}/${rm.rsiOverbought} • Step ${rm.stepPips}p • Bsk +${rm.basketTpMoney}`;
+  }
+  if (modId === 'MOD_TEPOS') {
+    const tp = cfg.params.MOD_TEPOS;
+    return `Lot Flat ${tp.baseLot} • M${tp.timeframeMinutes} BB(${tp.bbPeriod}/${tp.bbDeviation}) • TP ${tp.tpPips}p • SL ${tp.slPips > 0 ? tp.slPips + 'p' : 'OFF'} • BE ${tp.trailTriggerPips}p`;
+  }
+  if (modId === 'MOD_GILINGAN') {
+    const g = cfg.params.MOD_GILINGAN;
+    return `Lot ${g.baseLot} (x${g.lotMultiplier}) • Step ${g.stepPips}p • TP ${g.tpPips}p • Bsk +${g.basketTpMoney} • Cut -${g.sideCutLossMoney}`;
+  }
+  if (modId === 'MOD_BINGUNG') {
+    const b = cfg.params.MOD_BINGUNG;
+    return `Lot ${b.baseLot} (x${b.recoveryMult}) • Zona ${b.zonePips}p • Max ${b.maxRecoverySteps} Step • TP +${b.targetMoney} • Cut -${b.maxCycleLossMoney}`;
+  }
   const g = cfg.params.MOD_GRID_SCALPER;
   const ladder = formatLotLadder(g.baseLot, g.lotStep, g.layersPerSide);
   return `Lot ${ladder} • Jarak ${g.stepPips}p • TP +${g.tpAfterLastPips}p • SL ${g.slPips > 0 ? g.slPips + 'p' : 'OFF'}`;
@@ -780,6 +796,356 @@ function openTuneModal() {
             }
           }
         }, 'Parameter Gold VWAP Scalp M5 diperbarui!');
+        closeModal();
+      };
+    });
+  } else if (activeModId === 'MOD_RSI_MARTI') {
+    const rm = cfg.params.MOD_RSI_MARTI;
+    const currency = currentState.telemetry?.accountCurrency || 'USC';
+    const lotCurve = formatSmartGridCurve(rm.baseLot, rm.lotMultiplier, 6);
+    openModal('TUNE • ZS-X RSI MARTI', `
+      <form id="tune-form" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">LOT AWAL (LAYER 1)</label>
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${rm.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">MULTIPLIER MARTI</label>
+            <input type="number" step="0.05" min="1.0" max="3.0" class="input-dark" name="lotMultiplier" value="${rm.lotMultiplier}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX LOT / ORDER</label>
+            <input type="number" step="0.1" min="0.01" max="50" class="input-dark" name="maxLot" value="${rm.maxLot}" required />
+          </div>
+          <div>
+            <label class="field-label">TIMEFRAME RSI</label>
+            <select class="select-dark" name="timeframeMinutes">
+              ${[1, 5, 15, 30, 60].map((tf) => `<option value="${tf}" ${rm.timeframeMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="field-label">PERIODE RSI</label>
+            <input type="number" step="1" min="2" max="100" class="input-dark" name="rsiPeriod" value="${rm.rsiPeriod}" required />
+          </div>
+          <div>
+            <label class="field-label">STEP MARTI (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="stepPips" value="${rm.stepPips}" required />
+          </div>
+          <div>
+            <label class="field-label">RSI BUY (&le; OVERSOLD)</label>
+            <input type="number" step="1" min="5" max="49" class="input-dark" name="rsiOversold" value="${rm.rsiOversold}" required />
+          </div>
+          <div>
+            <label class="field-label">RSI SELL (&ge; OVERBOUGHT)</label>
+            <input type="number" step="1" min="51" max="95" class="input-dark" name="rsiOverbought" value="${rm.rsiOverbought}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX LAYER / SISI</label>
+            <input type="number" step="1" min="1" max="25" class="input-dark" name="maxLayersPerSide" value="${rm.maxLayersPerSide}" required />
+          </div>
+          <div>
+            <label class="field-label">BASKET TP (${currency})</label>
+            <input type="number" step="1" min="0.1" class="input-dark" name="basketTpMoney" value="${rm.basketTpMoney}" required />
+          </div>
+          <div>
+            <label class="field-label">CUT LOSS SISI (${currency})</label>
+            <input type="number" step="50" min="0" class="input-dark" name="sideCutLossMoney" value="${rm.sideCutLossMoney}" required />
+          </div>
+          <div>
+            <label class="field-label">COOLDOWN (DTK)</label>
+            <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${rm.cooldownSec}" required />
+          </div>
+        </div>
+        <div>
+          <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
+          <input type="number" step="10" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+        </div>
+        <p class="helper-note">
+          <strong>Kurva Lot 6 Layer:</strong> ${lotCurve}. Entry BUY saat RSI &le; <strong>${rm.rsiOversold}</strong>, SELL saat RSI &ge; <strong>${rm.rsiOverbought}</strong>. Sesuaikan Basket TP &amp; Cut Sisi dengan mata uang akun (<strong>${currency}</strong>).
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_RSI_MARTI: {
+              baseLot: Number(f.get('baseLot')),
+              lotMultiplier: Number(f.get('lotMultiplier')),
+              maxLot: Number(f.get('maxLot')),
+              timeframeMinutes: Number(f.get('timeframeMinutes')),
+              rsiPeriod: Number(f.get('rsiPeriod')),
+              rsiOversold: Number(f.get('rsiOversold')),
+              rsiOverbought: Number(f.get('rsiOverbought')),
+              stepPips: Number(f.get('stepPips')),
+              maxLayersPerSide: Number(f.get('maxLayersPerSide')),
+              basketTpMoney: Number(f.get('basketTpMoney')),
+              sideCutLossMoney: Number(f.get('sideCutLossMoney')),
+              cooldownSec: Number(f.get('cooldownSec'))
+            }
+          }
+        }, 'Parameter ZS-X RSI MARTI diperbarui!');
+        closeModal();
+      };
+    });
+  } else if (activeModId === 'MOD_TEPOS') {
+    const tp = cfg.params.MOD_TEPOS;
+    openModal('TUNE • ZS-X TEPOS', `
+      <form id="tune-form" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">LOT FLAT (NO MARTI)</label>
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${tp.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">TIMEFRAME BB</label>
+            <select class="select-dark" name="timeframeMinutes">
+              ${[1, 5, 15, 30, 60].map((tf) => `<option value="${tf}" ${tp.timeframeMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="field-label">PERIODE BOLLINGER</label>
+            <input type="number" step="1" min="5" max="200" class="input-dark" name="bbPeriod" value="${tp.bbPeriod}" required />
+          </div>
+          <div>
+            <label class="field-label">DEVIASI BB</label>
+            <input type="number" step="0.1" min="0.5" max="5" class="input-dark" name="bbDeviation" value="${tp.bbDeviation}" required />
+          </div>
+          <div>
+            <label class="field-label">TP TIPIS (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="tpPips" value="${tp.tpPips}" required />
+          </div>
+          <div>
+            <label class="field-label">HARD SL KETAT (PIPS, 0=OFF)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="slPips" value="${tp.slPips}" required />
+          </div>
+          <div>
+            <label class="field-label">BREAKEVEN TRIGGER (PIPS)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="trailTriggerPips" value="${tp.trailTriggerPips}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX POSISI / SISI</label>
+            <input type="number" step="1" min="1" max="10" class="input-dark" name="maxOpenPerSide" value="${tp.maxOpenPerSide}" required />
+          </div>
+          <div>
+            <label class="field-label">JARAK MIN ENTRY (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="minStepPips" value="${tp.minStepPips}" required />
+          </div>
+          <div>
+            <label class="field-label">COOLDOWN ENTRY (DTK)</label>
+            <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${tp.cooldownSec}" required />
+          </div>
+        </div>
+        <div>
+          <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
+          <input type="number" step="10" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+        </div>
+        <p class="helper-note">
+          <strong>Scalper Tipis Tanpa Martingale:</strong> entry pantulan Lower/Upper Bollinger Band dengan <strong>Lot Flat ${tp.baseLot}</strong>, Hard TP <strong>${tp.tpPips} pips</strong>, Hard SL <strong>${tp.slPips} pips</strong>, dan otomatis geser SL ke Breakeven setelah profit <strong>+${tp.trailTriggerPips} pips</strong>.
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_TEPOS: {
+              baseLot: Number(f.get('baseLot')),
+              timeframeMinutes: Number(f.get('timeframeMinutes')),
+              bbPeriod: Number(f.get('bbPeriod')),
+              bbDeviation: Number(f.get('bbDeviation')),
+              tpPips: Number(f.get('tpPips')),
+              slPips: Number(f.get('slPips')),
+              trailTriggerPips: Number(f.get('trailTriggerPips')),
+              maxOpenPerSide: Number(f.get('maxOpenPerSide')),
+              minStepPips: Number(f.get('minStepPips')),
+              cooldownSec: Number(f.get('cooldownSec'))
+            }
+          }
+        }, 'Parameter ZS-X TEPOS diperbarui!');
+        closeModal();
+      };
+    });
+  } else if (activeModId === 'MOD_GILINGAN') {
+    const g = cfg.params.MOD_GILINGAN;
+    const currency = currentState.telemetry?.accountCurrency || 'USC';
+    openModal('TUNE • ZS-X GILINGAN', `
+      <form id="tune-form" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">LOT AWAL / SISI</label>
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${g.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">MULTIPLIER (1.0=FLAT)</label>
+            <input type="number" step="0.05" min="1.0" max="3.0" class="input-dark" name="lotMultiplier" value="${g.lotMultiplier}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX LOT / ORDER</label>
+            <input type="number" step="0.1" min="0.01" max="50" class="input-dark" name="maxLot" value="${g.maxLot}" required />
+          </div>
+          <div>
+            <label class="field-label">STEP LAYER (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="stepPips" value="${g.stepPips}" required />
+          </div>
+          <div>
+            <label class="field-label">TP CEPAT / TIKET (PIPS)</label>
+            <input type="number" step="1" min="1" max="500" class="input-dark" name="tpPips" value="${g.tpPips}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX LAYER / SISI</label>
+            <input type="number" step="1" min="1" max="30" class="input-dark" name="maxLayersPerSide" value="${g.maxLayersPerSide}" required />
+          </div>
+          <div>
+            <label class="field-label">BASKET TP &ge;2L (${currency})</label>
+            <input type="number" step="1" min="0" class="input-dark" name="basketTpMoney" value="${g.basketTpMoney}" required />
+          </div>
+          <div>
+            <label class="field-label">CUT LOSS SISI (${currency})</label>
+            <input type="number" step="50" min="0" class="input-dark" name="sideCutLossMoney" value="${g.sideCutLossMoney}" required />
+          </div>
+          <div>
+            <label class="field-label">COOLDOWN (DTK)</label>
+            <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${g.cooldownSec}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
+            <input type="number" step="10" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+          </div>
+        </div>
+        <label class="toggle-row">
+          <span>Giling 2 Arah (BUY &amp; SELL Bersamaan; OFF = Searah EMA)</span>
+          <input type="checkbox" name="dualSide" ${g.dualSide ? 'checked' : ''} />
+        </label>
+        <p class="helper-note">
+          <strong>Mesin Gilingan:</strong> buka BUY &amp; SELL instan dengan TP cepat <strong>${g.tpPips} pips</strong> (begitu TP langsung buka lagi). Sesuaikan Basket TP &amp; Cut Sisi dengan mata uang akun (<strong>${currency}</strong>).
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_GILINGAN: {
+              baseLot: Number(f.get('baseLot')),
+              lotMultiplier: Number(f.get('lotMultiplier')),
+              maxLot: Number(f.get('maxLot')),
+              stepPips: Number(f.get('stepPips')),
+              tpPips: Number(f.get('tpPips')),
+              maxLayersPerSide: Number(f.get('maxLayersPerSide')),
+              basketTpMoney: Number(f.get('basketTpMoney')),
+              sideCutLossMoney: Number(f.get('sideCutLossMoney')),
+              dualSide: Boolean(f.get('dualSide')),
+              cooldownSec: Number(f.get('cooldownSec'))
+            }
+          }
+        }, 'Parameter ZS-X GILINGAN diperbarui!');
+        closeModal();
+      };
+    });
+  } else if (activeModId === 'MOD_BINGUNG') {
+    const b = cfg.params.MOD_BINGUNG;
+    const currency = currentState.telemetry?.accountCurrency || 'USC';
+    openModal('TUNE • ZS-X BINGUNG', `
+      <form id="tune-form" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">LOT AWAL (STEP 1)</label>
+            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${b.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">PENGALI HEDGE / RECOVERY</label>
+            <input type="number" step="0.05" min="1.1" max="3.0" class="input-dark" name="recoveryMult" value="${b.recoveryMult}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX LOT / ORDER</label>
+            <input type="number" step="0.1" min="0.01" max="50" class="input-dark" name="maxLot" value="${b.maxLot}" required />
+          </div>
+          <div>
+            <label class="field-label">LEBAR ZONA HEDGE (PIPS)</label>
+            <input type="number" step="1" min="2" max="500" class="input-dark" name="zonePips" value="${b.zonePips}" required />
+          </div>
+          <div>
+            <label class="field-label">TP STEP 1 (PIPS, 0=UANG)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="tpPips" value="${b.tpPips}" required />
+          </div>
+          <div>
+            <label class="field-label">TARGET RECOVERY (${currency})</label>
+            <input type="number" step="1" min="0.1" class="input-dark" name="targetMoney" value="${b.targetMoney}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX STEP BOLAK-BALIK</label>
+            <input type="number" step="1" min="2" max="12" class="input-dark" name="maxRecoverySteps" value="${b.maxRecoverySteps}" required />
+          </div>
+          <div>
+            <label class="field-label">CUT LOSS SIKLUS (${currency})</label>
+            <input type="number" step="50" min="0" class="input-dark" name="maxCycleLossMoney" value="${b.maxCycleLossMoney}" required />
+          </div>
+          <div>
+            <label class="field-label">EMA M5 ARAH STEP 1</label>
+            <input type="number" step="1" min="2" max="200" class="input-dark" name="emaPeriod" value="${b.emaPeriod}" required />
+          </div>
+          <div>
+            <label class="field-label">COOLDOWN SIKLUS (DTK)</label>
+            <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${b.cooldownSec}" required />
+          </div>
+        </div>
+        <div>
+          <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
+          <input type="number" step="10" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+        </div>
+        <p class="helper-note">
+          <strong>Hedging &amp; Zone Recovery:</strong> buka Step 1 searah EMA(${b.emaPeriod}); jika harga berbalik <strong>${b.zonePips} pips</strong>, otomatis buka posisi lawan <strong>x${b.recoveryMult}</strong> sampai gabungan net profit &ge; <strong>+${b.targetMoney} ${currency}</strong> -> tutup semua serentak (dibatasi maksimal ${b.maxRecoverySteps} step &amp; Cut Loss -${b.maxCycleLossMoney} ${currency}).
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_BINGUNG: {
+              baseLot: Number(f.get('baseLot')),
+              recoveryMult: Number(f.get('recoveryMult')),
+              maxLot: Number(f.get('maxLot')),
+              zonePips: Number(f.get('zonePips')),
+              tpPips: Number(f.get('tpPips')),
+              targetMoney: Number(f.get('targetMoney')),
+              maxRecoverySteps: Number(f.get('maxRecoverySteps')),
+              maxCycleLossMoney: Number(f.get('maxCycleLossMoney')),
+              emaPeriod: Number(f.get('emaPeriod')),
+              cooldownSec: Number(f.get('cooldownSec'))
+            }
+          }
+        }, 'Parameter ZS-X BINGUNG diperbarui!');
         closeModal();
       };
     });

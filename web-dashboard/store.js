@@ -41,6 +41,34 @@ const MODULE_META = [
     name: 'ZS-X GOLD VWAP SCALP',
     shortTag: 'M5 VWAP • H1 BIAS • 2 TP',
     description: 'Strategi Gold Scalp M5 (Ea_Super_cuan): Bias H1 EMA 21/55 + Session VWAP ±1 SD (07–20 GMT) + RSI(14) + EMA 9/21 + SL 1.2x ATR + Split 2 TP (1.0R & 2.5R) + Trailing 0.5x ATR.'
+  },
+  {
+    id: 'MOD_RSI_MARTI',
+    code: '06',
+    name: 'ZS-X RSI MARTI',
+    shortTag: 'RSI 30/70 • MARTI x1.4 • BASKET',
+    description: 'Entry BUY saat RSI <= 30 (Oversold) & SELL saat RSI >= 70 (Overbought) + Averaging Martingale halus (x1.4, step 15p) + Basket TP serentak & Cut Loss Per Sisi.'
+  },
+  {
+    id: 'MOD_TEPOS',
+    code: '07',
+    name: 'ZS-X TEPOS',
+    shortTag: 'LOT FLAT • BB SIDEWAYS • SL KETAT',
+    description: 'Scalper tipis tanpa martingale (lot flat) untuk market sideways: entry pantulan Bollinger Bands, TP cepat 8p, Hard SL ketat 12p di broker + Auto Breakeven.'
+  },
+  {
+    id: 'MOD_GILINGAN',
+    code: '08',
+    name: 'ZS-X GILINGAN',
+    shortTag: 'DUAL GRINDER • TP CEPAT • CUT SISI',
+    description: 'Mesin Dual-Side Grinder agresif: buka BUY & SELL serentak, panen TP cepat 6p terus-menerus, averaging halus x1.2 tiap 10p + Basket TP & Cut Loss Per Sisi.'
+  },
+  {
+    id: 'MOD_BINGUNG',
+    code: '09',
+    name: 'ZS-X BINGUNG',
+    shortTag: 'HEDGING • ZONE RECOVERY • MARKET GALAU',
+    description: 'Strategi Hedging & Zone Recovery untuk market bolak-balik: otomatis buka posisi lawan terukur saat menembus zona 15p hingga seluruh kaki tutup serentak profit + Cut Loss Siklus.'
   }
 ];
 
@@ -150,6 +178,56 @@ function createDefaultState() {
           useSessionFilter: true,
           sessStartHourGMT: 7,
           sessEndHourGMT: 20
+        },
+        MOD_RSI_MARTI: {
+          baseLot: 0.01,
+          lotMultiplier: 1.4,
+          maxLot: 2.0,
+          timeframeMinutes: 5,
+          rsiPeriod: 14,
+          rsiOversold: 30.0,
+          rsiOverbought: 70.0,
+          stepPips: 15.0,
+          maxLayersPerSide: 8,
+          basketTpMoney: 5.0,
+          sideCutLossMoney: 500.0,
+          cooldownSec: 10
+        },
+        MOD_TEPOS: {
+          baseLot: 0.02,
+          timeframeMinutes: 5,
+          bbPeriod: 20,
+          bbDeviation: 2.0,
+          tpPips: 8.0,
+          slPips: 12.0,
+          trailTriggerPips: 5.0,
+          maxOpenPerSide: 2,
+          minStepPips: 10.0,
+          cooldownSec: 15
+        },
+        MOD_GILINGAN: {
+          baseLot: 0.01,
+          lotMultiplier: 1.2,
+          maxLot: 1.0,
+          stepPips: 10.0,
+          tpPips: 6.0,
+          maxLayersPerSide: 10,
+          basketTpMoney: 8.0,
+          sideCutLossMoney: 500.0,
+          dualSide: true,
+          cooldownSec: 3
+        },
+        MOD_BINGUNG: {
+          baseLot: 0.01,
+          recoveryMult: 1.5,
+          maxLot: 2.0,
+          zonePips: 15.0,
+          tpPips: 10.0,
+          targetMoney: 5.0,
+          maxRecoverySteps: 6,
+          maxCycleLossMoney: 500.0,
+          emaPeriod: 20,
+          cooldownSec: 10
         }
       }
     },
@@ -161,7 +239,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v2.00 siap (5 Modul aktif, termasuk Modul 05 Gold VWAP Scalp M5).'
+        message: 'Sistem ZS-X Personal Dashboard v3.00 siap (9 Modul aktif: 01–05 Core + 06 RSI Marti, 07 Tepos, 08 Gilingan, 09 Bingung).'
       }
     ]
   };
@@ -459,6 +537,76 @@ class StateStore {
         vw.sessEndHourGMT = clampInt(inc.sessEndHourGMT, 0, 23, vw.sessEndHourGMT);
         const htfLbl = vw.htfMinutes >= 60 ? `H${vw.htfMinutes / 60}` : `M${vw.htfMinutes}`;
         changes.push(`TUNE Gold VWAP Scalp disimpan (${vw.useRiskPercent ? `Risk ${vw.riskPct}%` : `Lot ${vw.baseLot}`}, M${vw.execTimeframeMin}/${htfLbl}, SL ${vw.slAtrMult}xATR, TP ${vw.tp1R}R/${vw.tp2R}R)`);
+      }
+
+      if (patch.params.MOD_RSI_MARTI && typeof patch.params.MOD_RSI_MARTI === 'object') {
+        const rm = cfg.params.MOD_RSI_MARTI;
+        const inc = patch.params.MOD_RSI_MARTI;
+        rm.baseLot = clampNum(inc.baseLot, 0.01, 20.0, rm.baseLot);
+        rm.lotMultiplier = clampNum(inc.lotMultiplier, 1.0, 3.0, rm.lotMultiplier);
+        rm.maxLot = clampNum(inc.maxLot, 0.01, 50.0, rm.maxLot);
+        if ([1, 5, 15, 30, 60].includes(Number(inc.timeframeMinutes))) {
+          rm.timeframeMinutes = Number(inc.timeframeMinutes);
+        }
+        rm.rsiPeriod = clampInt(inc.rsiPeriod, 2, 100, rm.rsiPeriod);
+        rm.rsiOversold = clampNum(inc.rsiOversold, 5.0, 49.0, rm.rsiOversold);
+        rm.rsiOverbought = clampNum(inc.rsiOverbought, 51.0, 95.0, rm.rsiOverbought);
+        rm.stepPips = clampNum(inc.stepPips, 1.0, 500.0, rm.stepPips);
+        rm.maxLayersPerSide = clampInt(inc.maxLayersPerSide, 1, 25, rm.maxLayersPerSide);
+        rm.basketTpMoney = clampNum(inc.basketTpMoney, 0.1, 100000000, rm.basketTpMoney);
+        rm.sideCutLossMoney = clampNum(inc.sideCutLossMoney, 0.0, 100000000, rm.sideCutLossMoney);
+        rm.cooldownSec = clampInt(inc.cooldownSec, 0, 300, rm.cooldownSec);
+        changes.push(`TUNE RSI Marti disimpan (Lot ${rm.baseLot} x${rm.lotMultiplier}, M${rm.timeframeMinutes} RSI ${rm.rsiOversold}/${rm.rsiOverbought}, Step ${rm.stepPips}p, Bsk +${rm.basketTpMoney}, Cut -${rm.sideCutLossMoney})`);
+      }
+
+      if (patch.params.MOD_TEPOS && typeof patch.params.MOD_TEPOS === 'object') {
+        const tp = cfg.params.MOD_TEPOS;
+        const inc = patch.params.MOD_TEPOS;
+        tp.baseLot = clampNum(inc.baseLot, 0.01, 50.0, tp.baseLot);
+        if ([1, 5, 15, 30, 60].includes(Number(inc.timeframeMinutes))) {
+          tp.timeframeMinutes = Number(inc.timeframeMinutes);
+        }
+        tp.bbPeriod = clampInt(inc.bbPeriod, 5, 200, tp.bbPeriod);
+        tp.bbDeviation = clampNum(inc.bbDeviation, 0.5, 5.0, tp.bbDeviation);
+        tp.tpPips = clampNum(inc.tpPips, 1.0, 500.0, tp.tpPips);
+        tp.slPips = clampNum(inc.slPips, 0.0, 500.0, tp.slPips);
+        tp.trailTriggerPips = clampNum(inc.trailTriggerPips, 0.0, 500.0, tp.trailTriggerPips);
+        tp.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 10, tp.maxOpenPerSide);
+        tp.minStepPips = clampNum(inc.minStepPips, 1.0, 500.0, tp.minStepPips);
+        tp.cooldownSec = clampInt(inc.cooldownSec, 0, 300, tp.cooldownSec);
+        changes.push(`TUNE Tepos disimpan (Lot Flat ${tp.baseLot}, M${tp.timeframeMinutes} BB ${tp.bbPeriod}/${tp.bbDeviation}, TP ${tp.tpPips}p, SL ${tp.slPips}p, BE ${tp.trailTriggerPips}p)`);
+      }
+
+      if (patch.params.MOD_GILINGAN && typeof patch.params.MOD_GILINGAN === 'object') {
+        const g = cfg.params.MOD_GILINGAN;
+        const inc = patch.params.MOD_GILINGAN;
+        g.baseLot = clampNum(inc.baseLot, 0.01, 20.0, g.baseLot);
+        g.lotMultiplier = clampNum(inc.lotMultiplier, 1.0, 3.0, g.lotMultiplier);
+        g.maxLot = clampNum(inc.maxLot, 0.01, 50.0, g.maxLot);
+        g.stepPips = clampNum(inc.stepPips, 1.0, 500.0, g.stepPips);
+        g.tpPips = clampNum(inc.tpPips, 1.0, 500.0, g.tpPips);
+        g.maxLayersPerSide = clampInt(inc.maxLayersPerSide, 1, 30, g.maxLayersPerSide);
+        g.basketTpMoney = clampNum(inc.basketTpMoney, 0.0, 100000000, g.basketTpMoney);
+        g.sideCutLossMoney = clampNum(inc.sideCutLossMoney, 0.0, 100000000, g.sideCutLossMoney);
+        if (typeof inc.dualSide === 'boolean') g.dualSide = inc.dualSide;
+        g.cooldownSec = clampInt(inc.cooldownSec, 0, 300, g.cooldownSec);
+        changes.push(`TUNE Gilingan disimpan (Lot ${g.baseLot} x${g.lotMultiplier}, Step ${g.stepPips}p, TP ${g.tpPips}p, Bsk +${g.basketTpMoney}, Cut -${g.sideCutLossMoney})`);
+      }
+
+      if (patch.params.MOD_BINGUNG && typeof patch.params.MOD_BINGUNG === 'object') {
+        const b = cfg.params.MOD_BINGUNG;
+        const inc = patch.params.MOD_BINGUNG;
+        b.baseLot = clampNum(inc.baseLot, 0.01, 20.0, b.baseLot);
+        b.recoveryMult = clampNum(inc.recoveryMult, 1.1, 3.0, b.recoveryMult);
+        b.maxLot = clampNum(inc.maxLot, 0.01, 50.0, b.maxLot);
+        b.zonePips = clampNum(inc.zonePips, 2.0, 500.0, b.zonePips);
+        b.tpPips = clampNum(inc.tpPips, 0.0, 500.0, b.tpPips);
+        b.targetMoney = clampNum(inc.targetMoney, 0.1, 100000000, b.targetMoney);
+        b.maxRecoverySteps = clampInt(inc.maxRecoverySteps, 2, 12, b.maxRecoverySteps);
+        b.maxCycleLossMoney = clampNum(inc.maxCycleLossMoney, 0.0, 100000000, b.maxCycleLossMoney);
+        b.emaPeriod = clampInt(inc.emaPeriod, 2, 200, b.emaPeriod);
+        b.cooldownSec = clampInt(inc.cooldownSec, 0, 300, b.cooldownSec);
+        changes.push(`TUNE Bingung disimpan (Lot ${b.baseLot} x${b.recoveryMult}, Zona ${b.zonePips}p, MaxStep ${b.maxRecoverySteps}, TP +${b.targetMoney}, Cut -${b.maxCycleLossMoney})`);
       }
     }
 

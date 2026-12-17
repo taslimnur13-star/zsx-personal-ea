@@ -11,7 +11,11 @@ enum ENUM_ZSX_MODULE
    MOD_EMA_SCALPER  = 1,  // 02: EMA Scalper (1 EMA + TP 2p + L3 TP 10p + TP/SL Uang)
    MOD_SMART_GRID   = 2,  // 03: Smart Grid Basket (Mult 1.35 + Step 13p + Close Money + Auto-Lot)
    MOD_GRID_LIMIT   = 3,  // 04: Grid Limit Scalper (Dual-Side Pending Limit + Auto-Trim)
-   MOD_VWAP_SCALP   = 4   // 05: Gold VWAP Scalp M5 (HTF H1 + VWAP Band + RSI + 2 TP + Trail)
+   MOD_VWAP_SCALP   = 4,  // 05: Gold VWAP Scalp M5 (HTF H1 + VWAP Band + RSI + 2 TP + Trail)
+   MOD_RSI_MARTI    = 5,  // 06: ZS-X RSI Marti (RSI Oversold/Overbought + Martingale + Basket TP)
+   MOD_TEPOS        = 6,  // 07: ZS-X Tepos (Scalper Tipis Lot Flat / Bollinger Sideways)
+   MOD_GILINGAN     = 7,  // 08: ZS-X Gilingan (Dual-Side Grinder Agresif + TP Cepat)
+   MOD_BINGUNG      = 8   // 09: ZS-X Bingung (Hedging & Zone Recovery untuk Market Galau)
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -135,6 +139,68 @@ struct ZSXVwapScalpParams
    int    sessEndHourGMT;    // Jam selesai sesi entry GMT (default 20)
 };
 
+// Modul 06: ZS-X RSI MARTI (RSI Oversold/Overbought + Martingale Halus + Basket TP & Cut Sisi)
+struct ZSXRsiMartiParams
+{
+   double baseLot;           // Lot Layer 1 (default 0.01)
+   double lotMultiplier;     // Pengali lot Martingale halus (default 1.4)
+   double maxLot;            // Batas maksimal lot per order (default 2.0)
+   int    timeframeMinutes;  // Timeframe RSI: 1, 5, 15, 30, 60 (default 5 = M5)
+   int    rsiPeriod;         // Periode RSI (default 14)
+   double rsiOversold;       // Level BUY saat RSI <= (default 30)
+   double rsiOverbought;     // Level SELL saat RSI >= (default 70)
+   double stepPips;          // Jarak averaging Martingale (default 15 pips = 1.50 Gold)
+   int    maxLayersPerSide;  // Maksimal layer aktif per sisi (default 8)
+   double basketTpMoney;     // Basket TP per sisi dalam mata uang akun (default +5.0)
+   double sideCutLossMoney;  // Cut Loss per sisi (0 = OFF, default 500.0)
+   int    cooldownSec;       // Jeda detik setelah Basket TP / Cut Loss (default 10)
+};
+
+// Modul 07: ZS-X TEPOS (Scalper Tipis Lot Flat / Bollinger Sideways — Tanpa Martingale)
+struct ZSXTeposParams
+{
+   double baseLot;           // Lot Flat tanpa martingale (default 0.02)
+   int    timeframeMinutes;  // Timeframe Bollinger Bands (default 5 = M5)
+   int    bbPeriod;          // Periode Bollinger Bands (default 20)
+   double bbDeviation;       // Deviasi Bollinger Bands (default 2.0)
+   double tpPips;            // Take Profit tipis cepat (default 8 pips = 0.80 Gold)
+   double slPips;            // Hard Stop Loss ketat di broker (default 12 pips, 0 = OFF)
+   double trailTriggerPips;  // Geser SL ke Breakeven saat profit >= X pips (default 5 pips, 0 = OFF)
+   int    maxOpenPerSide;    // Maksimal posisi tipis terbuka per sisi (default 2)
+   double minStepPips;       // Jarak minimal antar entry jika buka posisi ke-2 (default 10 pips)
+   int    cooldownSec;       // Jeda detik antar entry baru (default 15)
+};
+
+// Modul 08: ZS-X GILINGAN (Dual-Side Grinder Agresif + TP Cepat Per Tiket + Basket TP & Cut Sisi)
+struct ZSXGilinganParams
+{
+   double baseLot;           // Lot awal per sisi (default 0.01)
+   double lotMultiplier;     // Pengali lot layer (1.0 = flat, default 1.2 = halus)
+   double maxLot;            // Batas maksimal lot per order (default 1.0)
+   double stepPips;          // Jarak buka layer berikutnya (default 10 pips = 1.00 Gold)
+   double tpPips;            // TP cepat per tiket (default 6 pips = 0.60 Gold)
+   int    maxLayersPerSide;  // Maksimal layer aktif per sisi (default 10)
+   double basketTpMoney;     // Basket TP serentak saat >=2 layer net profit (default 8.0, 0 = OFF)
+   double sideCutLossMoney;  // Cut Loss per sisi (tutup sisi minus saja, default 500.0, 0 = OFF)
+   bool   dualSide;          // true = Giling BUY & SELL bersamaan | false = searah EMA 20 M1
+   int    cooldownSec;       // Jeda detik setelah Basket TP / Cut Loss (default 3)
+};
+
+// Modul 09: ZS-X BINGUNG (Hedging & Zone Recovery untuk Market Galau Bolak-Balik)
+struct ZSXBingungParams
+{
+   double baseLot;           // Lot posisi awal Step 1 (default 0.01)
+   double recoveryMult;      // Pengali lot tiap balik arah / Hedge (default 1.5)
+   double maxLot;            // Batas maksimal lot per order (default 2.0)
+   double zonePips;          // Lebar zona balik arah / Hedge (default 15 pips = 1.50 Gold)
+   double tpPips;            // Target TP cepat saat Step 1 (default 10 pips, 0 = pakai targetMoney)
+   double targetMoney;       // Net Profit Target penutup semua kaki recovery (default +5.0)
+   int    maxRecoverySteps;  // Maksimal jumlah step recovery bolak-balik (default 6)
+   double maxCycleLossMoney; // Cut Loss total siklus gabungan (default 500.0, 0 = OFF)
+   int    emaPeriod;         // Periode EMA M5 untuk arah Step 1 (default 20)
+   int    cooldownSec;       // Jeda detik setelah siklus selesai / Cut Loss (default 10)
+};
+
 struct ZSXScheduleConfig
 {
    bool   enabled;
@@ -162,6 +228,10 @@ struct ZSXRemoteConfig
    ZSXSmartGridParams    smartGrid;
    ZSXGridLimitParams    gridLimit;
    ZSXVwapScalpParams    vwapScalp;
+   ZSXRsiMartiParams     rsiMarti;
+   ZSXTeposParams        tepos;
+   ZSXGilinganParams     gilingan;
+   ZSXBingungParams      bingung;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
 };
@@ -202,6 +272,10 @@ string ModuleToId(ENUM_ZSX_MODULE m)
    if(m == MOD_SMART_GRID)  return "MOD_SMART_GRID";
    if(m == MOD_GRID_LIMIT)  return "MOD_GRID_LIMIT";
    if(m == MOD_VWAP_SCALP)  return "MOD_VWAP_SCALP";
+   if(m == MOD_RSI_MARTI)   return "MOD_RSI_MARTI";
+   if(m == MOD_TEPOS)       return "MOD_TEPOS";
+   if(m == MOD_GILINGAN)    return "MOD_GILINGAN";
+   if(m == MOD_BINGUNG)     return "MOD_BINGUNG";
    return "MOD_GRID_SCALPER";
 }
 
@@ -211,6 +285,10 @@ string ModuleToLabel(ENUM_ZSX_MODULE m)
    if(m == MOD_SMART_GRID)  return "SMART GRID BASKET";
    if(m == MOD_GRID_LIMIT)  return "GRID LIMIT SCALPER";
    if(m == MOD_VWAP_SCALP)  return "GOLD VWAP SCALP M5";
+   if(m == MOD_RSI_MARTI)   return "ZS-X RSI MARTI";
+   if(m == MOD_TEPOS)       return "ZS-X TEPOS";
+   if(m == MOD_GILINGAN)    return "ZS-X GILINGAN";
+   if(m == MOD_BINGUNG)     return "ZS-X BINGUNG";
    return "GRID STOP SCALPER";
 }
 
@@ -221,6 +299,10 @@ ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
    if(id == "MOD_SMART_GRID")   return MOD_SMART_GRID;
    if(id == "MOD_GRID_LIMIT")   return MOD_GRID_LIMIT;
    if(id == "MOD_VWAP_SCALP")   return MOD_VWAP_SCALP;
+   if(id == "MOD_RSI_MARTI")    return MOD_RSI_MARTI;
+   if(id == "MOD_TEPOS")        return MOD_TEPOS;
+   if(id == "MOD_GILINGAN")     return MOD_GILINGAN;
+   if(id == "MOD_BINGUNG")      return MOD_BINGUNG;
    return fallback;
 }
 
