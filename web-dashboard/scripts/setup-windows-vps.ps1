@@ -187,7 +187,7 @@ $desktopUpdate = @'
 @echo off
 title Update ZS-X Terbaru dari GitHub
 echo Mengunduh versi terbaru ZS-X dari GitHub (.env dan setting tetap aman)...
-powershell -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm https://raw.githubusercontent.com/taslimnur13-star/zsx-personal-ea/main/web-dashboard/scripts/setup-windows-vps.ps1 -OutFile C:\install-zsx.ps1; & C:\install-zsx.ps1"
+powershell -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm ('https://raw.githubusercontent.com/taslimnur13-star/zsx-personal-ea/main/web-dashboard/scripts/setup-windows-vps.ps1?t=' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) -OutFile C:\install-zsx.ps1; & C:\install-zsx.ps1"
 pause
 '@
 Set-Content -Path (Join-Path $Desktop '4-UPDATE-ZSX-DARI-GITHUB.bat') -Value $desktopUpdate -Encoding ASCII
