@@ -8,78 +8,30 @@ const STATE_FILE = path.join(DATA_DIR, 'state.json');
 
 const MODULE_META = [
   {
-    id: 'MOD_GRID_SCALPER',
-    code: '01',
-    name: 'ZS-X GRID STOP SCALPER',
-    shortTag: 'BUY/SELL STOP • 4 LAYER',
-    description: 'Pasang Buy Stop & Sell Stop bersamaan 4 layer bertingkat menurun (0.04, 0.03, 0.02, 0.01), jarak 10 pips, TP +5 pips lewat layer terakhir, SL 10 pips, otomatis hapus semua layer saat kena TP/SL.'
-  },
-  {
     id: 'MOD_EMA_SCALPER',
-    code: '02',
+    code: '01',
     name: 'ZS-X EMA SCALPER',
     shortTag: 'EMA • L3 TP 10P • +10K/-1K',
     description: 'Entry BUY di atas EMA & SELL di bawah EMA (TP 2p normal, saat 3 layer terbuka TP 10 pips di Layer ke-3), otomatis tutup saat profit +10.000 / rugi -1.000, serta Cut Sisi -100 jika entry terjauh minus.'
   },
   {
-    id: 'MOD_SMART_GRID',
-    code: '03',
-    name: 'ZS-X SMART GRID BASKET',
-    shortTag: 'x1.35 • 13P • BASKET MONEY',
-    description: 'Grid halus Multiplier 1.35 & Step 13 pips (0.01, 0.01, 0.02, 0.02, 0.03, 0.04), Basket Close by Money (+5 USC serentak), Auto-Compounding konservatif (lot 0.01–0.02), dan Filter Spread Maksimal.'
-  },
-  {
     id: 'MOD_GRID_LIMIT',
-    code: '04',
+    code: '02',
     name: 'ZS-X GRID LIMIT SCALPER',
     shortTag: 'LIMIT • TRIM • SL/BASKET',
     description: 'Dual-Side Pending Limit Grid (BUY/SELL LIMIT) + Auto-Trim + Hard SL per tiket + Cut Loss Per Sisi (tutup sisi minus saja) + Basket TP Per Sisi.'
-  },
-  {
-    id: 'MOD_VWAP_SCALP',
-    code: '05',
-    name: 'ZS-X GOLD VWAP SCALP',
-    shortTag: 'M5 VWAP • H1 BIAS • 2 TP',
-    description: 'Strategi Gold Scalp M5 (Ea_Super_cuan): Bias H1 EMA 21/55 + Session VWAP ±1 SD (07–20 GMT) + RSI(14) + EMA 9/21 + SL 1.2x ATR + Split 2 TP (1.0R & 2.5R) + Trailing 0.5x ATR.'
-  },
-  {
-    id: 'MOD_RSI_MARTI',
-    code: '06',
-    name: 'ZS-X RSI MARTI',
-    shortTag: 'RSI 30/70 • MARTI x1.4 • BASKET',
-    description: 'Entry BUY saat RSI <= 30 (Oversold) & SELL saat RSI >= 70 (Overbought) + Averaging Martingale halus (x1.4, step 15p) + Basket TP serentak & Cut Loss Per Sisi.'
-  },
-  {
-    id: 'MOD_TEPOS',
-    code: '07',
-    name: 'ZS-X TEPOS',
-    shortTag: 'LOT FLAT • BB SIDEWAYS • SL KETAT',
-    description: 'Scalper tipis tanpa martingale (lot flat) untuk market sideways: entry pantulan Bollinger Bands, TP cepat 8p, Hard SL ketat 12p di broker + Auto Breakeven.'
-  },
-  {
-    id: 'MOD_GILINGAN',
-    code: '08',
-    name: 'ZS-X GILINGAN',
-    shortTag: 'DUAL GRINDER • TP CEPAT • CUT SISI',
-    description: 'Mesin Dual-Side Grinder agresif: buka BUY & SELL serentak, panen TP cepat 6p terus-menerus, averaging halus x1.2 tiap 10p + Basket TP & Cut Loss Per Sisi.'
-  },
-  {
-    id: 'MOD_BINGUNG',
-    code: '09',
-    name: 'ZS-X BINGUNG',
-    shortTag: 'HEDGING • ZONE RECOVERY • MARKET GALAU',
-    description: 'Strategi Hedging & Zone Recovery untuk market bolak-balik: otomatis buka posisi lawan terukur saat menembus zona 15p hingga seluruh kaki tutup serentak profit + Cut Loss Siklus.'
   }
 ];
 
 const VALID_MODULE_IDS = new Set(MODULE_META.map((m) => m.id));
+const DEFAULT_MODULE_ID = 'MOD_GRID_LIMIT';
 
 function createDefaultState() {
   return {
     config: {
       power: true,
       stopMode: 'SAFE', // 'SAFE' | 'HARD_LOCK'
-      targetModule: 'MOD_GRID_SCALPER',
+      targetModule: DEFAULT_MODULE_ID,
       maxSpreadPoints: 400,
       dailyTarget: {
         enabled: true,
@@ -97,15 +49,6 @@ function createDefaultState() {
         endTime: '19:00'
       },
       params: {
-        MOD_GRID_SCALPER: {
-          baseLot: 0.04,
-          lotStep: -0.01,
-          layersPerSide: 4,
-          stepPips: 10.0,
-          tpAfterLastPips: 5.0,
-          slPips: 10.0,
-          cooldownSec: 3
-        },
         MOD_EMA_SCALPER: {
           baseLot: 0.03,
           timeframeMinutes: 1,
@@ -121,21 +64,6 @@ function createDefaultState() {
           basketProfitUSC: 0.5,
           cooldownSec: 5
         },
-        MOD_SMART_GRID: {
-          baseLot: 0.01,
-          lotMultiplier: 1.35,
-          gridStepPips: 13.0,
-          maxLayersPerSide: 12,
-          maxLot: 2.0,
-          basketTargetUSC: 5.0,
-          basketCutLossUSC: 0.0,
-          autoCompoundEnabled: true,
-          balancePerStepUSC: 1500.0,
-          maxStartLot: 0.02,
-          maxSpreadPoints: 350.0,
-          dualSideEnabled: true,
-          cooldownSec: 3
-        },
         MOD_GRID_LIMIT: {
           baseLot: 0.03,
           gridStepUSD: 1.0,
@@ -149,85 +77,6 @@ function createDefaultState() {
           sideCutLossUSC: 500.0,
           sideBasketTpUSC: 10.0,
           cutCooldownSec: 15
-        },
-        MOD_VWAP_SCALP: {
-          useRiskPercent: true,
-          riskPct: 0.75,
-          baseLot: 0.04,
-          maxLot: 2.0,
-          execTimeframeMin: 5,
-          htfMinutes: 60,
-          htfEmaFast: 21,
-          htfEmaSlow: 55,
-          useHtfBias: true,
-          useVwapZone: true,
-          vwapStartHourGMT: 7,
-          vwapEndHourGMT: 20,
-          rsiLength: 14,
-          rsiBuyLevel: 52.0,
-          rsiSellLevel: 48.0,
-          emaFast: 9,
-          emaSlow: 21,
-          useEmaFilter: true,
-          useFvgFilter: false,
-          atrLength: 14,
-          slAtrMult: 1.2,
-          tp1R: 1.0,
-          tp2R: 2.5,
-          useTrailing: true,
-          useSessionFilter: true,
-          sessStartHourGMT: 7,
-          sessEndHourGMT: 20
-        },
-        MOD_RSI_MARTI: {
-          baseLot: 0.01,
-          lotMultiplier: 1.4,
-          maxLot: 2.0,
-          timeframeMinutes: 5,
-          rsiPeriod: 14,
-          rsiOversold: 30.0,
-          rsiOverbought: 70.0,
-          stepPips: 15.0,
-          maxLayersPerSide: 8,
-          basketTpMoney: 5.0,
-          sideCutLossMoney: 500.0,
-          cooldownSec: 10
-        },
-        MOD_TEPOS: {
-          baseLot: 0.02,
-          timeframeMinutes: 5,
-          bbPeriod: 20,
-          bbDeviation: 2.0,
-          tpPips: 8.0,
-          slPips: 12.0,
-          trailTriggerPips: 5.0,
-          maxOpenPerSide: 2,
-          minStepPips: 10.0,
-          cooldownSec: 15
-        },
-        MOD_GILINGAN: {
-          baseLot: 0.01,
-          lotMultiplier: 1.2,
-          maxLot: 1.0,
-          stepPips: 10.0,
-          tpPips: 6.0,
-          maxLayersPerSide: 10,
-          basketTpMoney: 8.0,
-          sideCutLossMoney: 500.0,
-          dualSide: true,
-          cooldownSec: 3
-        },
-        MOD_BINGUNG: {
-          baseLot: 0.01,
-          recoveryMult: 1.5,
-          maxLot: 2.0,
-          zonePips: 15.0,
-          tpPips: 10.0,
-          targetMoney: 5.0,
-          maxRecoverySteps: 6,
-          maxCycleLossMoney: 500.0,
-          emaPeriod: 20,
-          cooldownSec: 10
         }
       }
     },
@@ -239,7 +88,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v3.00 siap (9 Modul aktif: 01–05 Core + 06 RSI Marti, 07 Tepos, 08 Gilingan, 09 Bingung).'
+        message: 'Sistem ZS-X Personal Dashboard v3.10 siap (2 Modul Fokus: 01 EMA Scalper & 02 Grid Limit Scalper).'
       }
     ]
   };
@@ -278,23 +127,15 @@ class StateStore {
       const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
       const cfg = deepMergeDefaults(def.config, raw.config);
 
-      // Migrasi otomatis v1.40 -> v1.50+ untuk Modul 01 (0.04 -> 0.03 -> 0.02 -> 0.01, 4 layer)
-      const rawGrid = raw?.config?.params?.MOD_GRID_SCALPER;
-      if (rawGrid && rawGrid.lotStep === undefined) {
-        cfg.params.MOD_GRID_SCALPER.baseLot = def.config.params.MOD_GRID_SCALPER.baseLot;
-        cfg.params.MOD_GRID_SCALPER.lotStep = def.config.params.MOD_GRID_SCALPER.lotStep;
-        cfg.params.MOD_GRID_SCALPER.layersPerSide = def.config.params.MOD_GRID_SCALPER.layersPerSide;
-      }
-
-      // Migrasi otomatis jika sebelumnya aktif di modul lama yang sudah diganti
+      // Migrasi otomatis jika sebelumnya aktif di modul yang sudah dihapus
       if (!VALID_MODULE_IDS.has(cfg.targetModule)) {
-        cfg.targetModule = 'MOD_GRID_SCALPER';
+        cfg.targetModule = DEFAULT_MODULE_ID;
       }
 
       let tel = raw.telemetry || null;
       if (tel) {
-        if (!VALID_MODULE_IDS.has(tel.activeModule)) tel.activeModule = 'MOD_GRID_SCALPER';
-        if (!VALID_MODULE_IDS.has(tel.targetModule)) tel.targetModule = 'MOD_GRID_SCALPER';
+        if (!VALID_MODULE_IDS.has(tel.activeModule)) tel.activeModule = DEFAULT_MODULE_ID;
+        if (!VALID_MODULE_IDS.has(tel.targetModule)) tel.targetModule = DEFAULT_MODULE_ID;
       }
 
       const loaded = {
@@ -429,19 +270,6 @@ class StateStore {
     }
 
     if (patch.params && typeof patch.params === 'object') {
-      if (patch.params.MOD_GRID_SCALPER && typeof patch.params.MOD_GRID_SCALPER === 'object') {
-        const g = cfg.params.MOD_GRID_SCALPER;
-        const inc = patch.params.MOD_GRID_SCALPER;
-        g.baseLot = clampNum(inc.baseLot, 0.01, 50, g.baseLot);
-        g.lotStep = clampNum(inc.lotStep, -10.0, 10.0, g.lotStep);
-        g.layersPerSide = clampInt(inc.layersPerSide, 1, 10, g.layersPerSide);
-        g.stepPips = clampNum(inc.stepPips, 1.0, 500.0, g.stepPips);
-        g.tpAfterLastPips = clampNum(inc.tpAfterLastPips, 1.0, 500.0, g.tpAfterLastPips);
-        g.slPips = clampNum(inc.slPips, 0.0, 500.0, g.slPips);
-        g.cooldownSec = clampInt(inc.cooldownSec, 0, 300, g.cooldownSec);
-        changes.push(`TUNE Grid Stop Scalper disimpan (Lot ${g.baseLot} step ${g.lotStep >= 0 ? '+' : ''}${g.lotStep}, ${g.layersPerSide} Layer, Step ${g.stepPips}p, TP +${g.tpAfterLastPips}p, SL ${g.slPips}p)`);
-      }
-
       if (patch.params.MOD_EMA_SCALPER && typeof patch.params.MOD_EMA_SCALPER === 'object') {
         const e = cfg.params.MOD_EMA_SCALPER;
         const inc = patch.params.MOD_EMA_SCALPER;
@@ -463,25 +291,6 @@ class StateStore {
         changes.push(`TUNE EMA Scalper disimpan (Lot ${e.baseLot}, M${e.timeframeMinutes} EMA${e.emaPeriod}, TP ${e.tpPips}p, L3 TP ${e.layer3TpPips}p, +${e.maxFloatingProfit}/-${e.maxFloatingLoss})`);
       }
 
-      if (patch.params.MOD_SMART_GRID && typeof patch.params.MOD_SMART_GRID === 'object') {
-        const s = cfg.params.MOD_SMART_GRID;
-        const inc = patch.params.MOD_SMART_GRID;
-        s.baseLot = clampNum(inc.baseLot, 0.01, 10, s.baseLot);
-        s.lotMultiplier = clampNum(inc.lotMultiplier, 1.0, 3.0, s.lotMultiplier);
-        s.gridStepPips = clampNum(inc.gridStepPips, 1.0, 500.0, s.gridStepPips);
-        s.maxLayersPerSide = clampInt(inc.maxLayersPerSide, 1, 30, s.maxLayersPerSide);
-        s.maxLot = clampNum(inc.maxLot, 0.01, 50.0, s.maxLot);
-        s.basketTargetUSC = clampNum(inc.basketTargetUSC, 0.1, 1000000, s.basketTargetUSC);
-        s.basketCutLossUSC = clampNum(inc.basketCutLossUSC, 0.0, 100000000, s.basketCutLossUSC);
-        if (typeof inc.autoCompoundEnabled === 'boolean') s.autoCompoundEnabled = inc.autoCompoundEnabled;
-        s.balancePerStepUSC = clampNum(inc.balancePerStepUSC, 100.0, 10000000, s.balancePerStepUSC);
-        s.maxStartLot = clampNum(inc.maxStartLot, 0.01, 10.0, s.maxStartLot);
-        s.maxSpreadPoints = clampNum(inc.maxSpreadPoints, 0.0, 5000.0, s.maxSpreadPoints);
-        if (typeof inc.dualSideEnabled === 'boolean') s.dualSideEnabled = inc.dualSideEnabled;
-        s.cooldownSec = clampInt(inc.cooldownSec, 0, 300, s.cooldownSec);
-        changes.push(`TUNE Smart Grid Basket disimpan (Lot ${s.baseLot} x${s.lotMultiplier}, Step ${s.gridStepPips}p, Basket +${s.basketTargetUSC}, MaxSpd ${s.maxSpreadPoints})`);
-      }
-
       if (patch.params.MOD_GRID_LIMIT && typeof patch.params.MOD_GRID_LIMIT === 'object') {
         const gl = cfg.params.MOD_GRID_LIMIT;
         const inc = patch.params.MOD_GRID_LIMIT;
@@ -498,115 +307,6 @@ class StateStore {
         gl.sideBasketTpUSC = clampNum(inc.sideBasketTpUSC, 0, 100000000, gl.sideBasketTpUSC);
         gl.cutCooldownSec = clampInt(inc.cutCooldownSec, 0, 300, gl.cutCooldownSec);
         changes.push(`TUNE Grid Limit disimpan (Lot ${gl.baseLot}, Step ${gl.gridStepUSD}, TP ${gl.takeProfitUSD}, SL ${gl.stopLossUSD}, CutSisi -${gl.sideCutLossUSC}, BskTP +${gl.sideBasketTpUSC})`);
-      }
-
-      if (patch.params.MOD_VWAP_SCALP && typeof patch.params.MOD_VWAP_SCALP === 'object') {
-        const vw = cfg.params.MOD_VWAP_SCALP;
-        const inc = patch.params.MOD_VWAP_SCALP;
-        if (typeof inc.useRiskPercent === 'boolean') vw.useRiskPercent = inc.useRiskPercent;
-        vw.riskPct = clampNum(inc.riskPct, 0.05, 10.0, vw.riskPct);
-        vw.baseLot = clampNum(inc.baseLot, 0.01, 50.0, vw.baseLot);
-        vw.maxLot = clampNum(inc.maxLot, 0.01, 50.0, vw.maxLot);
-        if ([1, 5, 15, 30, 60].includes(Number(inc.execTimeframeMin))) {
-          vw.execTimeframeMin = Number(inc.execTimeframeMin);
-        }
-        if ([15, 30, 60, 240].includes(Number(inc.htfMinutes))) {
-          vw.htfMinutes = Number(inc.htfMinutes);
-        }
-        vw.htfEmaFast = clampInt(inc.htfEmaFast, 2, 300, vw.htfEmaFast);
-        vw.htfEmaSlow = clampInt(inc.htfEmaSlow, 3, 500, vw.htfEmaSlow);
-        if (typeof inc.useHtfBias === 'boolean') vw.useHtfBias = inc.useHtfBias;
-        if (typeof inc.useVwapZone === 'boolean') vw.useVwapZone = inc.useVwapZone;
-        vw.vwapStartHourGMT = clampInt(inc.vwapStartHourGMT, 0, 23, vw.vwapStartHourGMT);
-        vw.vwapEndHourGMT = clampInt(inc.vwapEndHourGMT, 0, 23, vw.vwapEndHourGMT);
-        vw.rsiLength = clampInt(inc.rsiLength, 2, 100, vw.rsiLength);
-        vw.rsiBuyLevel = clampNum(inc.rsiBuyLevel, 10.0, 90.0, vw.rsiBuyLevel);
-        vw.rsiSellLevel = clampNum(inc.rsiSellLevel, 10.0, 90.0, vw.rsiSellLevel);
-        vw.emaFast = clampInt(inc.emaFast, 2, 200, vw.emaFast);
-        vw.emaSlow = clampInt(inc.emaSlow, 3, 300, vw.emaSlow);
-        if (typeof inc.useEmaFilter === 'boolean') vw.useEmaFilter = inc.useEmaFilter;
-        if (typeof inc.useFvgFilter === 'boolean') vw.useFvgFilter = inc.useFvgFilter;
-        vw.atrLength = clampInt(inc.atrLength, 2, 100, vw.atrLength);
-        vw.slAtrMult = clampNum(inc.slAtrMult, 0.3, 10.0, vw.slAtrMult);
-        vw.tp1R = clampNum(inc.tp1R, 0.3, 10.0, vw.tp1R);
-        vw.tp2R = clampNum(inc.tp2R, 0.5, 20.0, vw.tp2R);
-        if (vw.tp2R < vw.tp1R) vw.tp2R = vw.tp1R;
-        if (typeof inc.useTrailing === 'boolean') vw.useTrailing = inc.useTrailing;
-        if (typeof inc.useSessionFilter === 'boolean') vw.useSessionFilter = inc.useSessionFilter;
-        vw.sessStartHourGMT = clampInt(inc.sessStartHourGMT, 0, 23, vw.sessStartHourGMT);
-        vw.sessEndHourGMT = clampInt(inc.sessEndHourGMT, 0, 23, vw.sessEndHourGMT);
-        const htfLbl = vw.htfMinutes >= 60 ? `H${vw.htfMinutes / 60}` : `M${vw.htfMinutes}`;
-        changes.push(`TUNE Gold VWAP Scalp disimpan (${vw.useRiskPercent ? `Risk ${vw.riskPct}%` : `Lot ${vw.baseLot}`}, M${vw.execTimeframeMin}/${htfLbl}, SL ${vw.slAtrMult}xATR, TP ${vw.tp1R}R/${vw.tp2R}R)`);
-      }
-
-      if (patch.params.MOD_RSI_MARTI && typeof patch.params.MOD_RSI_MARTI === 'object') {
-        const rm = cfg.params.MOD_RSI_MARTI;
-        const inc = patch.params.MOD_RSI_MARTI;
-        rm.baseLot = clampNum(inc.baseLot, 0.01, 20.0, rm.baseLot);
-        rm.lotMultiplier = clampNum(inc.lotMultiplier, 1.0, 3.0, rm.lotMultiplier);
-        rm.maxLot = clampNum(inc.maxLot, 0.01, 50.0, rm.maxLot);
-        if ([1, 5, 15, 30, 60].includes(Number(inc.timeframeMinutes))) {
-          rm.timeframeMinutes = Number(inc.timeframeMinutes);
-        }
-        rm.rsiPeriod = clampInt(inc.rsiPeriod, 2, 100, rm.rsiPeriod);
-        rm.rsiOversold = clampNum(inc.rsiOversold, 5.0, 49.0, rm.rsiOversold);
-        rm.rsiOverbought = clampNum(inc.rsiOverbought, 51.0, 95.0, rm.rsiOverbought);
-        rm.stepPips = clampNum(inc.stepPips, 1.0, 500.0, rm.stepPips);
-        rm.maxLayersPerSide = clampInt(inc.maxLayersPerSide, 1, 25, rm.maxLayersPerSide);
-        rm.basketTpMoney = clampNum(inc.basketTpMoney, 0.1, 100000000, rm.basketTpMoney);
-        rm.sideCutLossMoney = clampNum(inc.sideCutLossMoney, 0.0, 100000000, rm.sideCutLossMoney);
-        rm.cooldownSec = clampInt(inc.cooldownSec, 0, 300, rm.cooldownSec);
-        changes.push(`TUNE RSI Marti disimpan (Lot ${rm.baseLot} x${rm.lotMultiplier}, M${rm.timeframeMinutes} RSI ${rm.rsiOversold}/${rm.rsiOverbought}, Step ${rm.stepPips}p, Bsk +${rm.basketTpMoney}, Cut -${rm.sideCutLossMoney})`);
-      }
-
-      if (patch.params.MOD_TEPOS && typeof patch.params.MOD_TEPOS === 'object') {
-        const tp = cfg.params.MOD_TEPOS;
-        const inc = patch.params.MOD_TEPOS;
-        tp.baseLot = clampNum(inc.baseLot, 0.01, 50.0, tp.baseLot);
-        if ([1, 5, 15, 30, 60].includes(Number(inc.timeframeMinutes))) {
-          tp.timeframeMinutes = Number(inc.timeframeMinutes);
-        }
-        tp.bbPeriod = clampInt(inc.bbPeriod, 5, 200, tp.bbPeriod);
-        tp.bbDeviation = clampNum(inc.bbDeviation, 0.5, 5.0, tp.bbDeviation);
-        tp.tpPips = clampNum(inc.tpPips, 1.0, 500.0, tp.tpPips);
-        tp.slPips = clampNum(inc.slPips, 0.0, 500.0, tp.slPips);
-        tp.trailTriggerPips = clampNum(inc.trailTriggerPips, 0.0, 500.0, tp.trailTriggerPips);
-        tp.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 10, tp.maxOpenPerSide);
-        tp.minStepPips = clampNum(inc.minStepPips, 1.0, 500.0, tp.minStepPips);
-        tp.cooldownSec = clampInt(inc.cooldownSec, 0, 300, tp.cooldownSec);
-        changes.push(`TUNE Tepos disimpan (Lot Flat ${tp.baseLot}, M${tp.timeframeMinutes} BB ${tp.bbPeriod}/${tp.bbDeviation}, TP ${tp.tpPips}p, SL ${tp.slPips}p, BE ${tp.trailTriggerPips}p)`);
-      }
-
-      if (patch.params.MOD_GILINGAN && typeof patch.params.MOD_GILINGAN === 'object') {
-        const g = cfg.params.MOD_GILINGAN;
-        const inc = patch.params.MOD_GILINGAN;
-        g.baseLot = clampNum(inc.baseLot, 0.01, 20.0, g.baseLot);
-        g.lotMultiplier = clampNum(inc.lotMultiplier, 1.0, 3.0, g.lotMultiplier);
-        g.maxLot = clampNum(inc.maxLot, 0.01, 50.0, g.maxLot);
-        g.stepPips = clampNum(inc.stepPips, 1.0, 500.0, g.stepPips);
-        g.tpPips = clampNum(inc.tpPips, 1.0, 500.0, g.tpPips);
-        g.maxLayersPerSide = clampInt(inc.maxLayersPerSide, 1, 30, g.maxLayersPerSide);
-        g.basketTpMoney = clampNum(inc.basketTpMoney, 0.0, 100000000, g.basketTpMoney);
-        g.sideCutLossMoney = clampNum(inc.sideCutLossMoney, 0.0, 100000000, g.sideCutLossMoney);
-        if (typeof inc.dualSide === 'boolean') g.dualSide = inc.dualSide;
-        g.cooldownSec = clampInt(inc.cooldownSec, 0, 300, g.cooldownSec);
-        changes.push(`TUNE Gilingan disimpan (Lot ${g.baseLot} x${g.lotMultiplier}, Step ${g.stepPips}p, TP ${g.tpPips}p, Bsk +${g.basketTpMoney}, Cut -${g.sideCutLossMoney})`);
-      }
-
-      if (patch.params.MOD_BINGUNG && typeof patch.params.MOD_BINGUNG === 'object') {
-        const b = cfg.params.MOD_BINGUNG;
-        const inc = patch.params.MOD_BINGUNG;
-        b.baseLot = clampNum(inc.baseLot, 0.01, 20.0, b.baseLot);
-        b.recoveryMult = clampNum(inc.recoveryMult, 1.1, 3.0, b.recoveryMult);
-        b.maxLot = clampNum(inc.maxLot, 0.01, 50.0, b.maxLot);
-        b.zonePips = clampNum(inc.zonePips, 2.0, 500.0, b.zonePips);
-        b.tpPips = clampNum(inc.tpPips, 0.0, 500.0, b.tpPips);
-        b.targetMoney = clampNum(inc.targetMoney, 0.1, 100000000, b.targetMoney);
-        b.maxRecoverySteps = clampInt(inc.maxRecoverySteps, 2, 12, b.maxRecoverySteps);
-        b.maxCycleLossMoney = clampNum(inc.maxCycleLossMoney, 0.0, 100000000, b.maxCycleLossMoney);
-        b.emaPeriod = clampInt(inc.emaPeriod, 2, 200, b.emaPeriod);
-        b.cooldownSec = clampInt(inc.cooldownSec, 0, 300, b.cooldownSec);
-        changes.push(`TUNE Bingung disimpan (Lot ${b.baseLot} x${b.recoveryMult}, Zona ${b.zonePips}p, MaxStep ${b.maxRecoverySteps}, TP +${b.targetMoney}, Cut -${b.maxCycleLossMoney})`);
       }
     }
 
@@ -644,8 +344,8 @@ class StateStore {
     const prev = this.state.telemetry;
     const now = Date.now();
 
-    const activeMod = VALID_MODULE_IDS.has(payload.activeModule) ? payload.activeModule : 'MOD_GRID_SCALPER';
-    const targetMod = VALID_MODULE_IDS.has(payload.targetModule) ? payload.targetModule : 'MOD_GRID_SCALPER';
+    const activeMod = VALID_MODULE_IDS.has(payload.activeModule) ? payload.activeModule : DEFAULT_MODULE_ID;
+    const targetMod = VALID_MODULE_IDS.has(payload.targetModule) ? payload.targetModule : DEFAULT_MODULE_ID;
 
     const clean = {
       accountNumber: Number(payload.accountNumber) || 0,
