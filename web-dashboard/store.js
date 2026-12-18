@@ -32,8 +32,8 @@ const MODULE_META = [
     id: 'MOD_GILINGAN_RECOVERY',
     code: '04',
     name: 'ZS-X GILINGAN RECOVERY',
-    shortTag: 'RSI 3 (49/51) • STEP 0.55 • CUT REOPEN • TP/SL+',
-    description: 'Entry RSI Periode 3 (BUY >= 51, SELL <= 49), menggiling layer tiap 0.55 USD (55 poin Gold), langsung open posisi lot sama setelah Cut Loss, wajib recovery lunas dulu baru muncul TP & SL+ Trailing.'
+    shortTag: 'RSI 3 (49/51) • STEP 0.55 • CUT REOPEN • MOM RIDER',
+    description: 'Entry RSI Periode 3 (BUY 51–85, SELL 15–49), menggiling layer tiap 0.55 USD, langsung reopen jumlah total lot setelah Cut Loss, muncul TP & SL+ setelah recovery lunas, plus Booster Momentum Rider (tahan TP saat candle ngebut lalu Snap-TP saat balik arah).'
   }
 ];
 
@@ -139,7 +139,10 @@ function createDefaultState() {
           useRsiZoneCap: true,
           rsiBuyMax: 85.0,
           rsiSellMin: 15.0,
-          basketTpMoney: 0.0
+          basketTpMoney: 0.0,
+          useMomentumRide: true,
+          velocityPips10s: 4.0,
+          reversalSnapPips: 3.0
         }
       }
     },
@@ -151,7 +154,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v3.60 siap (Modul 04 dilengkapi Anti-Pucuk/Anti-Dasar RSI 15–85 & Basket TP Uang).'
+        message: 'Sistem ZS-X Personal Dashboard v3.70 siap (Modul 04 dilengkapi Booster Momentum Velocity Rider + Reversal Snap-TP).'
       }
     ]
   };
@@ -444,10 +447,14 @@ class StateStore {
         if (gr.rsiBuyMax <= gr.rsiBuyLevel) gr.rsiBuyMax = Math.min(99.9, gr.rsiBuyLevel + 5.0);
         if (gr.rsiSellMin >= gr.rsiSellLevel) gr.rsiSellMin = Math.max(0.1, gr.rsiSellLevel - 5.0);
         gr.basketTpMoney = clampNum(inc.basketTpMoney, 0.0, 100000000.0, gr.basketTpMoney);
+        if (typeof inc.useMomentumRide === 'boolean') gr.useMomentumRide = inc.useMomentumRide;
+        gr.velocityPips10s = clampNum(inc.velocityPips10s, 0.5, 100.0, gr.velocityPips10s);
+        gr.reversalSnapPips = clampNum(inc.reversalSnapPips, 0.5, 100.0, gr.reversalSnapPips);
         const emaRecTxt = gr.useRecoveryEmaFilter ? `RecEMA(${gr.recoveryEmaPeriod}) ON` : 'RecEMA OFF';
         const stepRecTxt = gr.useRecoveryStep ? `RecStep ${gr.recoveryStepUSD}` : 'RecStep OFF';
         const zoneTxt = gr.useRsiZoneCap ? `Zona ${gr.rsiSellMin}–${gr.rsiBuyMax}` : 'Zona OFF';
-        changes.push(`TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}), ${zoneTxt}, ${emaRecTxt}, ${stepRecTxt}, BskTP ${gr.basketTpMoney})`);
+        const momTxt = gr.useMomentumRide ? `MomRide ${gr.velocityPips10s}/${gr.reversalSnapPips}p` : 'MomRide OFF';
+        changes.push(`TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}), ${zoneTxt}, ${emaRecTxt}, ${stepRecTxt}, ${momTxt}, BskTP ${gr.basketTpMoney})`);
       }
     }
 

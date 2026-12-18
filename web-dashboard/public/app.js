@@ -643,6 +643,14 @@ function openTuneModal() {
             <input type="number" step="any" min="0" class="input-dark" name="basketTpMoney" value="${gr.basketTpMoney}" required />
           </div>
           <div>
+            <label class="field-label">KECEPATAN CANDLE NGEBUT (PIPS/10 DTK)</label>
+            <input type="number" step="any" min="0.5" max="100" class="input-dark" name="velocityPips10s" value="${gr.velocityPips10s}" required />
+          </div>
+          <div>
+            <label class="field-label">SNAP-TP SAAT BALIK ARAH (PIPS)</label>
+            <input type="number" step="any" min="0.5" max="100" class="input-dark" name="reversalSnapPips" value="${gr.reversalSnapPips}" required />
+          </div>
+          <div>
             <label class="field-label">PERIODE EMA RECOVERY (OPSIONAL)</label>
             <input type="number" step="1" min="2" max="500" class="input-dark" name="recoveryEmaPeriod" value="${gr.recoveryEmaPeriod}" required />
           </div>
@@ -675,8 +683,12 @@ function openTuneModal() {
           <span>Pengaman #3 — Batas Jenuh Anti-Pucuk / Anti-Dasar (BUY ${gr.rsiBuyLevel}–${gr.rsiBuyMax}, SELL ${gr.rsiSellMin}–${gr.rsiSellLevel})</span>
           <input type="checkbox" name="useRsiZoneCap" ${gr.useRsiZoneCap ? 'checked' : ''} />
         </label>
+        <label class="toggle-row">
+          <span>Booster #4 — Momentum Rider (Tahan TP saat Candle Ngebut &ge; ${gr.velocityPips10s}p/10dtk &rarr; Snap-TP saat Balik ${gr.reversalSnapPips}p)</span>
+          <input type="checkbox" name="useMomentumRide" ${gr.useMomentumRide ? 'checked' : ''} />
+        </label>
         <p class="helper-note">
-          <strong>Alur Gilingan Recovery:</strong> Entry <strong>RSI(${gr.rsiPeriod}) BUY ${gr.rsiBuyLevel}${gr.useRsiZoneCap ? '–' + gr.rsiBuyMax : '+'} / SELL ${gr.useRsiZoneCap ? gr.rsiSellMin + '–' : '&le;'}${gr.rsiSellLevel}</strong> tanpa TP/SL awal &rarr; menggiling layer tiap <strong>${gr.layerStepUSD} USD</strong> &rarr; jika kena <strong>Cut Loss</strong>, langsung siap buka posisi recovery pakai <strong>jumlah total lot ${gr.maxLayers} layer tsb</strong> (tahan jika RSI sedang kepucukan/kedasaran!) &rarr; begitu <strong>recovery lunas</strong>, baru muncul <strong>TP &amp; SL+</strong> (atau panen <strong>Basket TP Uang</strong> jika diisi &gt; 0).
+          <strong>Alur Gilingan Recovery:</strong> Entry <strong>RSI(${gr.rsiPeriod}) BUY ${gr.rsiBuyLevel}${gr.useRsiZoneCap ? '–' + gr.rsiBuyMax : '+'} / SELL ${gr.useRsiZoneCap ? gr.rsiSellMin + '–' : '&le;'}${gr.rsiSellLevel}</strong> tanpa TP/SL awal &rarr; menggiling layer tiap <strong>${gr.layerStepUSD} USD</strong> &rarr; jika kena <strong>Cut Loss</strong>, langsung siap buka posisi recovery pakai <strong>jumlah total lot ${gr.maxLayers} layer tsb</strong> (tahan jika RSI kepucukan/kedasaran!) &rarr; begitu <strong>recovery lunas</strong>, muncul <strong>TP &amp; SL+</strong> (jika <strong>Booster #4 ON</strong> &amp; candle sedang ngebut &ge; ${gr.velocityPips10s}p/10dtk, TP ditahan biarkan profit terus meluncur &amp; langsung <strong>Snap-TP</strong> saat berbalik ${gr.reversalSnapPips}p!).
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -716,7 +728,10 @@ function openTuneModal() {
               useRsiZoneCap: Boolean(f.get('useRsiZoneCap')),
               rsiBuyMax: Number(f.get('rsiBuyMax')),
               rsiSellMin: Number(f.get('rsiSellMin')),
-              basketTpMoney: Number(f.get('basketTpMoney'))
+              basketTpMoney: Number(f.get('basketTpMoney')),
+              useMomentumRide: Boolean(f.get('useMomentumRide')),
+              velocityPips10s: Number(f.get('velocityPips10s')),
+              reversalSnapPips: Number(f.get('reversalSnapPips'))
             }
           }
         }, 'Parameter ZS-X GILINGAN RECOVERY diperbarui!');

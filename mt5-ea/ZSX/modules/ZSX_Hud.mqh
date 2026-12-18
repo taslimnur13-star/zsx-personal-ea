@@ -89,6 +89,9 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
                           cfg.gilingRec.recoveryStepUSD, cfg.gilingRec.useRecoveryStep ? "ON" : "OFF",
                           cfg.gilingRec.useRsiZoneCap ? "ON" : "OFF",
                           cfg.gilingRec.rsiSellMin, cfg.gilingRec.rsiBuyMax);
+      hud += StringFormat("Mom Rider  : %s (Ngebut >=%.1fp/10s | SnapBalik %.1fp)\n",
+                          cfg.gilingRec.useMomentumRide ? "ON" : "OFF",
+                          cfg.gilingRec.velocityPips10s, cfg.gilingRec.reversalSnapPips);
       if(extraModInfo != "")
          hud += StringFormat("Giling Live: %s\n", extraModInfo);
    }

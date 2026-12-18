@@ -192,6 +192,9 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gilingRec.rsiBuyMax            = ZSX_JsonGetDouble(grObj, "rsiBuyMax", cfg.gilingRec.rsiBuyMax);
          cfg.gilingRec.rsiSellMin           = ZSX_JsonGetDouble(grObj, "rsiSellMin", cfg.gilingRec.rsiSellMin);
          cfg.gilingRec.basketTpMoney        = ZSX_JsonGetDouble(grObj, "basketTpMoney", cfg.gilingRec.basketTpMoney);
+         cfg.gilingRec.useMomentumRide      = ZSX_JsonGetBool(grObj, "useMomentumRide", cfg.gilingRec.useMomentumRide);
+         cfg.gilingRec.velocityPips10s      = ZSX_JsonGetDouble(grObj, "velocityPips10s", cfg.gilingRec.velocityPips10s);
+         cfg.gilingRec.reversalSnapPips     = ZSX_JsonGetDouble(grObj, "reversalSnapPips", cfg.gilingRec.reversalSnapPips);
       }
    }
 

@@ -4,8 +4,8 @@
 //| 01 EMA | 02 Grid Limit | 03 PSAR Trend | 04 Gilingan Recovery    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "3.60"
-#property description "Master EA 4-Modul Fokus (01 EMA, 02 Grid Limit, 03 PSAR Trend, 04 Gilingan Recovery RSI 3 [49/51] + Anti-Pucuk/Dasar 15-85 + Cut Loss Reopen 5 Layer + Basket TP)."
+#property version   "3.70"
+#property description "Master EA 4-Modul Fokus (01 EMA, 02 Grid Limit, 03 PSAR Trend, 04 Gilingan Recovery RSI 3 [49/51] + Anti-Pucuk/Dasar + Cut Loss Reopen 5 Layer + Momentum Velocity Rider & Reversal Snap-TP)."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -122,6 +122,9 @@ input bool   InpGrUseRsiZoneCap     = true;  // Opsi Pengaman #3: Batas Jenuh An
 input double InpGrRsiBuyMax         = 85.0;  // Batas Atas BUY Anti-Pucuk (RSI > 85 tahan dulu!)
 input double InpGrRsiSellMin        = 15.0;  // Batas Bawah SELL Anti-Dasar (RSI < 15 tahan dulu!)
 input double InpGrBasketTpMoney     = 0.0;   // Opsional Basket TP Uang di Atas Hutang (0 = OFF, misal 10000 IDR)
+input bool   InpGrUseMomRide        = true;  // Booster #4: Momentum Rider (Tahan TP saat Candle Ngebut -> Snap-TP saat Balik)
+input double InpGrVelPips10s        = 4.0;   // Kecepatan Candle Ngebut (Pips per 10 detik, default 4.0p = 0.40 USD)
+input double InpGrRevSnapPips       = 3.0;   // Jarak Pantulan Balik dari Puncak untuk Snap-TP Instan (default 3.0p)
 
 //--- Global Objects & State
 CTrade                g_trade;
@@ -255,6 +258,9 @@ void LoadDefaultConfigFromInputs()
    g_cfg.gilingRec.rsiBuyMax            = InpGrRsiBuyMax;
    g_cfg.gilingRec.rsiSellMin           = InpGrRsiSellMin;
    g_cfg.gilingRec.basketTpMoney        = InpGrBasketTpMoney;
+   g_cfg.gilingRec.useMomentumRide      = InpGrUseMomRide;
+   g_cfg.gilingRec.velocityPips10s      = InpGrVelPips10s;
+   g_cfg.gilingRec.reversalSnapPips     = InpGrRevSnapPips;
 
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
@@ -461,7 +467,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v3.60 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v3.70 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
