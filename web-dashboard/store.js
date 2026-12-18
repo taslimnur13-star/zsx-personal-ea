@@ -176,7 +176,12 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
           basketTpMoney: 0.0,
           useMomentumRide: true,
           velocityPips10s: 45.0,
-          reversalSnapPips: 30.0
+          reversalSnapPips: 30.0,
+          usePartialRecLock: true,
+          partialRecTriggerPct: 50.0,
+          partialRecLockPct: 35.0,
+          useRecoveryLayerCap: true,
+          maxRecoveryLayers: 2
         }
       }
     };
@@ -283,7 +288,12 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         basketTpMoney: 0.0,
         useMomentumRide: true,
         velocityPips10s: 4.0,
-        reversalSnapPips: 3.0
+        reversalSnapPips: 3.0,
+        usePartialRecLock: true,
+        partialRecTriggerPct: 50.0,
+        partialRecLockPct: 35.0,
+        useRecoveryLayerCap: true,
+        maxRecoveryLayers: 2
       }
     }
   };
@@ -302,7 +312,7 @@ function createDefaultPairSlot(pairId) {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: `Slot ${label} v4.00 siap (Multi-Pair XAUUSD & BTCUSD + Momentum Rider).`
+        message: `Slot ${label} v4.10 siap (Multi-Pair + Kunci Cicil 50% SL+ & Anti-Ledakan Lot Recovery).`
       }
     ]
   };
@@ -682,11 +692,21 @@ class StateStore {
         if (typeof inc.useMomentumRide === 'boolean') gr.useMomentumRide = inc.useMomentumRide;
         gr.velocityPips10s = clampNum(inc.velocityPips10s, 0.5, 5000.0, gr.velocityPips10s);
         gr.reversalSnapPips = clampNum(inc.reversalSnapPips, 0.5, 5000.0, gr.reversalSnapPips);
+        if (typeof inc.usePartialRecLock === 'boolean') gr.usePartialRecLock = inc.usePartialRecLock;
+        gr.partialRecTriggerPct = clampNum(inc.partialRecTriggerPct, 10.0, 95.0, gr.partialRecTriggerPct);
+        gr.partialRecLockPct = clampNum(inc.partialRecLockPct, 5.0, 90.0, gr.partialRecLockPct);
+        if (gr.partialRecLockPct > gr.partialRecTriggerPct - 5.0) {
+          gr.partialRecLockPct = Math.max(5.0, gr.partialRecTriggerPct - 5.0);
+        }
+        if (typeof inc.useRecoveryLayerCap === 'boolean') gr.useRecoveryLayerCap = inc.useRecoveryLayerCap;
+        gr.maxRecoveryLayers = clampInt(inc.maxRecoveryLayers, 1, 30, gr.maxRecoveryLayers);
         const emaRecTxt = gr.useRecoveryEmaFilter ? `RecEMA(${gr.recoveryEmaPeriod}) ON` : 'RecEMA OFF';
         const stepRecTxt = gr.useRecoveryStep ? `RecStep ${gr.recoveryStepUSD}` : 'RecStep OFF';
         const zoneTxt = gr.useRsiZoneCap ? `Zona ${gr.rsiSellMin}–${gr.rsiBuyMax}` : 'Zona OFF';
         const momTxt = gr.useMomentumRide ? `MomRide ${gr.velocityPips10s}/${gr.reversalSnapPips}p` : 'MomRide OFF';
-        changes.push(`[${pairId}] TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}), Step ${gr.layerStepUSD}, ${zoneTxt}, ${emaRecTxt}, ${stepRecTxt}, ${momTxt})`);
+        const cicilTxt = gr.usePartialRecLock ? `Cicil ${gr.partialRecTriggerPct}%->${gr.partialRecLockPct}%` : 'Cicil OFF';
+        const capTxt = gr.useRecoveryLayerCap ? `MaxRecL ${gr.maxRecoveryLayers}` : 'MaxRecL OFF';
+        changes.push(`[${pairId}] TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}), Step ${gr.layerStepUSD}, ${zoneTxt}, ${emaRecTxt}, ${stepRecTxt}, ${momTxt}, ${cicilTxt}, ${capTxt})`);
       }
     }
 

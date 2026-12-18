@@ -34,7 +34,7 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
 
    string hud = "";
    hud += "========================================\n";
-   hud += "     ZS-X PERSONAL MASTER EA v4.00      \n";
+   hud += "     ZS-X PERSONAL MASTER EA v4.10      \n";
    hud += "========================================\n";
    hud += StringFormat("Status     : %s\n", StateToLabel(t.state));
    if(t.stateReason != "")
@@ -96,6 +96,10 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
       hud += StringFormat("Mom Rider  : %s (Ngebut >=%.1fp/10s | SnapBalik %.1fp)\n",
                           cfg.gilingRec.useMomentumRide ? "ON" : "OFF",
                           cfg.gilingRec.velocityPips10s, cfg.gilingRec.reversalSnapPips);
+      hud += StringFormat("Cicil/Cap  : %s (Trig %.0f%% -> Lock %.0f%%) | MaxRecL %d (%s)\n",
+                          cfg.gilingRec.usePartialRecLock ? "ON" : "OFF",
+                          cfg.gilingRec.partialRecTriggerPct, cfg.gilingRec.partialRecLockPct,
+                          cfg.gilingRec.maxRecoveryLayers, cfg.gilingRec.useRecoveryLayerCap ? "ON" : "OFF");
       if(extraModInfo != "")
          hud += StringFormat("Giling Live: %s\n", extraModInfo);
    }

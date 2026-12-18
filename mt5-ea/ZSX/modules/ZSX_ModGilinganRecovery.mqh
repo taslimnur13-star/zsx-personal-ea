@@ -43,9 +43,10 @@ private:
    string          m_gvRecLotKey;
 
    double          m_recoveryDebt;      // Akumulasi rugi Cut Loss yang wajib ditutup dulu
-   double          m_recoveryLot;       // Lot recovery aktif (jumlah 5 layer Cut Loss), bertahan sampai hutang lunas!
+   double          m_recoveryLot;       // Lot recovery aktif (jumlah layer Cut Loss), bertahan sampai hutang lunas!
    double          m_pendingReopenLot;  // Penanda reopen INSTAN (tanpa cooldown) tepat setelah Cut Loss
-   bool            m_tpSlActive;        // True saat fase recovery selesai & TP/SL+ sudah muncul
+   bool            m_tpSlActive;        // True saat fase recovery 100% lunas & TP/SL+ penuh sudah muncul
+   bool            m_partialLockActive; // True saat Pengaman #5 Kunci Cicil Recovery (SL+ >= X% hutang) sedang aktif
 
    // Kolektor khusus Cut Loss yang dipicu EA (anti tertimpa lot 1 deal saat 5 layer tutup serentak!)
    bool            m_eaCutPending;
@@ -269,9 +270,55 @@ private:
          if(currSL != 0.0 || currTP != 0.0)
             trade.PositionModify(ticket, 0.0, 0.0);
       }
-      m_tpSlActive     = false;
-      m_momentumRiding = false;
-      m_rideBestPx     = 0.0;
+      m_tpSlActive        = false;
+      m_partialLockActive = false;
+      m_momentumRiding    = false;
+      m_rideBestPx        = 0.0;
+   }
+
+   // Terapkan SL+ (hanya geser searah profit, tidak pernah mundur) & TP ke semua layer sisi aktif
+   void ApplySideStops(CTrade &trade,
+                       const ENUM_POSITION_TYPE side,
+                       const double bid,
+                       const double ask,
+                       const double pt,
+                       const double minDist,
+                       const double candSL,
+                       const double targetTP)
+   {
+      int total = PositionsTotal();
+      for(int i = 0; i < total; i++)
+      {
+         ulong ticket = PositionGetTicket(i);
+         if(ticket == 0 || !PositionSelectByTicket(ticket)) continue;
+         if(PositionGetString(POSITION_SYMBOL) != m_symbol) continue;
+         if(PositionGetInteger(POSITION_MAGIC) != m_magic) continue;
+         if((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE) != side) continue;
+
+         double currSL = PositionGetDouble(POSITION_SL);
+         double currTP = PositionGetDouble(POSITION_TP);
+         double newSL  = currSL;
+         double newTP  = currTP;
+
+         if(side == POSITION_TYPE_BUY)
+         {
+            if(candSL > 0.0 && candSL <= bid - minDist && (currSL == 0.0 || candSL > currSL + 2.0 * pt))
+               newSL = candSL;
+         }
+         else
+         {
+            if(candSL > 0.0 && candSL >= ask + minDist && (currSL == 0.0 || candSL < currSL - 2.0 * pt))
+               newSL = candSL;
+         }
+
+         if(targetTP > 0.0 && MathAbs(targetTP - currTP) > 2.0 * pt)
+            newTP = targetTP;
+         else if(targetTP == 0.0 && currTP != 0.0)
+            newTP = 0.0;
+
+         if(newSL != currSL || newTP != currTP)
+            trade.PositionModify(ticket, newSL, newTP);
+      }
    }
 
    int CloseSideGuaranteed(CTrade &trade, const ENUM_POSITION_TYPE side)
@@ -288,7 +335,7 @@ private:
       return closed;
    }
 
-   // Kawal Fase Recovery -> begitu lunas & melewati trigger, baru munculkan TP & SL+ (Trailing)
+   // Kawal Fase Recovery -> Pengaman #5 (Kunci Cicil SL+ 50% hutang) -> Full Recovery TP & SL+ (Trailing)
    // + Opsional Booster #4: Momentum Velocity Rider (tahan TP saat candle ngebut -> Snap-TP saat balik arah!)
    bool ManageRecoveryTpAndSlPlus(CTrade &trade,
                                   const ZSXGilingRecParams &p,
@@ -297,9 +344,10 @@ private:
    {
       if(s.count == 0 || s.totalLots <= 0.0)
       {
-         m_tpSlActive     = false;
-         m_momentumRiding = false;
-         m_rideBestPx     = 0.0;
+         m_tpSlActive        = false;
+         m_partialLockActive = false;
+         m_momentumRiding    = false;
+         m_rideBestPx        = 0.0;
          return false;
       }
 
@@ -332,9 +380,64 @@ private:
       // Opsional Basket TP Uang: jika diisi > 0 & net profit sudah menutup hutang + target uang -> panen serentak!
       bool hitMoneyBasket = (p.basketTpMoney > 0.0 && s.totalPL >= debtNeed + p.basketTpMoney);
 
-      // Belum melewati fase recovery + trigger (dan belum hit Basket TP Uang) -> JANGAN munculkan TP/SL+ dulu!
+      // Belum melewati fase recovery 100% + trigger (dan belum hit Basket TP Uang):
+      // Cek PENGAMAN #5 (Kunci Cicil Recovery SL+ & Trailing begitu profit >= X% hutang!)
       if(!hitMoneyBasket && !m_tpSlActive && gainAboveRec < trigDist)
       {
+         if(!p.usePartialRecLock && m_partialLockActive)
+            m_partialLockActive = false;
+
+         if(debtNeed > 0.01 && p.usePartialRecLock)
+         {
+            double trigPct   = MathMax(10.0, MathMin(95.0, p.partialRecTriggerPct));
+            double lockPct   = MathMax(5.0,  MathMin(trigPct - 5.0, p.partialRecLockPct));
+            double trigMoney = debtNeed * (trigPct / 100.0);
+            double lockMoney = debtNeed * (lockPct / 100.0);
+
+            if(!m_partialLockActive && s.totalPL >= trigMoney)
+            {
+               m_partialLockActive = true;
+               PrintFormat("[ZS-X Gilingan Rec] KUNCI CICIL RECOVERY! Profit +%.2f >= %.0f%% Hutang (%.2f) -> Pasang SL+ Kunci %.0f%% & Trail!",
+                           s.totalPL, trigPct, debtNeed, lockPct);
+            }
+
+            if(m_partialLockActive)
+            {
+               double candSL = 0.0;
+               if(side == POSITION_TYPE_BUY)
+               {
+                  double floorSL = bid - (s.totalPL - lockMoney) / vpp;
+                  candSL = floorSL;
+                  if(trailDist > 0.0)
+                  {
+                     double trSL = bid - trailDist;
+                     if(trSL > candSL) candSL = trSL;
+                  }
+                  if(candSL > bid - minDist) candSL = bid - minDist;
+                  candSL = ZSX_NormalizePrice(m_symbol, candSL);
+               }
+               else
+               {
+                  double floorSL = ask + (s.totalPL - lockMoney) / vpp;
+                  candSL = floorSL;
+                  if(trailDist > 0.0)
+                  {
+                     double trSL = ask + trailDist;
+                     if(trSL < candSL) candSL = trSL;
+                  }
+                  if(candSL < ask + minDist) candSL = ask + minDist;
+                  candSL = ZSX_NormalizePrice(m_symbol, candSL);
+               }
+
+               // Pasang SL+ cicil tanpa TP (targetTP = 0) agar harga bebas lanjut sampai 100% lunas!
+               ApplySideStops(trade, side, bid, ask, pt, minDist, candSL, 0.0);
+
+               double curPct = (debtNeed > 0.0) ? (s.totalPL / debtNeed * 100.0) : 0.0;
+               m_hudPhase = StringFormat("KUNCI CICIL %.0f%% (SL+ >=%.0f%%)", curPct, lockPct);
+               return false;
+            }
+         }
+
          if(debtNeed > 0.01)
             m_hudPhase = StringFormat("RECOVERY HUTANG (%.1f/%.1f)", s.totalPL, debtNeed);
          else if(s.count >= 2)
@@ -343,6 +446,9 @@ private:
             m_hudPhase = "TUNGGU RECOVERY -> TP/SL+";
          return false;
       }
+
+      // Sudah lulus 100% recovery + trigger -> transisi mulus ke mode TP & SL+ Penuh!
+      m_partialLockActive = false;
 
       // BOOSTER #4: MOMENTUM VELOCITY RIDER + REVERSAL SNAP-TP (CEK SEBELUM FIXED TP / BASKET TP!)
       datetime now       = TimeCurrent();
@@ -385,21 +491,22 @@ private:
          {
             if(s.totalPL > debtNeed)
             {
-               double peakSnap  = m_rideBestPx;
-               m_tpSlActive     = false;
-               m_momentumRiding = false;
-               m_rideBestPx     = 0.0;
-               m_eaTpPending    = true;
-               m_eaTpExpected   = s.count;
-               m_eaTpSeen       = 0;
-               m_eaTpNetPL      = 0.0;
-               m_eaTpDeadline   = now + 2;
+               double peakSnap     = m_rideBestPx;
+               m_tpSlActive        = false;
+               m_partialLockActive = false;
+               m_momentumRiding    = false;
+               m_rideBestPx        = 0.0;
+               m_eaTpPending       = true;
+               m_eaTpExpected      = s.count;
+               m_eaTpSeen          = 0;
+               m_eaTpNetPL         = 0.0;
+               m_eaTpDeadline      = now + 2;
                int cls = CloseSideGuaranteed(trade, side);
                if(cls <= 0) m_eaTpPending = false;
                else if(m_eaTpPending)
                {
                   m_eaTpExpected = cls;
-                  if(m_eaTpSeen >= m_eaTpExpected) FlushEaTp();
+                  if(m_eaTpSeen >= m_eaTpExpected) FlushEaTp(p);
                }
                PrintFormat("[ZS-X Gilingan Rec] REVERSAL SNAP-TP! Balik %.1fp dari Peak %.3f -> Tutup %d layer | Net +%.2f (Hutang %.2f)",
                            (pipSz > 0.0 ? pullback / pipSz : 0.0), peakSnap, cls, s.totalPL, debtNeed);
@@ -418,20 +525,21 @@ private:
       // Jika BUKAN sedang ride momentum ngebut & sudah menyentuh target TP bersih / Basket TP Uang -> panen instan!
       if(!m_momentumRiding && (hitMoneyBasket || (tpDist > 0.0 && gainAboveRec >= tpDist && s.totalPL > debtNeed)))
       {
-         m_tpSlActive      = false;
-         m_momentumRiding  = false;
-         m_rideBestPx      = 0.0;
-         m_eaTpPending     = true;
-         m_eaTpExpected    = s.count;
-         m_eaTpSeen        = 0;
-         m_eaTpNetPL       = 0.0;
-         m_eaTpDeadline    = now + 2;
+         m_tpSlActive        = false;
+         m_partialLockActive = false;
+         m_momentumRiding    = false;
+         m_rideBestPx        = 0.0;
+         m_eaTpPending       = true;
+         m_eaTpExpected      = s.count;
+         m_eaTpSeen          = 0;
+         m_eaTpNetPL         = 0.0;
+         m_eaTpDeadline      = now + 2;
          int cls = CloseSideGuaranteed(trade, side);
          if(cls <= 0) m_eaTpPending = false;
          else if(m_eaTpPending)
          {
             m_eaTpExpected = cls;
-            if(m_eaTpSeen >= m_eaTpExpected) FlushEaTp();
+            if(m_eaTpSeen >= m_eaTpExpected) FlushEaTp(p);
          }
          PrintFormat("[ZS-X Gilingan Rec] %s TERCAPAI! Tutup %d layer | Net +%.2f (Hutang %.2f)",
                      hitMoneyBasket ? "BASKET TP UANG" : "TARGET TP RECOVERY",
@@ -494,41 +602,7 @@ private:
          }
       }
 
-      // Terapkan SL+ (hanya geser searah profit, tidak pernah mundur) & TP ke semua layer sisi aktif
-      int total = PositionsTotal();
-      for(int i = 0; i < total; i++)
-      {
-         ulong ticket = PositionGetTicket(i);
-         if(ticket == 0 || !PositionSelectByTicket(ticket)) continue;
-         if(PositionGetString(POSITION_SYMBOL) != m_symbol) continue;
-         if(PositionGetInteger(POSITION_MAGIC) != m_magic) continue;
-         if((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE) != side) continue;
-
-         double currSL = PositionGetDouble(POSITION_SL);
-         double currTP = PositionGetDouble(POSITION_TP);
-         double newSL  = currSL;
-         double newTP  = currTP;
-
-         if(side == POSITION_TYPE_BUY)
-         {
-            if(candSL > 0.0 && candSL <= bid - minDist && (currSL == 0.0 || candSL > currSL + 2.0 * pt))
-               newSL = candSL;
-         }
-         else
-         {
-            if(candSL > 0.0 && candSL >= ask + minDist && (currSL == 0.0 || candSL < currSL - 2.0 * pt))
-               newSL = candSL;
-         }
-
-         if(targetTP > 0.0 && MathAbs(targetTP - currTP) > 2.0 * pt)
-            newTP = targetTP;
-         else if(targetTP == 0.0 && currTP != 0.0)
-            newTP = 0.0;
-
-         if(newSL != currSL || newTP != currTP)
-            trade.PositionModify(ticket, newSL, newTP);
-      }
-
+      ApplySideStops(trade, side, bid, ask, pt, minDist, candSL, targetTP);
       return false;
    }
 
@@ -551,24 +625,43 @@ private:
       PrintFormat("[ZS-X Gilingan Rec] CUT LOSS EA selesai (%d/%d deal | Net %.2f) | Hutang: %.2f | Lot Recovery LOCKED: %.2f!",
                   m_eaCutSeen, m_eaCutExpected, m_eaCutNetPL, m_recoveryDebt, m_recoveryLot);
 
-      m_eaCutPending   = false;
-      m_eaCutExpected  = 0;
-      m_eaCutSeen      = 0;
-      m_eaCutPresetLot = 0.0;
-      m_eaCutNetPL     = 0.0;
-      m_eaCutDeadline  = 0;
-      m_tpSlActive     = false;
-      m_momentumRiding = false;
-      m_rideBestPx     = 0.0;
+      m_eaCutPending      = false;
+      m_eaCutExpected     = 0;
+      m_eaCutSeen         = 0;
+      m_eaCutPresetLot    = 0.0;
+      m_eaCutNetPL        = 0.0;
+      m_eaCutDeadline     = 0;
+      m_tpSlActive        = false;
+      m_partialLockActive = false;
+      m_momentumRiding    = false;
+      m_rideBestPx        = 0.0;
       PersistState();
    }
 
-   void FlushEaTp()
+   void ScaleDownRecoveryLotIfNeeded(const ZSXGilingRecParams &p, const double prevDebt, const double closedPL)
+   {
+      if(!p.useRecoveryLayerCap || prevDebt <= 0.01 || closedPL <= 0.0 || m_recoveryDebt <= 0.01)
+         return;
+      if(m_recoveryLot <= p.baseLot + 1e-6)
+         return;
+
+      double remainRatio = m_recoveryDebt / prevDebt;
+      double maxL        = MathMax(p.baseLot, p.maxLot);
+      double scaledLot   = MathMax(p.baseLot, m_recoveryLot * remainRatio);
+      double oldLot      = m_recoveryLot;
+      m_recoveryLot      = ZSX_NormalizeLots(m_symbol, MathMin(scaledLot, maxL));
+      PrintFormat("[ZS-X Gilingan Rec] CICIL HUTANG (+%.2f)! Sisa Hutang: %.2f | Auto-Kecilkan RecLot: %.2f -> %.2f",
+                  closedPL, m_recoveryDebt, oldLot, m_recoveryLot);
+   }
+
+   void FlushEaTp(const ZSXGilingRecParams &p)
    {
       if(!m_eaTpPending)
          return;
 
-      m_recoveryDebt    = MathMax(0.0, m_recoveryDebt - m_eaTpNetPL);
+      double prevDebt   = m_recoveryDebt;
+      double closedPL   = m_eaTpNetPL;
+      m_recoveryDebt    = MathMax(0.0, m_recoveryDebt - closedPL);
       m_lastProfitClose = TimeCurrent();
 
       if(m_recoveryDebt <= 0.01)
@@ -576,22 +669,24 @@ private:
          m_recoveryDebt     = 0.0;
          m_recoveryLot      = 0.0;
          m_pendingReopenLot = 0.0;
-         PrintFormat("[ZS-X Gilingan Rec] RECOVERY LUNAS + TP (+%.2f)! Lot kembali normal ke Base Lot.", m_eaTpNetPL);
+         PrintFormat("[ZS-X Gilingan Rec] RECOVERY LUNAS + TP (+%.2f)! Lot kembali normal ke Base Lot.", closedPL);
       }
       else
       {
-         PrintFormat("[ZS-X Gilingan Rec] TP parsial (+%.2f) | Sisa Hutang: %.2f | RecLot tetap: %.2f",
-                     m_eaTpNetPL, m_recoveryDebt, m_recoveryLot);
+         ScaleDownRecoveryLotIfNeeded(p, prevDebt, closedPL);
+         PrintFormat("[ZS-X Gilingan Rec] TP parsial (+%.2f) | Sisa Hutang: %.2f | RecLot: %.2f",
+                     closedPL, m_recoveryDebt, m_recoveryLot);
       }
 
-      m_eaTpPending    = false;
-      m_eaTpExpected   = 0;
-      m_eaTpSeen       = 0;
-      m_eaTpNetPL      = 0.0;
-      m_eaTpDeadline   = 0;
-      m_tpSlActive     = false;
-      m_momentumRiding = false;
-      m_rideBestPx     = 0.0;
+      m_eaTpPending       = false;
+      m_eaTpExpected      = 0;
+      m_eaTpSeen          = 0;
+      m_eaTpNetPL         = 0.0;
+      m_eaTpDeadline      = 0;
+      m_tpSlActive        = false;
+      m_partialLockActive = false;
+      m_momentumRiding    = false;
+      m_rideBestPx        = 0.0;
       PersistState();
    }
 
@@ -605,15 +700,16 @@ private:
       double batchPL     = m_extNetPL;
       bool   allowReopen = m_extAllowReopen;
 
-      m_extActive      = false;
-      m_extAllowReopen = true;
-      m_extClosedLots  = 0.0;
-      m_extLastLot     = 0.0;
-      m_extNetPL       = 0.0;
-      m_extFlushAt     = 0;
-      m_tpSlActive     = false;
-      m_momentumRiding = false;
-      m_rideBestPx     = 0.0;
+      m_extActive         = false;
+      m_extAllowReopen    = true;
+      m_extClosedLots     = 0.0;
+      m_extLastLot        = 0.0;
+      m_extNetPL          = 0.0;
+      m_extFlushAt        = 0;
+      m_tpSlActive        = false;
+      m_partialLockActive = false;
+      m_momentumRiding    = false;
+      m_rideBestPx        = 0.0;
 
       if(batchPL < 0.0)
       {
@@ -630,6 +726,7 @@ private:
       }
       else
       {
+         double prevDebt   = m_recoveryDebt;
          m_recoveryDebt    = MathMax(0.0, m_recoveryDebt - batchPL);
          m_lastProfitClose = TimeCurrent();
          if(m_recoveryDebt <= 0.01)
@@ -641,7 +738,8 @@ private:
          }
          else
          {
-            PrintFormat("[ZS-X Gilingan Rec] Profit parsial (+%.2f) | Sisa Hutang: %.2f | RecLot tetap: %.2f",
+            ScaleDownRecoveryLotIfNeeded(p, prevDebt, batchPL);
+            PrintFormat("[ZS-X Gilingan Rec] Profit parsial (+%.2f) | Sisa Hutang: %.2f | RecLot: %.2f",
                         batchPL, m_recoveryDebt, m_recoveryLot);
          }
       }
@@ -653,7 +751,7 @@ public:
       : m_symbol(""), m_magic(0), m_rsiH(INVALID_HANDLE), m_emaH(INVALID_HANDLE),
         m_cTF(PERIOD_M1), m_cRsiPer(0), m_cEmaPer(0),
         m_gvDebtKey(""), m_gvLotKey(""), m_gvRecLotKey(""),
-        m_recoveryDebt(0.0), m_recoveryLot(0.0), m_pendingReopenLot(0.0), m_tpSlActive(false),
+        m_recoveryDebt(0.0), m_recoveryLot(0.0), m_pendingReopenLot(0.0), m_tpSlActive(false), m_partialLockActive(false),
         m_eaCutPending(false), m_eaCutExpected(0), m_eaCutSeen(0), m_eaCutPresetLot(0.0), m_eaCutNetPL(0.0), m_eaCutDeadline(0),
         m_eaTpPending(false), m_eaTpExpected(0), m_eaTpSeen(0), m_eaTpNetPL(0.0), m_eaTpDeadline(0),
         m_extActive(false), m_extAllowReopen(true), m_extClosedLots(0.0), m_extLastLot(0.0), m_extNetPL(0.0), m_extFlushAt(0),
@@ -667,20 +765,21 @@ public:
 
    void Init(const string sym, const long magic)
    {
-      m_symbol          = sym;
-      m_magic           = magic;
-      m_tpSlActive      = false;
-      m_velCount        = 0;
+      m_symbol            = sym;
+      m_magic             = magic;
+      m_tpSlActive        = false;
+      m_partialLockActive = false;
+      m_velCount          = 0;
       ArrayInitialize(m_velTimes, 0);
       ArrayInitialize(m_velPrices, 0.0);
-      m_momentumRiding  = false;
-      m_rideSide        = POSITION_TYPE_BUY;
-      m_rideBestPx      = 0.0;
-      m_eaCutPending    = false; m_eaCutExpected = 0; m_eaCutSeen = 0; m_eaCutPresetLot = 0.0; m_eaCutNetPL = 0.0; m_eaCutDeadline = 0;
-      m_eaTpPending     = false; m_eaTpExpected  = 0; m_eaTpSeen  = 0; m_eaTpNetPL  = 0.0; m_eaTpDeadline  = 0;
-      m_extActive       = false; m_extAllowReopen = true; m_extClosedLots = 0.0; m_extLastLot = 0.0; m_extNetPL = 0.0; m_extFlushAt = 0;
-      m_lastEntryTime   = 0;
-      m_lastProfitClose = 0;
+      m_momentumRiding    = false;
+      m_rideSide          = POSITION_TYPE_BUY;
+      m_rideBestPx        = 0.0;
+      m_eaCutPending      = false; m_eaCutExpected = 0; m_eaCutSeen = 0; m_eaCutPresetLot = 0.0; m_eaCutNetPL = 0.0; m_eaCutDeadline = 0;
+      m_eaTpPending       = false; m_eaTpExpected  = 0; m_eaTpSeen  = 0; m_eaTpNetPL  = 0.0; m_eaTpDeadline  = 0;
+      m_extActive         = false; m_extAllowReopen = true; m_extClosedLots = 0.0; m_extLastLot = 0.0; m_extNetPL = 0.0; m_extFlushAt = 0;
+      m_lastEntryTime     = 0;
+      m_lastProfitClose   = 0;
 
       string pref   = StringFormat("ZSX_GR_%I64d_%s_%I64d",
                                    AccountInfoInteger(ACCOUNT_LOGIN), sym, magic);
@@ -707,15 +806,16 @@ public:
    // Dipanggil saat Emergency CLOSE_ALL / Equity Guard / Daily Target agar tidak auto-reopen
    void ResetRecoveryState()
    {
-      m_recoveryDebt     = 0.0;
-      m_recoveryLot      = 0.0;
-      m_pendingReopenLot = 0.0;
-      m_tpSlActive       = false;
-      m_momentumRiding   = false;
-      m_rideBestPx       = 0.0;
-      m_eaCutPending     = false; m_eaCutExpected = 0; m_eaCutSeen = 0; m_eaCutPresetLot = 0.0; m_eaCutNetPL = 0.0; m_eaCutDeadline = 0;
-      m_eaTpPending      = false; m_eaTpExpected  = 0; m_eaTpSeen  = 0; m_eaTpNetPL  = 0.0; m_eaTpDeadline  = 0;
-      m_extActive        = false; m_extAllowReopen = true; m_extClosedLots = 0.0; m_extLastLot = 0.0; m_extNetPL = 0.0; m_extFlushAt = 0;
+      m_recoveryDebt      = 0.0;
+      m_recoveryLot       = 0.0;
+      m_pendingReopenLot  = 0.0;
+      m_tpSlActive        = false;
+      m_partialLockActive = false;
+      m_momentumRiding    = false;
+      m_rideBestPx        = 0.0;
+      m_eaCutPending      = false; m_eaCutExpected = 0; m_eaCutSeen = 0; m_eaCutPresetLot = 0.0; m_eaCutNetPL = 0.0; m_eaCutDeadline = 0;
+      m_eaTpPending       = false; m_eaTpExpected  = 0; m_eaTpSeen  = 0; m_eaTpNetPL  = 0.0; m_eaTpDeadline  = 0;
+      m_extActive         = false; m_extAllowReopen = true; m_extClosedLots = 0.0; m_extLastLot = 0.0; m_extNetPL = 0.0; m_extFlushAt = 0;
       PersistState();
    }
 
@@ -742,7 +842,7 @@ public:
          m_eaTpNetPL += netProfit;
          m_eaTpSeen++;
          if(m_eaTpSeen >= m_eaTpExpected)
-            FlushEaTp();
+            FlushEaTp(p);
          return;
       }
 
@@ -786,7 +886,7 @@ public:
       if(m_eaCutPending && now >= m_eaCutDeadline)
          FlushEaCutLoss();
       if(m_eaTpPending && now >= m_eaTpDeadline)
-         FlushEaTp();
+         FlushEaTp(p);
       if(m_extActive && buyS.count == 0 && sellS.count == 0 && now >= m_extFlushAt)
          FlushExternalBatch(p);
 
@@ -798,11 +898,13 @@ public:
       RecordVelocity(now, (bid + ask) * 0.5);
       if(buyS.count == 0 && sellS.count == 0)
       {
-         m_momentumRiding = false;
-         m_rideBestPx     = 0.0;
+         m_tpSlActive        = false;
+         m_partialLockActive = false;
+         m_momentumRiding    = false;
+         m_rideBestPx        = 0.0;
       }
 
-      // 1. Selalu kawal TP & SL+ jika fase recovery sudah tercapai (termasuk Mode Aman)
+      // 1. Selalu kawal Pengaman #5 (Cicil SL+ 50%) & TP/SL+ Penuh (termasuk Mode Aman)
       if(buyS.count > 0)
       {
          if(ManageRecoveryTpAndSlPlus(trade, p, POSITION_TYPE_BUY, buyS))
@@ -817,33 +919,38 @@ public:
       if(manageOnly)
          return;
 
-      int    maxLay    = MathMax(1, MathMin(30, p.maxLayers));
-      double stepUSD   = MathMax(0.05, p.layerStepUSD);
-      double cutDist   = MathMax(0.0, p.cutLossStepUSD);
-      double cutMoney  = MathMax(0.0, p.cutLossMoney);
-      double maxLotCap = MathMax(p.baseLot, p.maxLot);
-      double mult      = MathMax(1.0, MathMin(3.0, p.lotMultiplier));
+      int    maxLay          = MathMax(1, MathMin(30, p.maxLayers));
+      bool   inRecoveryMode  = (m_recoveryDebt > 0.01 || m_pendingReopenLot > 0.0001);
+      int    activeMaxLayers = (inRecoveryMode && p.useRecoveryLayerCap)
+                               ? MathMax(1, MathMin(maxLay, MathMax(1, p.maxRecoveryLayers)))
+                               : maxLay;
+      double stepUSD         = MathMax(0.05, p.layerStepUSD);
+      double cutDist         = MathMax(0.0, p.cutLossStepUSD);
+      double cutMoney        = MathMax(0.0, p.cutLossMoney);
+      double maxLotCap       = MathMax(p.baseLot, p.maxLot);
+      double mult            = MathMax(1.0, MathMin(3.0, p.lotMultiplier));
 
       // 2. CEK CUT LOSS OTOMATIS -> Tutup semua layer & KUNCI TOTAL JUMLAH LOT semua layer tsb!
       if(buyS.count > 0)
       {
          bool hitMoneyCut = (cutMoney > 0.0 && buyS.totalPL <= -cutMoney);
-         bool hitDistCut  = (cutDist > 0.0 && buyS.count >= maxLay && bid <= buyS.lowestOpen - cutDist);
+         bool hitDistCut  = (cutDist > 0.0 && buyS.count >= activeMaxLayers && bid <= buyS.lowestOpen - cutDist);
          if(hitMoneyCut || hitDistCut)
          {
             double cutLotSum = p.reopenSameTotalLot ? buyS.totalLots : buyS.lastLot;
             double lockedLot = ZSX_NormalizeLots(m_symbol, MathMin(cutLotSum, maxLotCap));
-            m_tpSlActive       = false;
-            m_momentumRiding   = false;
-            m_rideBestPx       = 0.0;
-            m_eaCutPending     = true;
-            m_eaCutExpected    = buyS.count;
-            m_eaCutSeen        = 0;
-            m_eaCutPresetLot   = lockedLot;
-            m_eaCutNetPL       = 0.0;
-            m_eaCutDeadline    = now + 2;
-            m_recoveryLot      = lockedLot;
-            m_pendingReopenLot = lockedLot;
+            m_tpSlActive        = false;
+            m_partialLockActive = false;
+            m_momentumRiding    = false;
+            m_rideBestPx        = 0.0;
+            m_eaCutPending      = true;
+            m_eaCutExpected     = buyS.count;
+            m_eaCutSeen         = 0;
+            m_eaCutPresetLot    = lockedLot;
+            m_eaCutNetPL        = 0.0;
+            m_eaCutDeadline     = now + 2;
+            m_recoveryLot       = lockedLot;
+            m_pendingReopenLot  = lockedLot;
             PersistState();
             int cls = CloseSideGuaranteed(trade, POSITION_TYPE_BUY);
             if(cls <= 0) m_eaCutPending = false;
@@ -861,22 +968,23 @@ public:
       if(sellS.count > 0)
       {
          bool hitMoneyCut = (cutMoney > 0.0 && sellS.totalPL <= -cutMoney);
-         bool hitDistCut  = (cutDist > 0.0 && sellS.count >= maxLay && ask >= sellS.highestOpen + cutDist);
+         bool hitDistCut  = (cutDist > 0.0 && sellS.count >= activeMaxLayers && ask >= sellS.highestOpen + cutDist);
          if(hitMoneyCut || hitDistCut)
          {
             double cutLotSum = p.reopenSameTotalLot ? sellS.totalLots : sellS.lastLot;
             double lockedLot = ZSX_NormalizeLots(m_symbol, MathMin(cutLotSum, maxLotCap));
-            m_tpSlActive       = false;
-            m_momentumRiding   = false;
-            m_rideBestPx       = 0.0;
-            m_eaCutPending     = true;
-            m_eaCutExpected    = sellS.count;
-            m_eaCutSeen        = 0;
-            m_eaCutPresetLot   = lockedLot;
-            m_eaCutNetPL       = 0.0;
-            m_eaCutDeadline    = now + 2;
-            m_recoveryLot      = lockedLot;
-            m_pendingReopenLot = lockedLot;
+            m_tpSlActive        = false;
+            m_partialLockActive = false;
+            m_momentumRiding    = false;
+            m_rideBestPx        = 0.0;
+            m_eaCutPending      = true;
+            m_eaCutExpected     = sellS.count;
+            m_eaCutSeen         = 0;
+            m_eaCutPresetLot    = lockedLot;
+            m_eaCutNetPL        = 0.0;
+            m_eaCutDeadline     = now + 2;
+            m_recoveryLot       = lockedLot;
+            m_pendingReopenLot  = lockedLot;
             PersistState();
             int cls = CloseSideGuaranteed(trade, POSITION_TYPE_SELL);
             if(cls <= 0) m_eaCutPending = false;
@@ -897,13 +1005,12 @@ public:
          return;
       }
 
-      bool   inRecoveryMode = (m_recoveryDebt > 0.01 || m_pendingReopenLot > 0.0001);
-      double activeStepUSD  = (inRecoveryMode && p.useRecoveryStep)
-                              ? MathMax(0.05, p.recoveryStepUSD)
-                              : stepUSD;
+      double activeStepUSD = (inRecoveryMode && p.useRecoveryStep)
+                             ? MathMax(0.05, p.recoveryStepUSD)
+                             : stepUSD;
 
-      // 3. SISTEM MENGGILING (NORMAL: 0.55 USD | RECOVERY: AUTO-LEBAR KE recoveryStepUSD JIKA ON)
-      if(buyS.count > 0 && buyS.count < maxLay && !m_tpSlActive)
+      // 3. SISTEM MENGGILING (NORMAL: maxLayers | RECOVERY: dibatasi activeMaxLayers + dilarang tambah saat SL+ Cicil ON!)
+      if(buyS.count > 0 && buyS.count < activeMaxLayers && !m_tpSlActive && !m_partialLockActive)
       {
          if(ask <= buyS.lowestOpen - activeStepUSD && now >= m_lastEntryTime + 1)
          {
@@ -914,15 +1021,15 @@ public:
             {
                m_lastEntryTime = now;
                ClearSideStops(trade, POSITION_TYPE_BUY);
-               PrintFormat("[ZS-X Gilingan Rec] GILING BUY Layer #%d (%.2f lot) @ %.3f (Step %.2f USD%s)",
-                           buyS.count + 1, nextLot, ask, activeStepUSD,
+               PrintFormat("[ZS-X Gilingan Rec] GILING BUY Layer #%d/%d (%.2f lot) @ %.3f (Step %.2f USD%s)",
+                           buyS.count + 1, activeMaxLayers, nextLot, ask, activeStepUSD,
                            (inRecoveryMode && p.useRecoveryStep) ? " [REC-STEP]" : "");
             }
          }
          return;
       }
 
-      if(sellS.count > 0 && sellS.count < maxLay && !m_tpSlActive)
+      if(sellS.count > 0 && sellS.count < activeMaxLayers && !m_tpSlActive && !m_partialLockActive)
       {
          if(bid >= sellS.highestOpen + activeStepUSD && now >= m_lastEntryTime + 1)
          {
@@ -933,8 +1040,8 @@ public:
             {
                m_lastEntryTime = now;
                ClearSideStops(trade, POSITION_TYPE_SELL);
-               PrintFormat("[ZS-X Gilingan Rec] GILING SELL Layer #%d (%.2f lot) @ %.3f (Step %.2f USD%s)",
-                           sellS.count + 1, nextLot, bid, activeStepUSD,
+               PrintFormat("[ZS-X Gilingan Rec] GILING SELL Layer #%d/%d (%.2f lot) @ %.3f (Step %.2f USD%s)",
+                           sellS.count + 1, activeMaxLayers, nextLot, bid, activeStepUSD,
                            (inRecoveryMode && p.useRecoveryStep) ? " [REC-STEP]" : "");
             }
          }
@@ -1023,10 +1130,11 @@ public:
             string cmt = isRecEntry ? "ZSX-GIL-REC-B1" : "ZSX-GIL-B1";
             if(trade.Buy(openLot, m_symbol, 0.0, 0.0, 0.0, cmt))
             {
-               m_lastEntryTime  = now;
-               m_tpSlActive     = false;
-               m_momentumRiding = false;
-               m_rideBestPx     = 0.0;
+               m_lastEntryTime     = now;
+               m_tpSlActive        = false;
+               m_partialLockActive = false;
+               m_momentumRiding    = false;
+               m_rideBestPx        = 0.0;
                if(isInstantReopen) { m_pendingReopenLot = 0.0; PersistState(); }
                PrintFormat("[ZS-X Gilingan Rec] %s BUY (%.2f lot) | RSI(%d)=%.1f >= %.1f | Hutang: %.2f%s",
                            isRecEntry ? "RECOVERY" : "ENTRY BARU",
@@ -1039,10 +1147,11 @@ public:
             string cmt = isRecEntry ? "ZSX-GIL-REC-S1" : "ZSX-GIL-S1";
             if(trade.Sell(openLot, m_symbol, 0.0, 0.0, 0.0, cmt))
             {
-               m_lastEntryTime  = now;
-               m_tpSlActive     = false;
-               m_momentumRiding = false;
-               m_rideBestPx     = 0.0;
+               m_lastEntryTime     = now;
+               m_tpSlActive        = false;
+               m_partialLockActive = false;
+               m_momentumRiding    = false;
+               m_rideBestPx        = 0.0;
                if(isInstantReopen) { m_pendingReopenLot = 0.0; PersistState(); }
                PrintFormat("[ZS-X Gilingan Rec] %s SELL (%.2f lot) | RSI(%d)=%.1f <= %.1f | Hutang: %.2f%s",
                            isRecEntry ? "RECOVERY" : "ENTRY BARU",

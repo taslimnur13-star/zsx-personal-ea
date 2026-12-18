@@ -129,6 +129,11 @@ struct ZSXGilingRecParams
    bool   useMomentumRide;     // ON = Tahan TP saat candle ngebut searah profit, lalu Snap-TP instan saat berbalik arah!
    double velocityPips10s;     // Ambang kecepatan candle ngebut (pips per 10 detik, default 4.0 pips = 0.40 USD)
    double reversalSnapPips;    // Jarak pantulan balik dari puncak profit untuk Snap-TP instan (default 3.0 pips = 0.30 USD)
+   bool   usePartialRecLock;   // ON = Pengaman #5: Kunci SL+ & Trailing begitu profit mencapai X% hutang recovery (cicil!)
+   double partialRecTriggerPct;// Persentase hutang untuk mulai Kunci Cicil SL+ (default 50.0% = 1/2 hutang)
+   double partialRecLockPct;   // Persentase minimal hutang yang dikunci SL+ saat cicil aktif (default 35.0%)
+   bool   useRecoveryLayerCap; // ON = Pengaman #6: Batasi Max Layer saat recovery + perkecil lot otomatis saat hutang dicicil
+   int    maxRecoveryLayers;   // Maksimal layer saat fase recovery (default 2 layer, anti ledakan lot berantai!)
 };
 
 struct ZSXScheduleConfig

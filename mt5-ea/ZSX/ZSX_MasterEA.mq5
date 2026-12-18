@@ -4,8 +4,8 @@
 //| 01 EMA | 02 Grid Limit | 03 PSAR Trend | 04 Gilingan Recovery    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "4.00"
-#property description "Master EA Multi-Pair (XAUUSD & BTCUSD) 4-Modul Fokus: 01 EMA, 02 Grid Limit, 03 PSAR Trend, 04 Gilingan Recovery + Momentum Rider."
+#property version   "4.10"
+#property description "Master EA Multi-Pair (XAUUSD & BTCUSD) 4-Modul Fokus: 01 EMA, 02 Grid Limit, 03 PSAR Trend, 04 Gilingan Recovery + Cicil 50% SL+ & Anti-Ledakan Lot."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -126,6 +126,11 @@ input double InpGrBasketTpMoney     = 0.0;   // Opsional Basket TP Uang di Atas 
 input bool   InpGrUseMomRide        = true;  // Booster #4: Momentum Rider (Tahan TP saat Candle Ngebut -> Snap-TP saat Balik)
 input double InpGrVelPips10s        = 4.0;   // Kecepatan Candle Ngebut (Pips per 10 detik, default 4.0p = 0.40 USD)
 input double InpGrRevSnapPips       = 3.0;   // Jarak Pantulan Balik dari Puncak untuk Snap-TP Instan (default 3.0p)
+input bool   InpGrUsePartialRecLock = true;  // Pengaman #5: Kunci Cicil SL+ & Trailing saat Profit >= X% Hutang Recovery
+input double InpGrPartialTrigPct    = 50.0;  // Trigger Kunci Cicil Recovery (% dari Total Hutang, default 50% = 1/2)
+input double InpGrPartialLockPct    = 35.0;  // Minimal Profit Hutang yang Dikunci SL+ Saat Cicil (default 35%)
+input bool   InpGrUseRecLayerCap    = true;  // Pengaman #6: Anti-Ledakan Lot Recovery (Batasi Layer + Perkecil Lot Saat Cicil)
+input int    InpGrMaxRecLayers      = 2;     // Maksimal Layer Khusus Fase Recovery (default 2 layer)
 
 //--- Global Objects & State
 CTrade                g_trade;
@@ -262,6 +267,11 @@ void LoadDefaultConfigFromInputs()
    g_cfg.gilingRec.useMomentumRide      = InpGrUseMomRide;
    g_cfg.gilingRec.velocityPips10s      = InpGrVelPips10s;
    g_cfg.gilingRec.reversalSnapPips     = InpGrRevSnapPips;
+   g_cfg.gilingRec.usePartialRecLock    = InpGrUsePartialRecLock;
+   g_cfg.gilingRec.partialRecTriggerPct = InpGrPartialTrigPct;
+   g_cfg.gilingRec.partialRecLockPct    = InpGrPartialLockPct;
+   g_cfg.gilingRec.useRecoveryLayerCap  = InpGrUseRecLayerCap;
+   g_cfg.gilingRec.maxRecoveryLayers    = InpGrMaxRecLayers;
 
    // Pengaman otomatis saat dipasang di chart BTCUSD (Strategy Tester / sebelum sync Web Dashboard):
    // Skala 1 Pip BTC = 1.00 USD agar tidak memakai jarak Gold 0.55 USD atau max spread 400 pts!
@@ -507,7 +517,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v4.00 (Multi-Pair) aktif pada %s (1p=%.2f) | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v4.10 (Multi-Pair) aktif pada %s (1p=%.2f) | Modul: %s | Magic: %I64d",
                _Symbol, ZSX_PipSize(_Symbol), ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }

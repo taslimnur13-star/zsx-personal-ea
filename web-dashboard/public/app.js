@@ -727,6 +727,18 @@ function openTuneModal() {
             <input type="number" step="any" min="0.05" max="10000" class="input-dark" name="recoveryStepUSD" value="${gr.recoveryStepUSD}" required />
           </div>
           <div>
+            <label class="field-label">TRIGGER CICIL RECOVERY (% HUTANG)</label>
+            <input type="number" step="any" min="10" max="95" class="input-dark" name="partialRecTriggerPct" value="${gr.partialRecTriggerPct}" required />
+          </div>
+          <div>
+            <label class="field-label">KUNCI SL+ CICIL MINIMAL (% HUTANG)</label>
+            <input type="number" step="any" min="5" max="90" class="input-dark" name="partialRecLockPct" value="${gr.partialRecLockPct}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX LAYER KHUSUS RECOVERY</label>
+            <input type="number" step="1" min="1" max="30" class="input-dark" name="maxRecoveryLayers" value="${gr.maxRecoveryLayers}" required />
+          </div>
+          <div>
             <label class="field-label">JEDA SETELAH PROFIT (DTK)</label>
             <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${gr.cooldownSec}" required />
           </div>
@@ -755,9 +767,17 @@ function openTuneModal() {
           <span>Booster #4 — Momentum Rider (Tahan TP saat Candle Ngebut &ge; ${gr.velocityPips10s}p/10dtk &rarr; Snap-TP saat Balik ${gr.reversalSnapPips}p)</span>
           <input type="checkbox" name="useMomentumRide" ${gr.useMomentumRide ? 'checked' : ''} />
         </label>
+        <label class="toggle-row">
+          <span>Pengaman #5 — Kunci Cicil Recovery (Profit &ge; ${gr.partialRecTriggerPct}% Hutang &rarr; Pasang SL+ Kunci &ge; ${gr.partialRecLockPct}% &amp; Trailing!)</span>
+          <input type="checkbox" name="usePartialRecLock" ${gr.usePartialRecLock ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Pengaman #6 — Anti-Ledakan Lot Recovery (Max ${gr.maxRecoveryLayers} Layer saat Recovery + Auto-Kecilkan Lot saat Hutang Dicicil!)</span>
+          <input type="checkbox" name="useRecoveryLayerCap" ${gr.useRecoveryLayerCap ? 'checked' : ''} />
+        </label>
         <p class="helper-note">
           <strong>[${pairId} • ${pipHint}]</strong><br/>
-          Entry <strong>RSI(${gr.rsiPeriod}) BUY ${gr.rsiBuyLevel}${gr.useRsiZoneCap ? '–' + gr.rsiBuyMax : '+'} / SELL ${gr.useRsiZoneCap ? gr.rsiSellMin + '–' : '&le;'}${gr.rsiSellLevel}</strong> tanpa TP/SL awal &rarr; menggiling layer tiap <strong>${gr.layerStepUSD} USD</strong> &rarr; Cut Loss reopen <strong>jumlah total lot ${gr.maxLayers} layer</strong> &rarr; begitu recovery lunas, muncul <strong>TP &amp; SL+</strong> (dan jika <strong>Booster #4 ON</strong>, TP ditahan saat candle ngebut &ge; ${gr.velocityPips10s}p/10dtk lalu <strong>Snap-TP</strong> saat balik ${gr.reversalSnapPips}p!).
+          Saat fase recovery, begitu profit menyentuh <strong>${gr.partialRecTriggerPct}%</strong> hutang, <strong>Pengaman #5</strong> langsung mengunci <strong>SL+ (&ge;${gr.partialRecLockPct}%) + Trailing</strong> &amp; menghentikan tambah layer. Lanjut 100% tetap lunas penuh; jika berbalik, cicilan aman &amp; <strong>Pengaman #6</strong> otomatis mengecilkan lot recovery sesuai sisa hutang!
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -800,7 +820,12 @@ function openTuneModal() {
               basketTpMoney: Number(f.get('basketTpMoney')),
               useMomentumRide: Boolean(f.get('useMomentumRide')),
               velocityPips10s: Number(f.get('velocityPips10s')),
-              reversalSnapPips: Number(f.get('reversalSnapPips'))
+              reversalSnapPips: Number(f.get('reversalSnapPips')),
+              usePartialRecLock: Boolean(f.get('usePartialRecLock')),
+              partialRecTriggerPct: Number(f.get('partialRecTriggerPct')),
+              partialRecLockPct: Number(f.get('partialRecLockPct')),
+              useRecoveryLayerCap: Boolean(f.get('useRecoveryLayerCap')),
+              maxRecoveryLayers: Number(f.get('maxRecoveryLayers'))
             }
           }
         }, `[${pairId}] Parameter ZS-X GILINGAN RECOVERY diperbarui!`);

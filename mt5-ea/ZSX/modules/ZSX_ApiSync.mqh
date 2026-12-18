@@ -195,6 +195,11 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gilingRec.useMomentumRide      = ZSX_JsonGetBool(grObj, "useMomentumRide", cfg.gilingRec.useMomentumRide);
          cfg.gilingRec.velocityPips10s      = ZSX_JsonGetDouble(grObj, "velocityPips10s", cfg.gilingRec.velocityPips10s);
          cfg.gilingRec.reversalSnapPips     = ZSX_JsonGetDouble(grObj, "reversalSnapPips", cfg.gilingRec.reversalSnapPips);
+         cfg.gilingRec.usePartialRecLock    = ZSX_JsonGetBool(grObj, "usePartialRecLock", cfg.gilingRec.usePartialRecLock);
+         cfg.gilingRec.partialRecTriggerPct = ZSX_JsonGetDouble(grObj, "partialRecTriggerPct", cfg.gilingRec.partialRecTriggerPct);
+         cfg.gilingRec.partialRecLockPct    = ZSX_JsonGetDouble(grObj, "partialRecLockPct", cfg.gilingRec.partialRecLockPct);
+         cfg.gilingRec.useRecoveryLayerCap  = ZSX_JsonGetBool(grObj, "useRecoveryLayerCap", cfg.gilingRec.useRecoveryLayerCap);
+         cfg.gilingRec.maxRecoveryLayers    = ZSX_JsonGetInt(grObj, "maxRecoveryLayers", cfg.gilingRec.maxRecoveryLayers);
       }
    }
 
