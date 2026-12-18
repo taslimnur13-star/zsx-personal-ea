@@ -139,8 +139,8 @@ function summarizeActiveParams(modId, cfg) {
   if (modId === 'MOD_GILINGAN_RECOVERY') {
     const gr = cfg.params.MOD_GILINGAN_RECOVERY;
     const recEma = gr.useRecoveryEmaFilter ? `RecEMA(${gr.recoveryEmaPeriod})` : 'NoRecEMA';
-    const recStep = gr.useRecoveryStep ? `RecStep ${gr.recoveryStepUSD}` : `Step ${gr.layerStepUSD}`;
-    return `Lot ${gr.baseLot} • M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel} • ${recStep} • ${recEma} • TP ${gr.tpPips}p / SL+ ${gr.slPlusLockPips}p`;
+    const zone = gr.useRsiZoneCap ? `Zona ${gr.rsiSellMin}-${gr.rsiBuyMax}` : `${gr.rsiSellLevel}/${gr.rsiBuyLevel}`;
+    return `Lot ${gr.baseLot} • M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}) ${zone} • ${recEma} • TP ${gr.tpPips}p / SL+ ${gr.slPlusLockPips}p`;
   }
   const gl = cfg.params.MOD_GRID_LIMIT;
   return `Lot ${gl.baseLot} • Step ${gl.gridStepUSD} • TP ${gl.takeProfitUSD} • SL ${gl.stopLossUSD > 0 ? gl.stopLossUSD : 'OFF'} • CutSisi -${gl.sideCutLossUSC} • Bsk +${gl.sideBasketTpUSC}`;
@@ -631,6 +631,18 @@ function openTuneModal() {
             <input type="number" step="any" min="0" max="500" class="input-dark" name="slPlusTrailPips" value="${gr.slPlusTrailPips}" required />
           </div>
           <div>
+            <label class="field-label">BATAS ATAS BUY ANTI-PUCUK (RSI MAX)</label>
+            <input type="number" step="any" min="52" max="99.9" class="input-dark" name="rsiBuyMax" value="${gr.rsiBuyMax}" required />
+          </div>
+          <div>
+            <label class="field-label">BATAS BAWAH SELL ANTI-DASAR (RSI MIN)</label>
+            <input type="number" step="any" min="0.1" max="48" class="input-dark" name="rsiSellMin" value="${gr.rsiSellMin}" required />
+          </div>
+          <div>
+            <label class="field-label">BASKET TP UANG (${currency}, 0=OFF/PIPS)</label>
+            <input type="number" step="any" min="0" class="input-dark" name="basketTpMoney" value="${gr.basketTpMoney}" required />
+          </div>
+          <div>
             <label class="field-label">PERIODE EMA RECOVERY (OPSIONAL)</label>
             <input type="number" step="1" min="2" max="500" class="input-dark" name="recoveryEmaPeriod" value="${gr.recoveryEmaPeriod}" required />
           </div>
@@ -659,9 +671,12 @@ function openTuneModal() {
           <span>Pengaman #2 — Auto-Lebar Jarak Layer (${gr.recoveryStepUSD} USD) Saat Recovery (OFF = Tetap ${gr.layerStepUSD} USD)</span>
           <input type="checkbox" name="useRecoveryStep" ${gr.useRecoveryStep ? 'checked' : ''} />
         </label>
+        <label class="toggle-row">
+          <span>Pengaman #3 — Batas Jenuh Anti-Pucuk / Anti-Dasar (BUY ${gr.rsiBuyLevel}–${gr.rsiBuyMax}, SELL ${gr.rsiSellMin}–${gr.rsiSellLevel})</span>
+          <input type="checkbox" name="useRsiZoneCap" ${gr.useRsiZoneCap ? 'checked' : ''} />
+        </label>
         <p class="helper-note">
-          <strong>Alur Gilingan Recovery:</strong> Entry <strong>RSI(${gr.rsiPeriod}) &ge; ${gr.rsiBuyLevel} BUY / &le; ${gr.rsiSellLevel} SELL</strong> tanpa TP/SL awal &rarr; menggiling layer tiap <strong>${gr.layerStepUSD} USD</strong> &rarr; jika kena <strong>Cut Loss</strong> (misal ${gr.maxLayers} layer terbuka), langsung buka posisi baru pakai <strong>jumlah total lot ${gr.maxLayers} layer tsb</strong> agar recovery cepat &rarr; begitu <strong>recovery lunas +${gr.recoveryTriggerPips}p</strong>, barulah muncul <strong>TP (+${gr.tpPips}p) &amp; SL+ (+${gr.slPlusLockPips}p)</strong> untuk panen profit bersih!<br/>
-          <strong>Pengaman Opsional:</strong> Kedua pengaman recovery di atas bisa dimatikan kapan saja jika ingin murni RSI 49/51 + jarak tetap.
+          <strong>Alur Gilingan Recovery:</strong> Entry <strong>RSI(${gr.rsiPeriod}) BUY ${gr.rsiBuyLevel}${gr.useRsiZoneCap ? '–' + gr.rsiBuyMax : '+'} / SELL ${gr.useRsiZoneCap ? gr.rsiSellMin + '–' : '&le;'}${gr.rsiSellLevel}</strong> tanpa TP/SL awal &rarr; menggiling layer tiap <strong>${gr.layerStepUSD} USD</strong> &rarr; jika kena <strong>Cut Loss</strong>, langsung siap buka posisi recovery pakai <strong>jumlah total lot ${gr.maxLayers} layer tsb</strong> (tahan jika RSI sedang kepucukan/kedasaran!) &rarr; begitu <strong>recovery lunas</strong>, baru muncul <strong>TP &amp; SL+</strong> (atau panen <strong>Basket TP Uang</strong> jika diisi &gt; 0).
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -697,7 +712,11 @@ function openTuneModal() {
               useRecoveryEmaFilter: Boolean(f.get('useRecoveryEmaFilter')),
               recoveryEmaPeriod: Number(f.get('recoveryEmaPeriod')),
               useRecoveryStep: Boolean(f.get('useRecoveryStep')),
-              recoveryStepUSD: Number(f.get('recoveryStepUSD'))
+              recoveryStepUSD: Number(f.get('recoveryStepUSD')),
+              useRsiZoneCap: Boolean(f.get('useRsiZoneCap')),
+              rsiBuyMax: Number(f.get('rsiBuyMax')),
+              rsiSellMin: Number(f.get('rsiSellMin')),
+              basketTpMoney: Number(f.get('basketTpMoney'))
             }
           }
         }, 'Parameter ZS-X GILINGAN RECOVERY diperbarui!');

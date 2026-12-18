@@ -135,7 +135,11 @@ function createDefaultState() {
           useRecoveryEmaFilter: true,
           recoveryEmaPeriod: 21,
           useRecoveryStep: true,
-          recoveryStepUSD: 1.0
+          recoveryStepUSD: 1.0,
+          useRsiZoneCap: true,
+          rsiBuyMax: 85.0,
+          rsiSellMin: 15.0,
+          basketTpMoney: 0.0
         }
       }
     },
@@ -147,7 +151,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v3.50 siap (Modul 04 dilengkapi opsi Filter EMA & Auto-Lebar Step saat Recovery).'
+        message: 'Sistem ZS-X Personal Dashboard v3.60 siap (Modul 04 dilengkapi Anti-Pucuk/Anti-Dasar RSI 15–85 & Basket TP Uang).'
       }
     ]
   };
@@ -434,9 +438,16 @@ class StateStore {
         gr.recoveryEmaPeriod = clampInt(inc.recoveryEmaPeriod, 2, 500, gr.recoveryEmaPeriod);
         if (typeof inc.useRecoveryStep === 'boolean') gr.useRecoveryStep = inc.useRecoveryStep;
         gr.recoveryStepUSD = clampNum(inc.recoveryStepUSD, 0.05, 100.0, gr.recoveryStepUSD);
+        if (typeof inc.useRsiZoneCap === 'boolean') gr.useRsiZoneCap = inc.useRsiZoneCap;
+        gr.rsiBuyMax = clampNum(inc.rsiBuyMax, 52.0, 99.9, gr.rsiBuyMax);
+        gr.rsiSellMin = clampNum(inc.rsiSellMin, 0.1, 48.0, gr.rsiSellMin);
+        if (gr.rsiBuyMax <= gr.rsiBuyLevel) gr.rsiBuyMax = Math.min(99.9, gr.rsiBuyLevel + 5.0);
+        if (gr.rsiSellMin >= gr.rsiSellLevel) gr.rsiSellMin = Math.max(0.1, gr.rsiSellLevel - 5.0);
+        gr.basketTpMoney = clampNum(inc.basketTpMoney, 0.0, 100000000.0, gr.basketTpMoney);
         const emaRecTxt = gr.useRecoveryEmaFilter ? `RecEMA(${gr.recoveryEmaPeriod}) ON` : 'RecEMA OFF';
         const stepRecTxt = gr.useRecoveryStep ? `RecStep ${gr.recoveryStepUSD}` : 'RecStep OFF';
-        changes.push(`TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel}, Step ${gr.layerStepUSD}, Max ${gr.maxLayers}L x${gr.lotMultiplier}, ${emaRecTxt}, ${stepRecTxt})`);
+        const zoneTxt = gr.useRsiZoneCap ? `Zona ${gr.rsiSellMin}–${gr.rsiBuyMax}` : 'Zona OFF';
+        changes.push(`TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}), ${zoneTxt}, ${emaRecTxt}, ${stepRecTxt}, BskTP ${gr.basketTpMoney})`);
       }
     }
 

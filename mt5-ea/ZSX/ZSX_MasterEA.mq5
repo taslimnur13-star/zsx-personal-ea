@@ -4,8 +4,8 @@
 //| 01 EMA | 02 Grid Limit | 03 PSAR Trend | 04 Gilingan Recovery    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "3.51"
-#property description "Master EA 4-Modul Fokus (01 EMA Scalper, 02 Grid Limit, 03 PSAR Trend Pro, 04 Gilingan Recovery RSI 3 [49/51] + Cut Loss Reopen Jumlah Total 5 Layer + Opsi Filter EMA & Step Recovery)."
+#property version   "3.60"
+#property description "Master EA 4-Modul Fokus (01 EMA, 02 Grid Limit, 03 PSAR Trend, 04 Gilingan Recovery RSI 3 [49/51] + Anti-Pucuk/Dasar 15-85 + Cut Loss Reopen 5 Layer + Basket TP)."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -118,6 +118,10 @@ input bool   InpGrUseRecEma         = true;  // Opsi Pengaman #1: Filter Tren EM
 input int    InpGrRecEmaPeriod      = 21;    // Periode EMA Khusus Recovery (default 21)
 input bool   InpGrUseRecStep        = true;  // Opsi Pengaman #2: Lebarkan Jarak Layer saat Recovery (ON/OFF)
 input double InpGrRecStepUSD        = 1.00;  // Jarak Layer Khusus Fase Recovery (USD, default 1.00)
+input bool   InpGrUseRsiZoneCap     = true;  // Opsi Pengaman #3: Batas Jenuh Anti-Pucuk/Dasar RSI (ON/OFF)
+input double InpGrRsiBuyMax         = 85.0;  // Batas Atas BUY Anti-Pucuk (RSI > 85 tahan dulu!)
+input double InpGrRsiSellMin        = 15.0;  // Batas Bawah SELL Anti-Dasar (RSI < 15 tahan dulu!)
+input double InpGrBasketTpMoney     = 0.0;   // Opsional Basket TP Uang di Atas Hutang (0 = OFF, misal 10000 IDR)
 
 //--- Global Objects & State
 CTrade                g_trade;
@@ -247,6 +251,10 @@ void LoadDefaultConfigFromInputs()
    g_cfg.gilingRec.recoveryEmaPeriod    = InpGrRecEmaPeriod;
    g_cfg.gilingRec.useRecoveryStep      = InpGrUseRecStep;
    g_cfg.gilingRec.recoveryStepUSD      = InpGrRecStepUSD;
+   g_cfg.gilingRec.useRsiZoneCap        = InpGrUseRsiZoneCap;
+   g_cfg.gilingRec.rsiBuyMax            = InpGrRsiBuyMax;
+   g_cfg.gilingRec.rsiSellMin           = InpGrRsiSellMin;
+   g_cfg.gilingRec.basketTpMoney        = InpGrBasketTpMoney;
 
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
@@ -453,7 +461,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v3.51 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v3.60 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }

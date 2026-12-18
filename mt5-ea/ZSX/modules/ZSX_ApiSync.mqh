@@ -188,6 +188,10 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gilingRec.recoveryEmaPeriod    = ZSX_JsonGetInt(grObj, "recoveryEmaPeriod", cfg.gilingRec.recoveryEmaPeriod);
          cfg.gilingRec.useRecoveryStep      = ZSX_JsonGetBool(grObj, "useRecoveryStep", cfg.gilingRec.useRecoveryStep);
          cfg.gilingRec.recoveryStepUSD      = ZSX_JsonGetDouble(grObj, "recoveryStepUSD", cfg.gilingRec.recoveryStepUSD);
+         cfg.gilingRec.useRsiZoneCap        = ZSX_JsonGetBool(grObj, "useRsiZoneCap", cfg.gilingRec.useRsiZoneCap);
+         cfg.gilingRec.rsiBuyMax            = ZSX_JsonGetDouble(grObj, "rsiBuyMax", cfg.gilingRec.rsiBuyMax);
+         cfg.gilingRec.rsiSellMin           = ZSX_JsonGetDouble(grObj, "rsiSellMin", cfg.gilingRec.rsiSellMin);
+         cfg.gilingRec.basketTpMoney        = ZSX_JsonGetDouble(grObj, "basketTpMoney", cfg.gilingRec.basketTpMoney);
       }
    }
 

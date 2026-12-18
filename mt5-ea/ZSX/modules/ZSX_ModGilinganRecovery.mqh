@@ -264,8 +264,11 @@ private:
 
       double gainAboveRec = (side == POSITION_TYPE_BUY) ? (bid - recBepPx) : (recBepPx - ask);
 
-      // Belum melewati fase recovery + trigger -> JANGAN munculkan TP/SL+ dulu!
-      if(!m_tpSlActive && gainAboveRec < trigDist)
+      // Opsional Basket TP Uang: jika diisi > 0 & net profit sudah menutup hutang + target uang -> panen serentak!
+      bool hitMoneyBasket = (p.basketTpMoney > 0.0 && s.totalPL >= debtNeed + p.basketTpMoney);
+
+      // Belum melewati fase recovery + trigger (dan belum hit Basket TP Uang) -> JANGAN munculkan TP/SL+ dulu!
+      if(!hitMoneyBasket && !m_tpSlActive && gainAboveRec < trigDist)
       {
          if(debtNeed > 0.01)
             m_hudPhase = StringFormat("RECOVERY HUTANG (%.1f/%.1f)", s.totalPL, debtNeed);
@@ -276,8 +279,8 @@ private:
          return false;
       }
 
-      // Jika spike langsung menembus target TP bersih -> panen instan!
-      if(tpDist > 0.0 && gainAboveRec >= tpDist && s.totalPL > debtNeed)
+      // Jika spike langsung menembus target TP bersih ATAU target Basket TP Uang -> panen instan!
+      if(hitMoneyBasket || (tpDist > 0.0 && gainAboveRec >= tpDist && s.totalPL > debtNeed))
       {
          m_tpSlActive      = false;
          m_eaTpPending     = true;
@@ -292,10 +295,11 @@ private:
             m_eaTpExpected = cls;
             if(m_eaTpSeen >= m_eaTpExpected) FlushEaTp();
          }
-         PrintFormat("[ZS-X Gilingan Rec] TARGET TP RECOVERY TERCAPAI! Tutup %d layer | Net +%.2f (Hutang %.2f)",
+         PrintFormat("[ZS-X Gilingan Rec] %s TERCAPAI! Tutup %d layer | Net +%.2f (Hutang %.2f)",
+                     hitMoneyBasket ? "BASKET TP UANG" : "TARGET TP RECOVERY",
                      cls, s.totalPL, debtNeed);
          m_lastProfitClose = TimeCurrent();
-         m_hudPhase        = "TP PROFIT TERCAPAI!";
+         m_hudPhase        = hitMoneyBasket ? "BASKET TP UANG!" : "TP PROFIT TERCAPAI!";
          return true;
       }
 
@@ -790,6 +794,27 @@ public:
 
          bool sigBuy  = (rsiVal >= p.rsiBuyLevel);
          bool sigSell = (rsiVal <= p.rsiSellLevel);
+
+         // OPSIONAL PENGAMAN #3: BATAS JENUH ANTI-PUCUK / ANTI-DASAR RSI (BUY 51-85, SELL 15-49)
+         if(p.useRsiZoneCap)
+         {
+            if(sigBuy && p.rsiBuyMax > p.rsiBuyLevel && rsiVal > p.rsiBuyMax)
+            {
+               sigBuy = false;
+               m_hudPhase = StringFormat("%sTAHAN KEPUCUKAN (RSI %.1f > %.0f)",
+                                         isRecEntry ? StringFormat("REC %.2fL: ", openLot) : "",
+                                         rsiVal, p.rsiBuyMax);
+               return;
+            }
+            if(sigSell && p.rsiSellMin < p.rsiSellLevel && rsiVal < p.rsiSellMin)
+            {
+               sigSell = false;
+               m_hudPhase = StringFormat("%sTAHAN KEDASARAN (RSI %.1f < %.0f)",
+                                         isRecEntry ? StringFormat("REC %.2fL: ", openLot) : "",
+                                         rsiVal, p.rsiSellMin);
+               return;
+            }
+         }
 
          if(!sigBuy && !sigSell)
          {

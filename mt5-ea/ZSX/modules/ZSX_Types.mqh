@@ -122,6 +122,10 @@ struct ZSXGilingRecParams
    int    recoveryEmaPeriod;   // Periode EMA khusus filter recovery (default 21)
    bool   useRecoveryStep;     // ON = Saat recovery, jarak layer otomatis melebar ke recoveryStepUSD
    double recoveryStepUSD;     // Jarak layer khusus saat fase recovery (default 1.00 USD)
+   bool   useRsiZoneCap;       // ON = Batas jenuh Anti-Pucuk / Anti-Dasar (BUY 51-85, SELL 15-49)
+   double rsiBuyMax;           // Batas atas BUY Anti-Pucuk (default 85.0 -> jika RSI > 85 tahan dulu!)
+   double rsiSellMin;          // Batas bawah SELL Anti-Dasar (default 15.0 -> jika RSI < 15 tahan dulu!)
+   double basketTpMoney;       // Opsional Basket TP Uang (0 = OFF, misal 10000 IDR -> lunas hutang + 10K langsung tutup!)
 };
 
 struct ZSXScheduleConfig
