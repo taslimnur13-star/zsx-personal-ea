@@ -129,10 +129,12 @@ function summarizeActiveParams(modId, cfg) {
     const e = cfg.params.MOD_EMA_SCALPER;
     return `Lot ${e.baseLot} • M${e.timeframeMinutes} EMA(${e.emaPeriod}) • TP ${e.tpPips}p • L3 TP ${e.layer3TpPips}p • +${e.maxFloatingProfit}/-${e.maxFloatingLoss}`;
   }
-  if (modId === 'MOD_VOLUME_TREND') {
-    const vt = cfg.params.MOD_VOLUME_TREND;
-    const emaTxt = vt.useEmaFilter ? `EMA(${vt.emaPeriod}) ON` : 'EMA OFF';
-    return `Lot ${vt.baseLot} • M${vt.timeframeMinutes} Vol(${vt.volMultiplier}x) • ${emaTxt} • TP ${vt.tpPips}p / SL ${vt.slPips}p • Trail ${vt.trailDistPips}p`;
+  if (modId === 'MOD_PSAR_TREND') {
+    const ps = cfg.params.MOD_PSAR_TREND;
+    const modeTxt = ps.freshFlipOnly ? 'Flip' : 'ReEntry';
+    const emaTxt = ps.useEmaFilter ? `EMA(${ps.emaPeriod})` : 'NoEMA';
+    const htfTxt = ps.useHtfPsar ? `HTF M${ps.htfMinutes}` : '1-TF';
+    return `Lot ${ps.baseLot} • M${ps.timeframeMinutes} PSAR(${ps.psarStep}) • ${modeTxt} • ${htfTxt} • ${emaTxt} • ${ps.usePsarTrail ? 'PSAR Trail' : 'SL ' + ps.slPips + 'p'}`;
   }
   const gl = cfg.params.MOD_GRID_LIMIT;
   return `Lot ${gl.baseLot} • Step ${gl.gridStepUSD} • TP ${gl.takeProfitUSD} • SL ${gl.stopLossUSD > 0 ? gl.stopLossUSD : 'OFF'} • CutSisi -${gl.sideCutLossUSC} • Bsk +${gl.sideBasketTpUSC}`;
@@ -416,73 +418,103 @@ function openTuneModal() {
         closeModal();
       };
     });
-  } else if (activeModId === 'MOD_VOLUME_TREND') {
-    const vt = cfg.params.MOD_VOLUME_TREND;
-    openModal('TUNE • ZS-X VOLUME TREND', `
+  } else if (activeModId === 'MOD_PSAR_TREND') {
+    const ps = cfg.params.MOD_PSAR_TREND;
+    openModal('TUNE • ZS-X PSAR TREND PRO', `
       <form id="tune-form" class="modal-body">
         <div class="form-grid-2">
           <div>
             <label class="field-label">BASE LOT (NO MARTI)</label>
-            <input type="number" step="0.01" min="0.01" max="50" class="input-dark" name="baseLot" value="${vt.baseLot}" required />
+            <input type="number" step="0.01" min="0.01" max="50" class="input-dark" name="baseLot" value="${ps.baseLot}" required />
           </div>
           <div>
-            <label class="field-label">TIMEFRAME VOLUME &amp; EMA</label>
+            <label class="field-label">TIMEFRAME EKSEKUSI</label>
             <select class="select-dark" name="timeframeMinutes">
-              ${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${vt.timeframeMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
+              ${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${ps.timeframeMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="field-label">PSAR STEP (0.01=HALUS / 0.02=STD)</label>
+            <input type="number" step="0.005" min="0.001" max="0.5" class="input-dark" name="psarStep" value="${ps.psarStep}" required />
+          </div>
+          <div>
+            <label class="field-label">PSAR MAXIMUM (STD 0.20)</label>
+            <input type="number" step="0.01" min="0.05" max="1" class="input-dark" name="psarMax" value="${ps.psarMax}" required />
+          </div>
+          <div>
+            <label class="field-label">TIMEFRAME HTF BIAS (IDE C)</label>
+            <select class="select-dark" name="htfMinutes">
+              ${[5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${ps.htfMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
             </select>
           </div>
           <div>
             <label class="field-label">PERIODE EMA TREN (BEBAS GANTI)</label>
-            <input type="number" step="1" min="2" max="500" class="input-dark" name="emaPeriod" value="${vt.emaPeriod}" required />
+            <input type="number" step="1" min="2" max="500" class="input-dark" name="emaPeriod" value="${ps.emaPeriod}" required />
           </div>
           <div>
-            <label class="field-label">KEKUATAN VOLUME (x AVG, 0=NAIK)</label>
-            <input type="number" step="0.1" min="0" max="5" class="input-dark" name="volMultiplier" value="${vt.volMultiplier}" required />
+            <label class="field-label">MULTIPLIER VOL (x AVG, 0=NAIK)</label>
+            <input type="number" step="0.1" min="0" max="5" class="input-dark" name="volMultiplier" value="${ps.volMultiplier}" required />
           </div>
           <div>
-            <label class="field-label">PERIODE RATA-RATA VOLUME</label>
-            <input type="number" step="1" min="2" max="100" class="input-dark" name="volMaPeriod" value="${vt.volMaPeriod}" required />
+            <label class="field-label">BUFFER SL TITIK PSAR (PIPS)</label>
+            <input type="number" step="0.5" min="0" max="100" class="input-dark" name="psarBufferPips" value="${ps.psarBufferPips}" required />
+          </div>
+          <div>
+            <label class="field-label">TAKE PROFIT (PIPS, 0=RIDE PSAR)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="tpPips" value="${ps.tpPips}" required />
+          </div>
+          <div>
+            <label class="field-label">HARD SL MAKSIMAL (PIPS, 0=PSAR)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="slPips" value="${ps.slPips}" required />
+          </div>
+          <div>
+            <label class="field-label">AUTO BREAKEVEN (PIPS, 0=OFF)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="beTriggerPips" value="${ps.beTriggerPips}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX JARAK DARI EMA (PIPS, 0=OFF)</label>
+            <input type="number" step="1" min="0" max="500" class="input-dark" name="maxDistFromEmaPips" value="${ps.maxDistFromEmaPips}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX POSISI / SISI (PYRAMID)</label>
+            <input type="number" step="1" min="1" max="5" class="input-dark" name="maxOpenPerSide" value="${ps.maxOpenPerSide}" required />
+          </div>
+          <div>
+            <label class="field-label">COOLDOWN ENTRY (DTK)</label>
+            <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${ps.cooldownSec}" required />
           </div>
           <div>
             <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
             <input type="number" step="10" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
           </div>
-          <div>
-            <label class="field-label">TAKE PROFIT (PIPS, 0=TRAIL)</label>
-            <input type="number" step="1" min="0" max="500" class="input-dark" name="tpPips" value="${vt.tpPips}" required />
-          </div>
-          <div>
-            <label class="field-label">HARD STOP LOSS (PIPS, 0=OFF)</label>
-            <input type="number" step="1" min="0" max="500" class="input-dark" name="slPips" value="${vt.slPips}" required />
-          </div>
-          <div>
-            <label class="field-label">AUTO BREAKEVEN (PIPS, 0=OFF)</label>
-            <input type="number" step="1" min="0" max="500" class="input-dark" name="beTriggerPips" value="${vt.beTriggerPips}" required />
-          </div>
-          <div>
-            <label class="field-label">TRAILING STOP (PIPS, 0=OFF)</label>
-            <input type="number" step="1" min="0" max="500" class="input-dark" name="trailDistPips" value="${vt.trailDistPips}" required />
-          </div>
-          <div>
-            <label class="field-label">MAX POSISI / SISI (PYRAMID)</label>
-            <input type="number" step="1" min="1" max="5" class="input-dark" name="maxOpenPerSide" value="${vt.maxOpenPerSide}" required />
-          </div>
-          <div>
-            <label class="field-label">COOLDOWN ENTRY (DTK)</label>
-            <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${vt.cooldownSec}" required />
-          </div>
         </div>
         <label class="toggle-row">
-          <span>Filter Tren EMA(${vt.emaPeriod}) (ON = Searah EMA, OFF = Murni Volume)</span>
-          <input type="checkbox" name="useEmaFilter" ${vt.useEmaFilter ? 'checked' : ''} />
+          <span>Ide A — Fresh PSAR Flip Only (OFF = Ide B Re-Entry Aktif setelah TP)</span>
+          <input type="checkbox" name="freshFlipOnly" ${ps.freshFlipOnly ? 'checked' : ''} />
         </label>
         <label class="toggle-row">
-          <span>Auto-Close saat Muncul Volume Lawan Kuat</span>
-          <input type="checkbox" name="closeOnOpposite" ${vt.closeOnOpposite ? 'checked' : ''} />
+          <span>Ide C — Filter Multi-TF HTF PSAR (Searah PSAR ${ps.htfMinutes >= 60 ? 'H' + (ps.htfMinutes / 60) : 'M' + ps.htfMinutes})</span>
+          <input type="checkbox" name="useHtfPsar" ${ps.useHtfPsar ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Filter Tren EMA(${ps.emaPeriod}) (BUY atas EMA, SELL bawah EMA)</span>
+          <input type="checkbox" name="useEmaFilter" ${ps.useEmaFilter ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Filter Volume (Aktifkan konfirmasi dorongan volume candle)</span>
+          <input type="checkbox" name="useVolFilter" ${ps.useVolFilter ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Trailing SL Dinamis Mengikuti Titik Parabolic SAR</span>
+          <input type="checkbox" name="usePsarTrail" ${ps.usePsarTrail ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Auto-Close Instan Saat Titik Parabolic SAR Berbalik Arah</span>
+          <input type="checkbox" name="closeOnPsarFlip" ${ps.closeOnPsarFlip ? 'checked' : ''} />
         </label>
         <p class="helper-note">
-          <strong>Volume Hijau = BUY, Volume Merah = SELL</strong> (murni satuan Pips, otomatis pas di akun <strong>IDR</strong> maupun <strong>Cent USC</strong>).<br/>
-          <strong>Maksimal Profit:</strong> Auto Breakeven di <strong>+${vt.beTriggerPips}p</strong>, Trailing mengikuti harga tiap <strong>${vt.trailDistPips}p</strong>, dan Positive Pyramiding hanya tambah peluru ke-2 saat posisi pertama sudah profit!
+          <strong>Titik PSAR di bawah candle = BUY, di atas candle = SELL</strong> (murni satuan Pips &amp; titik PSAR, langsung pas di akun <strong>IDR</strong> maupun <strong>Cent USC</strong>).<br/>
+          <strong>3 Strategi dalam 1 Modul:</strong> Nyalakan <em>Fresh Flip</em> (Ide A) agar anti beli pucuk, matikan untuk <em>Re-Entry</em> setelah TP (Ide B), dan nyalakan <em>HTF PSAR</em> (Ide C) untuk anti-sideways!
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -497,23 +529,30 @@ function openTuneModal() {
         await patchConfig({
           maxSpreadPoints: Number(f.get('maxSpreadPoints')),
           params: {
-            MOD_VOLUME_TREND: {
+            MOD_PSAR_TREND: {
               baseLot: Number(f.get('baseLot')),
               timeframeMinutes: Number(f.get('timeframeMinutes')),
+              psarStep: Number(f.get('psarStep')),
+              psarMax: Number(f.get('psarMax')),
+              freshFlipOnly: Boolean(f.get('freshFlipOnly')),
+              useHtfPsar: Boolean(f.get('useHtfPsar')),
+              htfMinutes: Number(f.get('htfMinutes')),
               useEmaFilter: Boolean(f.get('useEmaFilter')),
               emaPeriod: Number(f.get('emaPeriod')),
-              volMaPeriod: Number(f.get('volMaPeriod')),
+              useVolFilter: Boolean(f.get('useVolFilter')),
               volMultiplier: Number(f.get('volMultiplier')),
+              usePsarTrail: Boolean(f.get('usePsarTrail')),
+              psarBufferPips: Number(f.get('psarBufferPips')),
               tpPips: Number(f.get('tpPips')),
               slPips: Number(f.get('slPips')),
               beTriggerPips: Number(f.get('beTriggerPips')),
-              trailDistPips: Number(f.get('trailDistPips')),
-              closeOnOpposite: Boolean(f.get('closeOnOpposite')),
+              closeOnPsarFlip: Boolean(f.get('closeOnPsarFlip')),
+              maxDistFromEmaPips: Number(f.get('maxDistFromEmaPips')),
               maxOpenPerSide: Number(f.get('maxOpenPerSide')),
               cooldownSec: Number(f.get('cooldownSec'))
             }
           }
-        }, 'Parameter ZS-X VOLUME TREND diperbarui!');
+        }, 'Parameter ZS-X PSAR TREND PRO diperbarui!');
         closeModal();
       };
     });

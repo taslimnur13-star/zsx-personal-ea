@@ -61,17 +61,19 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
                           cfg.gridLimit.sideCutLossUSC, cfg.gridLimit.sideBasketTpUSC,
                           cfg.gridLimit.autoTrimEnabled ? t.trimProfitPool : 0.0);
    }
-   else if(t.activeModule == MOD_VOLUME_TREND)
+   else if(t.activeModule == MOD_PSAR_TREND)
    {
-      hud += StringFormat("Vol Trend  : M%d | EMA(%d) %s | Lot %.2f | TP %.0fp / SL %.0fp\n",
-                          cfg.volumeTrend.timeframeMinutes, cfg.volumeTrend.emaPeriod,
-                          cfg.volumeTrend.useEmaFilter ? "ON" : "OFF",
-                          cfg.volumeTrend.baseLot, cfg.volumeTrend.tpPips, cfg.volumeTrend.slPips);
-      hud += StringFormat("Vol Profit : BE +%.0fp | Trail %.0fp | OppClose: %s\n",
-                          cfg.volumeTrend.beTriggerPips, cfg.volumeTrend.trailDistPips,
-                          cfg.volumeTrend.closeOnOpposite ? "ON" : "OFF");
+      hud += StringFormat("PSAR Trend : M%d (%.3f/%.2f) | %s | EMA(%d) %s | Vol %s\n",
+                          cfg.psarTrend.timeframeMinutes, cfg.psarTrend.psarStep, cfg.psarTrend.psarMax,
+                          cfg.psarTrend.freshFlipOnly ? "Flip" : "ReEntry",
+                          cfg.psarTrend.emaPeriod, cfg.psarTrend.useEmaFilter ? "ON" : "OFF",
+                          cfg.psarTrend.useVolFilter ? "ON" : "OFF");
+      hud += StringFormat("PSAR Stops : TP %.0fp | SL %.0fp | TrailPSAR: %s | BE +%.0fp\n",
+                          cfg.psarTrend.tpPips, cfg.psarTrend.slPips,
+                          cfg.psarTrend.usePsarTrail ? "ON" : "OFF",
+                          cfg.psarTrend.beTriggerPips);
       if(extraModInfo != "")
-         hud += StringFormat("Vol Live   : %s\n", extraModInfo);
+         hud += StringFormat("PSAR Live  : %s\n", extraModInfo);
    }
    hud += "----------------------------------------\n";
    hud += StringFormat("Jadwal     : %s\n", schedText);

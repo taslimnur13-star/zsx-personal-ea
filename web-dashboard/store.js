@@ -22,11 +22,11 @@ const MODULE_META = [
     description: 'Dual-Side Pending Limit Grid (BUY/SELL LIMIT) + Auto-Trim + Hard SL per tiket + Cut Loss Per Sisi (tutup sisi minus saja) + Basket TP Per Sisi.'
   },
   {
-    id: 'MOD_VOLUME_TREND',
+    id: 'MOD_PSAR_TREND',
     code: '03',
-    name: 'ZS-X VOLUME TREND',
-    shortTag: 'VOL HIJAU/MERAH • EMA 21 • TRAIL',
-    description: 'Buy saat Volume Hijau kuat & Sell saat Volume Merah kuat + opsi filter tren EMA 21 (bisa ON/OFF & diganti periodenya) + Auto Breakeven + Trailing Stop + Auto-Close Volume Lawan + Positive Pyramiding.'
+    name: 'ZS-X PSAR TREND PRO',
+    shortTag: 'PSAR • FLIP/RE-ENTRY • HTF • EMA/VOL',
+    description: 'Buy & Sell searah Parabolic SAR dengan gabungan semua opsi di TUNE: Fresh Flip / Re-Entry, Multi-Timeframe HTF PSAR, Filter EMA 21, Filter Volume, SL/Trailing otomatis ikut titik PSAR + Breakeven.'
   }
 ];
 
@@ -85,19 +85,26 @@ function createDefaultState() {
           sideBasketTpUSC: 10.0,
           cutCooldownSec: 15
         },
-        MOD_VOLUME_TREND: {
+        MOD_PSAR_TREND: {
           baseLot: 0.02,
           timeframeMinutes: 5,
+          psarStep: 0.02,
+          psarMax: 0.2,
+          freshFlipOnly: true,
+          useHtfPsar: false,
+          htfMinutes: 15,
           useEmaFilter: true,
           emaPeriod: 21,
-          volMaPeriod: 20,
+          useVolFilter: false,
           volMultiplier: 1.0,
-          tpPips: 25.0,
-          slPips: 15.0,
+          usePsarTrail: true,
+          psarBufferPips: 3.0,
+          tpPips: 30.0,
+          slPips: 20.0,
           beTriggerPips: 8.0,
-          trailDistPips: 6.0,
-          closeOnOpposite: true,
-          maxOpenPerSide: 2,
+          closeOnPsarFlip: true,
+          maxDistFromEmaPips: 0.0,
+          maxOpenPerSide: 1,
           cooldownSec: 10
         }
       }
@@ -110,7 +117,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v3.20 siap (3 Modul Fokus: 01 EMA Scalper, 02 Grid Limit, 03 Volume Trend).'
+        message: 'Sistem ZS-X Personal Dashboard v3.30 siap (Modul 03 diupgrade ke ZS-X PSAR TREND PRO).'
       }
     ]
   };
@@ -149,15 +156,19 @@ class StateStore {
       const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
       const cfg = deepMergeDefaults(def.config, raw.config);
 
-      // Migrasi otomatis jika sebelumnya aktif di modul yang sudah dihapus
-      if (!VALID_MODULE_IDS.has(cfg.targetModule)) {
+      // Migrasi mulus jika sebelumnya aktif di MOD_VOLUME_TREND -> langsung ke MOD_PSAR_TREND
+      if (cfg.targetModule === 'MOD_VOLUME_TREND') {
+        cfg.targetModule = 'MOD_PSAR_TREND';
+      } else if (!VALID_MODULE_IDS.has(cfg.targetModule)) {
         cfg.targetModule = DEFAULT_MODULE_ID;
       }
 
       let tel = raw.telemetry || null;
       if (tel) {
-        if (!VALID_MODULE_IDS.has(tel.activeModule)) tel.activeModule = DEFAULT_MODULE_ID;
-        if (!VALID_MODULE_IDS.has(tel.targetModule)) tel.targetModule = DEFAULT_MODULE_ID;
+        if (tel.activeModule === 'MOD_VOLUME_TREND') tel.activeModule = 'MOD_PSAR_TREND';
+        else if (!VALID_MODULE_IDS.has(tel.activeModule)) tel.activeModule = DEFAULT_MODULE_ID;
+        if (tel.targetModule === 'MOD_VOLUME_TREND') tel.targetModule = 'MOD_PSAR_TREND';
+        else if (!VALID_MODULE_IDS.has(tel.targetModule)) tel.targetModule = DEFAULT_MODULE_ID;
       }
 
       const loaded = {
@@ -331,25 +342,39 @@ class StateStore {
         changes.push(`TUNE Grid Limit disimpan (Lot ${gl.baseLot}, Step ${gl.gridStepUSD}, TP ${gl.takeProfitUSD}, SL ${gl.stopLossUSD}, CutSisi -${gl.sideCutLossUSC}, BskTP +${gl.sideBasketTpUSC})`);
       }
 
-      if (patch.params.MOD_VOLUME_TREND && typeof patch.params.MOD_VOLUME_TREND === 'object') {
-        const vt = cfg.params.MOD_VOLUME_TREND;
-        const inc = patch.params.MOD_VOLUME_TREND;
-        vt.baseLot = clampNum(inc.baseLot, 0.01, 50.0, vt.baseLot);
+      if (patch.params.MOD_PSAR_TREND && typeof patch.params.MOD_PSAR_TREND === 'object') {
+        const ps = cfg.params.MOD_PSAR_TREND;
+        const inc = patch.params.MOD_PSAR_TREND;
+        ps.baseLot = clampNum(inc.baseLot, 0.01, 50.0, ps.baseLot);
         if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
-          vt.timeframeMinutes = Number(inc.timeframeMinutes);
+          ps.timeframeMinutes = Number(inc.timeframeMinutes);
         }
-        if (typeof inc.useEmaFilter === 'boolean') vt.useEmaFilter = inc.useEmaFilter;
-        vt.emaPeriod = clampInt(inc.emaPeriod, 2, 500, vt.emaPeriod);
-        vt.volMaPeriod = clampInt(inc.volMaPeriod, 2, 100, vt.volMaPeriod);
-        vt.volMultiplier = clampNum(inc.volMultiplier, 0.0, 5.0, vt.volMultiplier);
-        vt.tpPips = clampNum(inc.tpPips, 0.0, 500.0, vt.tpPips);
-        vt.slPips = clampNum(inc.slPips, 0.0, 500.0, vt.slPips);
-        vt.beTriggerPips = clampNum(inc.beTriggerPips, 0.0, 500.0, vt.beTriggerPips);
-        vt.trailDistPips = clampNum(inc.trailDistPips, 0.0, 500.0, vt.trailDistPips);
-        if (typeof inc.closeOnOpposite === 'boolean') vt.closeOnOpposite = inc.closeOnOpposite;
-        vt.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 5, vt.maxOpenPerSide);
-        vt.cooldownSec = clampInt(inc.cooldownSec, 0, 300, vt.cooldownSec);
-        changes.push(`TUNE Volume Trend disimpan (Lot ${vt.baseLot}, M${vt.timeframeMinutes}, EMA${vt.emaPeriod} ${vt.useEmaFilter ? 'ON' : 'OFF'}, Vol ${vt.volMultiplier}x, TP ${vt.tpPips}p, SL ${vt.slPips}p, BE ${vt.beTriggerPips}p, Trail ${vt.trailDistPips}p)`);
+        ps.psarStep = clampNum(inc.psarStep, 0.001, 0.5, ps.psarStep);
+        ps.psarMax = clampNum(inc.psarMax, 0.05, 1.0, ps.psarMax);
+        if (ps.psarMax < ps.psarStep) ps.psarMax = ps.psarStep;
+        if (typeof inc.freshFlipOnly === 'boolean') ps.freshFlipOnly = inc.freshFlipOnly;
+        if (typeof inc.useHtfPsar === 'boolean') ps.useHtfPsar = inc.useHtfPsar;
+        if ([5, 15, 30, 60, 240].includes(Number(inc.htfMinutes))) {
+          ps.htfMinutes = Number(inc.htfMinutes);
+        }
+        if (typeof inc.useEmaFilter === 'boolean') ps.useEmaFilter = inc.useEmaFilter;
+        ps.emaPeriod = clampInt(inc.emaPeriod, 2, 500, ps.emaPeriod);
+        if (typeof inc.useVolFilter === 'boolean') ps.useVolFilter = inc.useVolFilter;
+        ps.volMultiplier = clampNum(inc.volMultiplier, 0.0, 5.0, ps.volMultiplier);
+        if (typeof inc.usePsarTrail === 'boolean') ps.usePsarTrail = inc.usePsarTrail;
+        ps.psarBufferPips = clampNum(inc.psarBufferPips, 0.0, 100.0, ps.psarBufferPips);
+        ps.tpPips = clampNum(inc.tpPips, 0.0, 500.0, ps.tpPips);
+        ps.slPips = clampNum(inc.slPips, 0.0, 500.0, ps.slPips);
+        ps.beTriggerPips = clampNum(inc.beTriggerPips, 0.0, 500.0, ps.beTriggerPips);
+        if (typeof inc.closeOnPsarFlip === 'boolean') ps.closeOnPsarFlip = inc.closeOnPsarFlip;
+        ps.maxDistFromEmaPips = clampNum(inc.maxDistFromEmaPips, 0.0, 500.0, ps.maxDistFromEmaPips);
+        ps.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 5, ps.maxOpenPerSide);
+        ps.cooldownSec = clampInt(inc.cooldownSec, 0, 300, ps.cooldownSec);
+        const modeTxt = ps.freshFlipOnly ? 'FreshFlip' : 'ReEntry';
+        const htfTxt = ps.useHtfPsar ? `HTF M${ps.htfMinutes}` : 'HTF OFF';
+        const emaTxt = ps.useEmaFilter ? `EMA${ps.emaPeriod} ON` : 'EMA OFF';
+        const volTxt = ps.useVolFilter ? `Vol ${ps.volMultiplier}x` : 'Vol OFF';
+        changes.push(`TUNE PSAR Trend Pro disimpan (Lot ${ps.baseLot}, M${ps.timeframeMinutes}, PSAR ${ps.psarStep}/${ps.psarMax}, ${modeTxt}, ${htfTxt}, ${emaTxt}, ${volTxt}, TP ${ps.tpPips}p, SL ${ps.slPips}p)`);
       }
     }
 

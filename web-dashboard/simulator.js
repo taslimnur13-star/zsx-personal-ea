@@ -1,10 +1,10 @@
 'use strict';
 
 /**
- * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v3.20 (3 Modul Fokus):
+ * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v3.30 (3 Modul Fokus):
  * - Modul 01: ZS-X EMA SCALPER (1 EMA + TP 2p + L3 TP 10p + TP +10000 / Cut -1000 / Cut Sisi -100)
  * - Modul 02: ZS-X GRID LIMIT SCALPER (Dual-Side Pending Limit + Auto-Trim + Hard SL + Cut Sisi + Basket TP)
- * - Modul 03: ZS-X VOLUME TREND (Vol Hijau=BUY / Merah=SELL + Opsi EMA 21 + BE + Trail + Pyramid Profit)
+ * - Modul 03: ZS-X PSAR TREND PRO (Parabolic SAR + Flip/Re-Entry + HTF + EMA 21 + Volume + PSAR Trail)
  * Termasuk Auto Close All saat Target Profit Harian tercapai.
  */
 
@@ -50,7 +50,7 @@ let stateReason = 'Berjalan normal (Simulasi XAUUSDc)';
 
 function modLabel(id) {
   if (id === 'MOD_EMA_SCALPER') return 'ZS-X EMA SCALPER';
-  if (id === 'MOD_VOLUME_TREND') return 'ZS-X VOLUME TREND';
+  if (id === 'MOD_PSAR_TREND') return 'ZS-X PSAR TREND PRO';
   return 'ZS-X GRID LIMIT SCALPER';
 }
 
@@ -287,23 +287,23 @@ async function tick() {
         todayProfit += gain;
         balance += gain;
       }
-    } else if (activeModule === 'MOD_VOLUME_TREND') {
-      const vt = cfg.params.MOD_VOLUME_TREND;
+    } else if (activeModule === 'MOD_PSAR_TREND') {
+      const ps = cfg.params.MOD_PSAR_TREND;
       pendingCount = 0;
       if (openBuy.length === 0 && openSell.length === 0 && Math.random() < 0.45) {
-        if (Math.random() < 0.52) openBuy.push({ entry: ask, lot: vt.baseLot });
-        else openSell.push({ entry: bid, lot: vt.baseLot });
+        if (Math.random() < 0.52) openBuy.push({ entry: ask, lot: ps.baseLot });
+        else openSell.push({ entry: bid, lot: ps.baseLot });
       } else if (openBuy.length > 0 && Math.random() < 0.5) {
-        const tp = vt.tpPips > 0 ? vt.tpPips : 15;
-        const sl = vt.slPips > 0 ? vt.slPips : 12;
-        const pnl = Math.random() < 0.65 ? vt.baseLot * 100 * (tp * 0.1) : -vt.baseLot * 100 * (sl * 0.1);
+        const tp = ps.tpPips > 0 ? ps.tpPips : 25;
+        const sl = ps.slPips > 0 ? ps.slPips : 15;
+        const pnl = Math.random() < 0.68 ? ps.baseLot * 100 * (tp * 0.1) : -ps.baseLot * 100 * (sl * 0.1);
         todayProfit += pnl;
         balance += pnl;
         openBuy = [];
       } else if (openSell.length > 0 && Math.random() < 0.5) {
-        const tp = vt.tpPips > 0 ? vt.tpPips : 15;
-        const sl = vt.slPips > 0 ? vt.slPips : 12;
-        const pnl = Math.random() < 0.65 ? vt.baseLot * 100 * (tp * 0.1) : -vt.baseLot * 100 * (sl * 0.1);
+        const tp = ps.tpPips > 0 ? ps.tpPips : 25;
+        const sl = ps.slPips > 0 ? ps.slPips : 15;
+        const pnl = Math.random() < 0.68 ? ps.baseLot * 100 * (tp * 0.1) : -ps.baseLot * 100 * (sl * 0.1);
         todayProfit += pnl;
         balance += pnl;
         openSell = [];
@@ -314,6 +314,6 @@ async function tick() {
   }
 }
 
-console.log(`[SIM] Memulai simulator MT5 EA v3.20 (3 Modul Fokus) ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator MT5 EA v3.30 (3 Modul Fokus) ke ${SERVER_URL} setiap 2.5 detik...`);
 tick();
 setInterval(tick, 2500);

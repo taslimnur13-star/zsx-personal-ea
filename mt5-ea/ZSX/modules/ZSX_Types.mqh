@@ -5,12 +5,12 @@
 #ifndef __ZSX_TYPES_MQH__
 #define __ZSX_TYPES_MQH__
 
-// Nilai integer dipertahankan (1, 3, 9) agar kompatibel saat upgrade dari versi lama
+// Nilai integer dipertahankan (1, 3, 10) agar kompatibel saat upgrade dari versi lama
 enum ENUM_ZSX_MODULE
 {
-   MOD_EMA_SCALPER  = 1,  // 01: EMA Scalper (1 EMA + TP 2p + L3 TP 10p + TP/SL Uang + Cut Sisi)
-   MOD_GRID_LIMIT   = 3,  // 02: Grid Limit Scalper (Dual-Side Limit + Auto-Trim + Hard SL + Cut Sisi + Basket TP)
-   MOD_VOLUME_TREND = 9   // 03: Volume Trend (Vol Hijau=BUY / Merah=SELL + Opsi EMA 21 + BE + Trail)
+   MOD_EMA_SCALPER = 1,  // 01: EMA Scalper (1 EMA + TP 2p + L3 TP 10p + TP/SL Uang + Cut Sisi)
+   MOD_GRID_LIMIT  = 3,  // 02: Grid Limit Scalper (Dual-Side Limit + Auto-Trim + Hard SL + Cut Sisi + Basket TP)
+   MOD_PSAR_TREND  = 10  // 03: PSAR Trend Pro (Parabolic SAR + Opsi Flip/Re-Entry/HTF/EMA21/Volume + PSAR Trail)
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -72,22 +72,29 @@ struct ZSXGridLimitParams
    int    cutCooldownSec;    // Jeda detik sisi yang kena Cut Loss sebelum pasang limit baru (default 15)
 };
 
-// Modul 03: Volume Trend (Volume Hijau=BUY / Merah=SELL + Opsi EMA 21 + Auto BE + Trailing + Pyramid Profit)
-struct ZSXVolumeTrendParams
+// Modul 03: PSAR Trend Pro (Parabolic SAR + Ide A Fresh Flip + Ide B Re-Entry + Ide C HTF + EMA 21 + Volume)
+struct ZSXPsarTrendParams
 {
-   double baseLot;           // Lot per entry (default 0.02, tanpa martingale)
-   int    timeframeMinutes;  // Timeframe Volume & EMA: 1, 5, 15, 30, 60 (default 5 = M5)
-   bool   useEmaFilter;      // Aktifkan Filter Tren EMA (ON = ikuti arah EMA; OFF = murni Volume)
-   int    emaPeriod;         // Periode EMA Tren (default 21, bisa diganti-ganti)
-   int    volMaPeriod;       // Periode Rata-rata Volume (default 20 candle)
-   double volMultiplier;     // Kekuatan Volume min (0 = Vol>Prev, 1.0 = >=Rata-rata, 1.3 = Spike)
-   double tpPips;            // Take Profit per posisi (default 25 pips, 0 = biarkan lari pakai Trail)
-   double slPips;            // Hard Stop Loss di broker (default 15 pips, 0 = OFF)
-   double beTriggerPips;     // Auto Breakeven saat profit >= X pips (default 8 pips, 0 = OFF)
-   double trailDistPips;     // Jarak Trailing Stop setelah BE (default 6 pips, 0 = OFF)
-   bool   closeOnOpposite;   // Tutup posisi otomatis jika muncul Volume lawan terkonfirmasi
-   int    maxOpenPerSide;    // Maksimal posisi searah tren (Positive Pyramiding, default 2)
-   int    cooldownSec;       // Jeda detik antar entry baru (default 10)
+   double baseLot;            // Lot per entry (default 0.02, tanpa martingale)
+   int    timeframeMinutes;   // Timeframe eksekusi PSAR: 1, 5, 15, 30, 60 (default 5 = M5)
+   double psarStep;           // Parabolic SAR Step (default 0.02; 0.01 lebih kalem di Gold)
+   double psarMax;            // Parabolic SAR Max (default 0.20)
+   bool   freshFlipOnly;      // ON = Ide A (hanya awal flip PSAR, anti pucuk) | OFF = Ide B (boleh Re-Entry setelah TP)
+   bool   useHtfPsar;         // ON = Ide C (wajib searah PSAR Timeframe Besar, anti sideways)
+   int    htfMinutes;         // Timeframe Bias Besar untuk Ide C (default 15 = M15)
+   bool   useEmaFilter;       // ON = Wajib searah tren EMA (default ON) | OFF = abaikan EMA
+   int    emaPeriod;          // Periode EMA Tren (default 21, bebas ganti)
+   bool   useVolFilter;       // ON = Wajib konfirmasi Candle + Volume kuat | OFF = murni PSAR (+EMA)
+   double volMultiplier;      // Kekuatan Volume min jika useVolFilter ON (0 = Vol>Prev, 1.0 = >=Avg)
+   bool   usePsarTrail;       // ON = SL & Trailing otomatis mengikuti titik PSAR
+   double psarBufferPips;     // Jarak aman tambahan di luar titik PSAR (default 3 pips)
+   double tpPips;             // Take Profit per posisi (default 30 pips, 0 = full lari ikut PSAR Trail)
+   double slPips;             // Hard SL Pips / batas max SL (default 20 pips, 0 = murni jarak PSAR)
+   double beTriggerPips;      // Auto Breakeven saat profit >= X pips (default 8 pips, 0 = OFF)
+   bool   closeOnPsarFlip;    // Tutup posisi otomatis saat titik PSAR berbalik arah (default ON)
+   double maxDistFromEmaPips; // Anti beli di pucuk: tolak entry jika jarak ke EMA > X pips (0 = OFF)
+   int    maxOpenPerSide;     // Maksimal posisi searah (1 = single rapi, 2 = pyramid saat profit)
+   int    cooldownSec;        // Jeda detik antar entry baru (default 10)
 };
 
 struct ZSXScheduleConfig
@@ -114,7 +121,7 @@ struct ZSXRemoteConfig
    ZSXScheduleConfig     schedule;
    ZSXEmaScalpParams     ema;
    ZSXGridLimitParams    gridLimit;
-   ZSXVolumeTrendParams  volumeTrend;
+   ZSXPsarTrendParams    psarTrend;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
 };
@@ -151,23 +158,23 @@ struct ZSXTelemetry
 
 string ModuleToId(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_EMA_SCALPER)  return "MOD_EMA_SCALPER";
-   if(m == MOD_VOLUME_TREND) return "MOD_VOLUME_TREND";
+   if(m == MOD_EMA_SCALPER) return "MOD_EMA_SCALPER";
+   if(m == MOD_PSAR_TREND)  return "MOD_PSAR_TREND";
    return "MOD_GRID_LIMIT";
 }
 
 string ModuleToLabel(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_EMA_SCALPER)  return "EMA SCALPER";
-   if(m == MOD_VOLUME_TREND) return "VOLUME TREND";
+   if(m == MOD_EMA_SCALPER) return "EMA SCALPER";
+   if(m == MOD_PSAR_TREND)  return "PSAR TREND PRO";
    return "GRID LIMIT SCALPER";
 }
 
 ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
 {
-   if(id == "MOD_EMA_SCALPER")  return MOD_EMA_SCALPER;
-   if(id == "MOD_GRID_LIMIT")   return MOD_GRID_LIMIT;
-   if(id == "MOD_VOLUME_TREND") return MOD_VOLUME_TREND;
+   if(id == "MOD_EMA_SCALPER") return MOD_EMA_SCALPER;
+   if(id == "MOD_GRID_LIMIT")  return MOD_GRID_LIMIT;
+   if(id == "MOD_PSAR_TREND")  return MOD_PSAR_TREND;
    return fallback;
 }
 

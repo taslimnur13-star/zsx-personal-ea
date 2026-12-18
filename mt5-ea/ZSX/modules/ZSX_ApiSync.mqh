@@ -100,7 +100,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(endStr != "")   ZSX_ParseHHMM(endStr, cfg.schedule.endHour, cfg.schedule.endMinute);
    }
 
-   // Module params (3 Modul Fokus: 01 EMA Scalper, 02 Grid Limit, 03 Volume Trend)
+   // Module params (3 Modul Fokus: 01 EMA Scalper, 02 Grid Limit, 03 PSAR Trend Pro)
    string paramsObj = ZSX_JsonGetObject(cfgObj, "params");
    if(paramsObj != "")
    {
@@ -139,22 +139,29 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gridLimit.cutCooldownSec    = ZSX_JsonGetInt(glObj, "cutCooldownSec", cfg.gridLimit.cutCooldownSec);
       }
 
-      string vtObj = ZSX_JsonGetObject(paramsObj, "MOD_VOLUME_TREND");
-      if(vtObj != "")
+      string psObj = ZSX_JsonGetObject(paramsObj, "MOD_PSAR_TREND");
+      if(psObj != "")
       {
-         cfg.volumeTrend.baseLot          = ZSX_JsonGetDouble(vtObj, "baseLot", cfg.volumeTrend.baseLot);
-         cfg.volumeTrend.timeframeMinutes = ZSX_JsonGetInt(vtObj, "timeframeMinutes", cfg.volumeTrend.timeframeMinutes);
-         cfg.volumeTrend.useEmaFilter     = ZSX_JsonGetBool(vtObj, "useEmaFilter", cfg.volumeTrend.useEmaFilter);
-         cfg.volumeTrend.emaPeriod        = ZSX_JsonGetInt(vtObj, "emaPeriod", cfg.volumeTrend.emaPeriod);
-         cfg.volumeTrend.volMaPeriod      = ZSX_JsonGetInt(vtObj, "volMaPeriod", cfg.volumeTrend.volMaPeriod);
-         cfg.volumeTrend.volMultiplier    = ZSX_JsonGetDouble(vtObj, "volMultiplier", cfg.volumeTrend.volMultiplier);
-         cfg.volumeTrend.tpPips           = ZSX_JsonGetDouble(vtObj, "tpPips", cfg.volumeTrend.tpPips);
-         cfg.volumeTrend.slPips           = ZSX_JsonGetDouble(vtObj, "slPips", cfg.volumeTrend.slPips);
-         cfg.volumeTrend.beTriggerPips    = ZSX_JsonGetDouble(vtObj, "beTriggerPips", cfg.volumeTrend.beTriggerPips);
-         cfg.volumeTrend.trailDistPips    = ZSX_JsonGetDouble(vtObj, "trailDistPips", cfg.volumeTrend.trailDistPips);
-         cfg.volumeTrend.closeOnOpposite  = ZSX_JsonGetBool(vtObj, "closeOnOpposite", cfg.volumeTrend.closeOnOpposite);
-         cfg.volumeTrend.maxOpenPerSide   = ZSX_JsonGetInt(vtObj, "maxOpenPerSide", cfg.volumeTrend.maxOpenPerSide);
-         cfg.volumeTrend.cooldownSec      = ZSX_JsonGetInt(vtObj, "cooldownSec", cfg.volumeTrend.cooldownSec);
+         cfg.psarTrend.baseLot            = ZSX_JsonGetDouble(psObj, "baseLot", cfg.psarTrend.baseLot);
+         cfg.psarTrend.timeframeMinutes   = ZSX_JsonGetInt(psObj, "timeframeMinutes", cfg.psarTrend.timeframeMinutes);
+         cfg.psarTrend.psarStep           = ZSX_JsonGetDouble(psObj, "psarStep", cfg.psarTrend.psarStep);
+         cfg.psarTrend.psarMax            = ZSX_JsonGetDouble(psObj, "psarMax", cfg.psarTrend.psarMax);
+         cfg.psarTrend.freshFlipOnly      = ZSX_JsonGetBool(psObj, "freshFlipOnly", cfg.psarTrend.freshFlipOnly);
+         cfg.psarTrend.useHtfPsar         = ZSX_JsonGetBool(psObj, "useHtfPsar", cfg.psarTrend.useHtfPsar);
+         cfg.psarTrend.htfMinutes         = ZSX_JsonGetInt(psObj, "htfMinutes", cfg.psarTrend.htfMinutes);
+         cfg.psarTrend.useEmaFilter       = ZSX_JsonGetBool(psObj, "useEmaFilter", cfg.psarTrend.useEmaFilter);
+         cfg.psarTrend.emaPeriod          = ZSX_JsonGetInt(psObj, "emaPeriod", cfg.psarTrend.emaPeriod);
+         cfg.psarTrend.useVolFilter       = ZSX_JsonGetBool(psObj, "useVolFilter", cfg.psarTrend.useVolFilter);
+         cfg.psarTrend.volMultiplier      = ZSX_JsonGetDouble(psObj, "volMultiplier", cfg.psarTrend.volMultiplier);
+         cfg.psarTrend.usePsarTrail       = ZSX_JsonGetBool(psObj, "usePsarTrail", cfg.psarTrend.usePsarTrail);
+         cfg.psarTrend.psarBufferPips     = ZSX_JsonGetDouble(psObj, "psarBufferPips", cfg.psarTrend.psarBufferPips);
+         cfg.psarTrend.tpPips             = ZSX_JsonGetDouble(psObj, "tpPips", cfg.psarTrend.tpPips);
+         cfg.psarTrend.slPips             = ZSX_JsonGetDouble(psObj, "slPips", cfg.psarTrend.slPips);
+         cfg.psarTrend.beTriggerPips      = ZSX_JsonGetDouble(psObj, "beTriggerPips", cfg.psarTrend.beTriggerPips);
+         cfg.psarTrend.closeOnPsarFlip    = ZSX_JsonGetBool(psObj, "closeOnPsarFlip", cfg.psarTrend.closeOnPsarFlip);
+         cfg.psarTrend.maxDistFromEmaPips = ZSX_JsonGetDouble(psObj, "maxDistFromEmaPips", cfg.psarTrend.maxDistFromEmaPips);
+         cfg.psarTrend.maxOpenPerSide     = ZSX_JsonGetInt(psObj, "maxOpenPerSide", cfg.psarTrend.maxOpenPerSide);
+         cfg.psarTrend.cooldownSec        = ZSX_JsonGetInt(psObj, "cooldownSec", cfg.psarTrend.cooldownSec);
       }
    }
 
