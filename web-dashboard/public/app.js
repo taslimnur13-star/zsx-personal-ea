@@ -638,11 +638,11 @@ function openTuneModal() {
           </div>
         </div>
         <label class="toggle-row">
-          <span>Reopen Cut Loss Pakai TOTAL Lot yang Di-Cut (OFF = Pakai Lot Layer Terakhir)</span>
+          <span>Reopen Cut Loss = Jumlah Total Lot Semua Layer Terbuka (cth: 5x${gr.baseLot} = ${(gr.baseLot * gr.maxLayers).toFixed(2)} lot)</span>
           <input type="checkbox" name="reopenSameTotalLot" ${gr.reopenSameTotalLot ? 'checked' : ''} />
         </label>
         <p class="helper-note">
-          <strong>Alur Gilingan Recovery:</strong> Entry <strong>RSI(${gr.rsiPeriod}) &ge; ${gr.rsiBuyLevel} BUY / &le; ${gr.rsiSellLevel} SELL</strong> tanpa TP/SL awal &rarr; menggiling layer tiap <strong>${gr.layerStepUSD} USD</strong> &rarr; jika kena <strong>Cut Loss</strong>, langsung buka posisi baru pakai <strong>lot yang sama</strong> + catat hutang &rarr; begitu <strong>recovery lunas +${gr.recoveryTriggerPips}p</strong>, barulah muncul <strong>TP (+${gr.tpPips}p) &amp; SL+ (+${gr.slPlusLockPips}p)</strong> untuk panen profit bersih!
+          <strong>Alur Gilingan Recovery:</strong> Entry <strong>RSI(${gr.rsiPeriod}) &ge; ${gr.rsiBuyLevel} BUY / &le; ${gr.rsiSellLevel} SELL</strong> tanpa TP/SL awal &rarr; menggiling layer tiap <strong>${gr.layerStepUSD} USD</strong> &rarr; jika kena <strong>Cut Loss</strong> (misal ${gr.maxLayers} layer terbuka), langsung buka posisi baru pakai <strong>jumlah total lot ${gr.maxLayers} layer tsb</strong> agar recovery cepat &rarr; begitu <strong>recovery lunas +${gr.recoveryTriggerPips}p</strong>, barulah muncul <strong>TP (+${gr.tpPips}p) &amp; SL+ (+${gr.slPlusLockPips}p)</strong> untuk panen profit bersih!
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>

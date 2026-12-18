@@ -4,8 +4,8 @@
 //| 01 EMA | 02 Grid Limit | 03 PSAR Trend | 04 Gilingan Recovery    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "3.40"
-#property description "Master EA 4-Modul Fokus (01 EMA Scalper, 02 Grid Limit, 03 PSAR Trend Pro, 04 Gilingan Recovery RSI 3 [49/51] + Cut Loss Reopen + TP/SL+ Post-Recovery)."
+#property version   "3.41"
+#property description "Master EA 4-Modul Fokus (01 EMA Scalper, 02 Grid Limit, 03 PSAR Trend Pro, 04 Gilingan Recovery RSI 3 [49/51] + Cut Loss Reopen Jumlah Total 5 Layer + TP/SL+ Post-Recovery)."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -105,7 +105,7 @@ input double InpGrRsiSellLevel      = 49.0;  // Level RSI SELL (RSI <= 49 -> SEL
 input double InpGrLayerStepUSD      = 0.55;  // Jarak Antar Layer (0.55 USD = 55 poin Gold / 550 pts 3-digit)
 input double InpGrLotMultiplier     = 1.0;   // Pengali Lot Layer (1.0 = Lot Tetap, >1.0 = Martingale)
 input int    InpGrMaxLayers         = 5;     // Maksimal Layer Menggiling Sebelum Cut Loss
-input double InpGrMaxLot            = 0.30;  // Batas Aman Maksimal Lot (termasuk Lot Reopen Cut Loss)
+input double InpGrMaxLot            = 1.00;  // Batas Aman Maksimal Lot (termasuk Lot Reopen Jumlah 5 Layer)
 input double InpGrCutLossStepUSD    = 1.10;  // Cut Loss Jarak setelah Max Layer (USD, 0 = OFF)
 input double InpGrCutLossMoney      = 0.0;   // Cut Loss Uang Floating Minus (0 = OFF)
 input bool   InpGrReopenSameTotal   = true;  // ON = Reopen pakai TOTAL Lot Cut Loss | OFF = Lot Layer Terakhir
@@ -445,7 +445,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v3.40 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v3.41 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }

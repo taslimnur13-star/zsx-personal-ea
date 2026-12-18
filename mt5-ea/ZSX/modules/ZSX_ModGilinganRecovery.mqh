@@ -40,9 +40,12 @@ private:
    string          m_gvLotKey;
 
    double          m_recoveryDebt;      // Akumulasi rugi Cut Loss yang wajib ditutup dulu
-   double          m_pendingReopenLot;  // Lot persis sama dari posisi Cut Loss untuk langsung open ulang
-   double          m_accumCutLot;       // Akumulator lot selama batch Cut Loss sedang menutup
-   double          m_lastCutLot;        // Lot deal terakhir yang kena Cut Loss
+   double          m_pendingReopenLot;  // Total jumlah lot semua layer yg di-cut loss untuk langsung open ulang
+   double          m_batchClosedLots;   // Akumulator total lot semua deal dalam 1 batch close (termasuk 5 layer)
+   double          m_batchLastLot;      // Lot deal terakhir dalam batch close
+   double          m_batchNetPL;        // Total net P/L gabungan semua deal dalam 1 batch close
+   bool            m_eaCutPending;      // Tunggu deal Cut Loss EA selesai tercatat di OnTradeTransaction
+   datetime        m_eaCutDeadline;     // Batas waktu fallback maksimal (2 detik)
    bool            m_tpSlActive;        // True saat fase recovery selesai & TP/SL+ sudah muncul
 
    datetime        m_lastEntryTime;
@@ -345,7 +348,8 @@ public:
         m_cTF(PERIOD_M1), m_cRsiPer(0),
         m_gvDebtKey(""), m_gvLotKey(""),
         m_recoveryDebt(0.0), m_pendingReopenLot(0.0),
-        m_accumCutLot(0.0), m_lastCutLot(0.0), m_tpSlActive(false),
+        m_batchClosedLots(0.0), m_batchLastLot(0.0), m_batchNetPL(0.0),
+        m_eaCutPending(false), m_eaCutDeadline(0), m_tpSlActive(false),
         m_lastEntryTime(0), m_lastProfitClose(0),
         m_hudRsi(50.0), m_hudPhase("STANDBY RSI(3)") {}
 
@@ -353,8 +357,11 @@ public:
    {
       m_symbol          = sym;
       m_magic           = magic;
-      m_accumCutLot     = 0.0;
-      m_lastCutLot      = 0.0;
+      m_batchClosedLots = 0.0;
+      m_batchLastLot    = 0.0;
+      m_batchNetPL      = 0.0;
+      m_eaCutPending    = false;
+      m_eaCutDeadline   = 0;
       m_tpSlActive      = false;
       m_lastEntryTime   = 0;
       m_lastProfitClose = 0;
@@ -383,57 +390,68 @@ public:
    {
       m_recoveryDebt     = 0.0;
       m_pendingReopenLot = 0.0;
-      m_accumCutLot      = 0.0;
-      m_lastCutLot       = 0.0;
+      m_batchClosedLots  = 0.0;
+      m_batchLastLot     = 0.0;
+      m_batchNetPL       = 0.0;
+      m_eaCutPending     = false;
+      m_eaCutDeadline    = 0;
       m_tpSlActive       = false;
       PersistState();
    }
 
-   // Dipanggil dari OnTradeTransaction saat ada deal tutup (Cut Loss / TP / SL+ / Manual)
+   // Dipanggil dari OnTradeTransaction: akumulasi 1 keranjang utuh (akurat untuk 5 layer sekaligus!)
    void OnDealClosed(const double netProfit,
                      const double dealVol,
                      const int remainingOpen,
                      const ZSXGilingRecParams &p,
                      const bool allowAutoReopen)
    {
-      if(netProfit < 0.0)
-      {
-         m_recoveryDebt += MathAbs(netProfit);
-         m_accumCutLot  += dealVol;
-         m_lastCutLot    = dealVol;
+      m_batchClosedLots += dealVol;
+      m_batchLastLot     = dealVol;
+      m_batchNetPL      += netProfit;
 
-         if(remainingOpen == 0)
-         {
-            m_tpSlActive = false;
-            if(allowAutoReopen && m_accumCutLot > 0.0)
-            {
-               double rawLot = p.reopenSameTotalLot ? m_accumCutLot : m_lastCutLot;
-               double maxL   = MathMax(p.baseLot, p.maxLot);
-               m_pendingReopenLot = ZSX_NormalizeLots(m_symbol, MathMin(rawLot, maxL));
-               PrintFormat("[ZS-X Gilingan Rec] CUT LOSS selesai | Hutang Recovery: %.2f | Siap LANGSUNG buka ulang lot %.2f!",
-                           m_recoveryDebt, m_pendingReopenLot);
-            }
-            m_accumCutLot = 0.0;
-         }
-         PersistState();
-      }
-      else if(netProfit > 0.0)
+      // Tunggu sampai semua layer di keranjang selesai tutup agar penjumlahan 5 layer & net P/L 100% akurat
+      if(remainingOpen > 0)
+         return;
+
+      double closedLots = m_batchClosedLots;
+      double lastLot    = m_batchLastLot;
+      double batchPL    = m_batchNetPL;
+
+      m_batchClosedLots = 0.0;
+      m_batchLastLot    = 0.0;
+      m_batchNetPL      = 0.0;
+      m_eaCutPending    = false;
+      m_tpSlActive      = false;
+
+      if(batchPL < 0.0)
       {
-         m_recoveryDebt = MathMax(0.0, m_recoveryDebt - netProfit);
-         if(remainingOpen == 0)
+         m_recoveryDebt += MathAbs(batchPL);
+         if(allowAutoReopen && closedLots > 0.0)
          {
-            m_tpSlActive      = false;
-            m_accumCutLot     = 0.0;
-            m_lastProfitClose = TimeCurrent();
-            if(m_recoveryDebt <= 0.01)
-            {
-               m_recoveryDebt     = 0.0;
-               m_pendingReopenLot = 0.0;
-               Print("[ZS-X Gilingan Rec] RECOVERY LUNAS + PROFIT! Kembali ke Base Lot normal.");
-            }
+            double rawLot = p.reopenSameTotalLot ? closedLots : lastLot;
+            double maxL   = MathMax(p.baseLot, p.maxLot);
+            m_pendingReopenLot = ZSX_NormalizeLots(m_symbol, MathMin(rawLot, maxL));
+            PrintFormat("[ZS-X Gilingan Rec] CUT LOSS BATCH selesai (Total Lot %.2f | Net %.2f) | Hutang: %.2f | Siap LANGSUNG buka recovery %.2f lot!",
+                        closedLots, batchPL, m_recoveryDebt, m_pendingReopenLot);
          }
-         PersistState();
       }
+      else
+      {
+         m_recoveryDebt    = MathMax(0.0, m_recoveryDebt - batchPL);
+         m_lastProfitClose = TimeCurrent();
+         if(m_recoveryDebt <= 0.01)
+         {
+            m_recoveryDebt     = 0.0;
+            m_pendingReopenLot = 0.0;
+            PrintFormat("[ZS-X Gilingan Rec] RECOVERY LUNAS + PROFIT (+%.2f)! Kembali ke Base Lot normal.", batchPL);
+         }
+         else
+         {
+            PrintFormat("[ZS-X Gilingan Rec] Profit parsial (+%.2f) | Sisa Hutang Recovery: %.2f", batchPL, m_recoveryDebt);
+         }
+      }
+      PersistState();
    }
 
    string GetHudLine() const
@@ -487,20 +505,22 @@ public:
       double maxLotCap = MathMax(p.baseLot, p.maxLot);
       double mult      = MathMax(1.0, MathMin(3.0, p.lotMultiplier));
 
-      // 2. CEK CUT LOSS OTOMATIS -> Tutup semua layer sisi tsb & langsung siapkan lot yang sama
+      // 2. CEK CUT LOSS OTOMATIS -> Tutup semua layer & langsung siapkan TOTAL JUMLAH LOT semua layer tsb!
       if(buyS.count > 0)
       {
          bool hitMoneyCut = (cutMoney > 0.0 && buyS.totalPL <= -cutMoney);
          bool hitDistCut  = (cutDist > 0.0 && buyS.count >= maxLay && bid <= buyS.lowestOpen - cutDist);
          if(hitMoneyCut || hitDistCut)
          {
-            double cutLotPreview = p.reopenSameTotalLot ? buyS.totalLots : buyS.lastLot;
+            double cutLotSum = p.reopenSameTotalLot ? buyS.totalLots : buyS.lastLot;
             int cls = CloseSideGuaranteed(trade, POSITION_TYPE_BUY);
             m_tpSlActive       = false;
-            m_pendingReopenLot = ZSX_NormalizeLots(m_symbol, MathMin(cutLotPreview, maxLotCap));
+            m_eaCutPending     = true;
+            m_eaCutDeadline    = TimeCurrent() + 2;
+            m_pendingReopenLot = ZSX_NormalizeLots(m_symbol, MathMin(cutLotSum, maxLotCap));
             PersistState();
-            PrintFormat("[ZS-X Gilingan Rec] CUT LOSS BUY (%d layer, PL %.2f) -> Langsung siap open ulang lot %.2f!",
-                        cls, buyS.totalPL, m_pendingReopenLot);
+            PrintFormat("[ZS-X Gilingan Rec] CUT LOSS BUY (%d layer | Total Lot %.2f | PL %.2f) -> Siap LANGSUNG recovery %.2f lot!",
+                        cls, buyS.totalLots, buyS.totalPL, m_pendingReopenLot);
             return;
          }
       }
@@ -511,13 +531,15 @@ public:
          bool hitDistCut  = (cutDist > 0.0 && sellS.count >= maxLay && ask >= sellS.highestOpen + cutDist);
          if(hitMoneyCut || hitDistCut)
          {
-            double cutLotPreview = p.reopenSameTotalLot ? sellS.totalLots : sellS.lastLot;
+            double cutLotSum = p.reopenSameTotalLot ? sellS.totalLots : sellS.lastLot;
             int cls = CloseSideGuaranteed(trade, POSITION_TYPE_SELL);
             m_tpSlActive       = false;
-            m_pendingReopenLot = ZSX_NormalizeLots(m_symbol, MathMin(cutLotPreview, maxLotCap));
+            m_eaCutPending     = true;
+            m_eaCutDeadline    = TimeCurrent() + 2;
+            m_pendingReopenLot = ZSX_NormalizeLots(m_symbol, MathMin(cutLotSum, maxLotCap));
             PersistState();
-            PrintFormat("[ZS-X Gilingan Rec] CUT LOSS SELL (%d layer, PL %.2f) -> Langsung siap open ulang lot %.2f!",
-                        cls, sellS.totalPL, m_pendingReopenLot);
+            PrintFormat("[ZS-X Gilingan Rec] CUT LOSS SELL (%d layer | Total Lot %.2f | PL %.2f) -> Siap LANGSUNG recovery %.2f lot!",
+                        cls, sellS.totalLots, sellS.totalPL, m_pendingReopenLot);
             return;
          }
       }
@@ -570,6 +592,11 @@ public:
       // 4. ENTRY BARU (RSI PERIODE 3: >= 51 BUY, <= 49 SELL) — TANPA TP/SL AWAL!
       if(buyS.count == 0 && sellS.count == 0)
       {
+         // Beri kesempatan OnTradeTransaction menyelesaikan catat hutang 5 layer (maks 2 dtk)
+         if(m_eaCutPending && now < m_eaCutDeadline)
+            return;
+         m_eaCutPending = false;
+
          bool isInstantReopen = (m_pendingReopenLot > 0.0001);
 
          // Setelah Cut Loss: LANGSUNG buka tanpa tunggu cooldown! Setelah Profit: ikuti cooldownSec
@@ -601,7 +628,7 @@ public:
             {
                m_lastEntryTime = now;
                m_tpSlActive    = false;
-               if(isInstantReopen) { m_pendingReopenLot = 0.0; m_accumCutLot = 0.0; PersistState(); }
+               if(isInstantReopen) { m_pendingReopenLot = 0.0; PersistState(); }
                PrintFormat("[ZS-X Gilingan Rec] %s BUY (%.2f lot) | RSI(%d)=%.1f >= %.1f | Hutang: %.2f (Tanpa TP/SL awal)",
                            isInstantReopen ? "REOPEN CUT-LOSS" : "ENTRY BARU",
                            openLot, p.rsiPeriod, rsiVal, p.rsiBuyLevel, m_recoveryDebt);
@@ -614,7 +641,7 @@ public:
             {
                m_lastEntryTime = now;
                m_tpSlActive    = false;
-               if(isInstantReopen) { m_pendingReopenLot = 0.0; m_accumCutLot = 0.0; PersistState(); }
+               if(isInstantReopen) { m_pendingReopenLot = 0.0; PersistState(); }
                PrintFormat("[ZS-X Gilingan Rec] %s SELL (%.2f lot) | RSI(%d)=%.1f <= %.1f | Hutang: %.2f (Tanpa TP/SL awal)",
                            isInstantReopen ? "REOPEN CUT-LOSS" : "ENTRY BARU",
                            openLot, p.rsiPeriod, rsiVal, p.rsiSellLevel, m_recoveryDebt);

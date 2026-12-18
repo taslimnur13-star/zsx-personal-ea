@@ -123,7 +123,7 @@ function createDefaultState() {
           layerStepUSD: 0.55,
           lotMultiplier: 1.0,
           maxLayers: 5,
-          maxLot: 0.3,
+          maxLot: 1.0,
           cutLossStepUSD: 1.1,
           cutLossMoney: 0.0,
           reopenSameTotalLot: true,
