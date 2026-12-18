@@ -33,8 +33,10 @@ private:
    long            m_magic;
 
    int             m_rsiH;
+   int             m_emaH;
    ENUM_TIMEFRAMES m_cTF;
    int             m_cRsiPer;
+   int             m_cEmaPer;
 
    string          m_gvDebtKey;
    string          m_gvLotKey;
@@ -57,26 +59,31 @@ private:
 
    void ReleaseHandle()
    {
-      if(m_rsiH != INVALID_HANDLE)
-      {
-         IndicatorRelease(m_rsiH);
-         m_rsiH = INVALID_HANDLE;
-      }
+      if(m_rsiH != INVALID_HANDLE) { IndicatorRelease(m_rsiH); m_rsiH = INVALID_HANDLE; }
+      if(m_emaH != INVALID_HANDLE) { IndicatorRelease(m_emaH); m_emaH = INVALID_HANDLE; }
    }
 
    bool EnsureHandle(const ZSXGilingRecParams &p)
    {
       ENUM_TIMEFRAMES tf     = MinutesToTimeframe(p.timeframeMinutes);
       int             rsiPer = MathMax(2, p.rsiPeriod);
+      int             emaPer = MathMax(2, p.recoveryEmaPeriod);
 
-      if(m_rsiH == INVALID_HANDLE || tf != m_cTF || rsiPer != m_cRsiPer)
+      if(m_rsiH == INVALID_HANDLE || m_emaH == INVALID_HANDLE ||
+         tf != m_cTF || rsiPer != m_cRsiPer || emaPer != m_cEmaPer)
       {
          ReleaseHandle();
          m_rsiH    = iRSI(m_symbol, tf, rsiPer, PRICE_CLOSE);
+         m_emaH    = iMA(m_symbol,  tf, emaPer, 0, MODE_EMA, PRICE_CLOSE);
          m_cTF     = tf;
          m_cRsiPer = rsiPer;
+         m_cEmaPer = emaPer;
       }
-      return (m_rsiH != INVALID_HANDLE);
+      if(m_rsiH == INVALID_HANDLE)
+         return false;
+      if(p.useRecoveryEmaFilter && m_emaH == INVALID_HANDLE)
+         return false;
+      return true;
    }
 
    void PersistState()
@@ -344,8 +351,8 @@ private:
 
 public:
    CModGilinganRecovery()
-      : m_symbol(""), m_magic(0), m_rsiH(INVALID_HANDLE),
-        m_cTF(PERIOD_M1), m_cRsiPer(0),
+      : m_symbol(""), m_magic(0), m_rsiH(INVALID_HANDLE), m_emaH(INVALID_HANDLE),
+        m_cTF(PERIOD_M1), m_cRsiPer(0), m_cEmaPer(0),
         m_gvDebtKey(""), m_gvLotKey(""),
         m_recoveryDebt(0.0), m_pendingReopenLot(0.0),
         m_batchClosedLots(0.0), m_batchLastLot(0.0), m_batchNetPL(0.0),
@@ -551,11 +558,15 @@ public:
       }
 
       datetime now = TimeCurrent();
+      bool     inRecoveryMode = (m_recoveryDebt > 0.01 || m_pendingReopenLot > 0.0001);
+      double   activeStepUSD  = (inRecoveryMode && p.useRecoveryStep)
+                                ? MathMax(0.05, p.recoveryStepUSD)
+                                : stepUSD;
 
-      // 3. SISTEM MENGGILING (TAMBAH LAYER TIAP 0.55 USD / 55 POIN SAAT MELAWAN)
+      // 3. SISTEM MENGGILING (NORMAL: 0.55 USD | RECOVERY: AUTO-LEBAR KE recoveryStepUSD JIKA ON)
       if(buyS.count > 0 && buyS.count < maxLay && !m_tpSlActive)
       {
-         if(ask <= buyS.lowestOpen - stepUSD && now >= m_lastEntryTime + 1)
+         if(ask <= buyS.lowestOpen - activeStepUSD && now >= m_lastEntryTime + 1)
          {
             double rawNext = (mult <= 1.0001) ? buyS.lastLot : (buyS.lastLot * mult);
             double nextLot = ZSX_NormalizeLotsNearest(m_symbol, MathMin(rawNext, maxLotCap));
@@ -564,8 +575,9 @@ public:
             {
                m_lastEntryTime = now;
                ClearSideStops(trade, POSITION_TYPE_BUY);
-               PrintFormat("[ZS-X Gilingan Rec] GILING BUY Layer #%d (%.2f lot) @ %.3f (Step %.2f USD)",
-                           buyS.count + 1, nextLot, ask, stepUSD);
+               PrintFormat("[ZS-X Gilingan Rec] GILING BUY Layer #%d (%.2f lot) @ %.3f (Step %.2f USD%s)",
+                           buyS.count + 1, nextLot, ask, activeStepUSD,
+                           (inRecoveryMode && p.useRecoveryStep) ? " [REC-STEP]" : "");
             }
          }
          return;
@@ -573,7 +585,7 @@ public:
 
       if(sellS.count > 0 && sellS.count < maxLay && !m_tpSlActive)
       {
-         if(bid >= sellS.highestOpen + stepUSD && now >= m_lastEntryTime + 1)
+         if(bid >= sellS.highestOpen + activeStepUSD && now >= m_lastEntryTime + 1)
          {
             double rawNext = (mult <= 1.0001) ? sellS.lastLot : (sellS.lastLot * mult);
             double nextLot = ZSX_NormalizeLotsNearest(m_symbol, MathMin(rawNext, maxLotCap));
@@ -582,8 +594,9 @@ public:
             {
                m_lastEntryTime = now;
                ClearSideStops(trade, POSITION_TYPE_SELL);
-               PrintFormat("[ZS-X Gilingan Rec] GILING SELL Layer #%d (%.2f lot) @ %.3f (Step %.2f USD)",
-                           sellS.count + 1, nextLot, bid, stepUSD);
+               PrintFormat("[ZS-X Gilingan Rec] GILING SELL Layer #%d (%.2f lot) @ %.3f (Step %.2f USD%s)",
+                           sellS.count + 1, nextLot, bid, activeStepUSD,
+                           (inRecoveryMode && p.useRecoveryStep) ? " [REC-STEP]" : "");
             }
          }
          return;
@@ -598,6 +611,7 @@ public:
          m_eaCutPending = false;
 
          bool isInstantReopen = (m_pendingReopenLot > 0.0001);
+         bool isRecEntry      = (isInstantReopen || m_recoveryDebt > 0.01);
 
          // Setelah Cut Loss: LANGSUNG buka tanpa tunggu cooldown! Setelah Profit: ikuti cooldownSec
          if(!isInstantReopen && now < m_lastProfitClose + MathMax(0, p.cooldownSec))
@@ -617,6 +631,30 @@ public:
             return;
          }
 
+         // OPSIONAL PENGAMAN #1: FILTER TREN EMA KHUSUS SAAT FASE RECOVERY (BISA ON/OFF)
+         if(isRecEntry && p.useRecoveryEmaFilter)
+         {
+            double emaBuf[1];
+            if(m_emaH == INVALID_HANDLE || CopyBuffer(m_emaH, 0, 0, 1, emaBuf) < 1 || emaBuf[0] <= 0.0)
+               return;
+
+            double emaVal  = emaBuf[0];
+            bool   emaBull = (bid > emaVal);
+            bool   emaBear = (ask < emaVal);
+
+            if(sigBuy && !emaBull)  sigBuy  = false;
+            if(sigSell && !emaBear) sigSell = false;
+
+            if(!sigBuy && !sigSell)
+            {
+               double lotPrev = isInstantReopen
+                                ? ZSX_NormalizeLots(m_symbol, MathMin(m_pendingReopenLot, maxLotCap))
+                                : ZSX_NormalizeLots(m_symbol, MathMax(0.01, p.baseLot));
+               m_hudPhase = StringFormat("REC %.2f LOT: TUNGGU SEARAH EMA(%d)", lotPrev, p.recoveryEmaPeriod);
+               return;
+            }
+         }
+
          double openLot = isInstantReopen
                           ? ZSX_NormalizeLots(m_symbol, MathMin(m_pendingReopenLot, maxLotCap))
                           : ZSX_NormalizeLots(m_symbol, MathMax(0.01, p.baseLot));
@@ -629,9 +667,10 @@ public:
                m_lastEntryTime = now;
                m_tpSlActive    = false;
                if(isInstantReopen) { m_pendingReopenLot = 0.0; PersistState(); }
-               PrintFormat("[ZS-X Gilingan Rec] %s BUY (%.2f lot) | RSI(%d)=%.1f >= %.1f | Hutang: %.2f (Tanpa TP/SL awal)",
+               PrintFormat("[ZS-X Gilingan Rec] %s BUY (%.2f lot) | RSI(%d)=%.1f >= %.1f | Hutang: %.2f%s",
                            isInstantReopen ? "REOPEN CUT-LOSS" : "ENTRY BARU",
-                           openLot, p.rsiPeriod, rsiVal, p.rsiBuyLevel, m_recoveryDebt);
+                           openLot, p.rsiPeriod, rsiVal, p.rsiBuyLevel, m_recoveryDebt,
+                           (isRecEntry && p.useRecoveryEmaFilter) ? " [EMA-OK]" : "");
             }
          }
          else if(sigSell)
@@ -642,9 +681,10 @@ public:
                m_lastEntryTime = now;
                m_tpSlActive    = false;
                if(isInstantReopen) { m_pendingReopenLot = 0.0; PersistState(); }
-               PrintFormat("[ZS-X Gilingan Rec] %s SELL (%.2f lot) | RSI(%d)=%.1f <= %.1f | Hutang: %.2f (Tanpa TP/SL awal)",
+               PrintFormat("[ZS-X Gilingan Rec] %s SELL (%.2f lot) | RSI(%d)=%.1f <= %.1f | Hutang: %.2f%s",
                            isInstantReopen ? "REOPEN CUT-LOSS" : "ENTRY BARU",
-                           openLot, p.rsiPeriod, rsiVal, p.rsiSellLevel, m_recoveryDebt);
+                           openLot, p.rsiPeriod, rsiVal, p.rsiSellLevel, m_recoveryDebt,
+                           (isRecEntry && p.useRecoveryEmaFilter) ? " [EMA-OK]" : "");
             }
          }
       }

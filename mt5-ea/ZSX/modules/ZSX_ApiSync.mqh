@@ -181,9 +181,13 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gilingRec.reopenSameTotalLot  = ZSX_JsonGetBool(grObj, "reopenSameTotalLot", cfg.gilingRec.reopenSameTotalLot);
          cfg.gilingRec.recoveryTriggerPips = ZSX_JsonGetDouble(grObj, "recoveryTriggerPips", cfg.gilingRec.recoveryTriggerPips);
          cfg.gilingRec.tpPips              = ZSX_JsonGetDouble(grObj, "tpPips", cfg.gilingRec.tpPips);
-         cfg.gilingRec.slPlusLockPips      = ZSX_JsonGetDouble(grObj, "slPlusLockPips", cfg.gilingRec.slPlusLockPips);
-         cfg.gilingRec.slPlusTrailPips     = ZSX_JsonGetDouble(grObj, "slPlusTrailPips", cfg.gilingRec.slPlusTrailPips);
-         cfg.gilingRec.cooldownSec         = ZSX_JsonGetInt(grObj, "cooldownSec", cfg.gilingRec.cooldownSec);
+         cfg.gilingRec.slPlusLockPips       = ZSX_JsonGetDouble(grObj, "slPlusLockPips", cfg.gilingRec.slPlusLockPips);
+         cfg.gilingRec.slPlusTrailPips      = ZSX_JsonGetDouble(grObj, "slPlusTrailPips", cfg.gilingRec.slPlusTrailPips);
+         cfg.gilingRec.cooldownSec          = ZSX_JsonGetInt(grObj, "cooldownSec", cfg.gilingRec.cooldownSec);
+         cfg.gilingRec.useRecoveryEmaFilter = ZSX_JsonGetBool(grObj, "useRecoveryEmaFilter", cfg.gilingRec.useRecoveryEmaFilter);
+         cfg.gilingRec.recoveryEmaPeriod    = ZSX_JsonGetInt(grObj, "recoveryEmaPeriod", cfg.gilingRec.recoveryEmaPeriod);
+         cfg.gilingRec.useRecoveryStep      = ZSX_JsonGetBool(grObj, "useRecoveryStep", cfg.gilingRec.useRecoveryStep);
+         cfg.gilingRec.recoveryStepUSD      = ZSX_JsonGetDouble(grObj, "recoveryStepUSD", cfg.gilingRec.recoveryStepUSD);
       }
    }
 

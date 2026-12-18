@@ -84,6 +84,9 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
       hud += StringFormat("Rec TP/SL+ : Trig +%.1fp | TP +%.1fp | SL+ +%.1fp (Trail %.1fp)\n",
                           cfg.gilingRec.recoveryTriggerPips, cfg.gilingRec.tpPips,
                           cfg.gilingRec.slPlusLockPips, cfg.gilingRec.slPlusTrailPips);
+      hud += StringFormat("Rec Guard  : EMA(%d) %s | StepRec %.2f %s\n",
+                          cfg.gilingRec.recoveryEmaPeriod, cfg.gilingRec.useRecoveryEmaFilter ? "ON" : "OFF",
+                          cfg.gilingRec.recoveryStepUSD, cfg.gilingRec.useRecoveryStep ? "ON" : "OFF");
       if(extraModInfo != "")
          hud += StringFormat("Giling Live: %s\n", extraModInfo);
    }

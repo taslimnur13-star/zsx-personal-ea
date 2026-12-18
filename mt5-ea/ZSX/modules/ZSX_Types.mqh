@@ -118,6 +118,10 @@ struct ZSXGilingRecParams
    double slPlusLockPips;      // Kunci SL+ minimal di atas BEP Recovery (default 2.0 pips = 0.20 USD profit)
    double slPlusTrailPips;     // Jarak Trailing SL+ mengikuti harga (default 4.0 pips, 0 = OFF)
    int    cooldownSec;         // Jeda detik setelah tutup profit (setelah Cut Loss tetap reopen INSTAN!)
+   bool   useRecoveryEmaFilter;// ON = Saat recovery, wajib searah tren EMA (OFF = murni RSI 49/51)
+   int    recoveryEmaPeriod;   // Periode EMA khusus filter recovery (default 21)
+   bool   useRecoveryStep;     // ON = Saat recovery, jarak layer otomatis melebar ke recoveryStepUSD
+   double recoveryStepUSD;     // Jarak layer khusus saat fase recovery (default 1.00 USD)
 };
 
 struct ZSXScheduleConfig

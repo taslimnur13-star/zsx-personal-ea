@@ -131,7 +131,11 @@ function createDefaultState() {
           tpPips: 10.0,
           slPlusLockPips: 2.0,
           slPlusTrailPips: 4.0,
-          cooldownSec: 3
+          cooldownSec: 3,
+          useRecoveryEmaFilter: true,
+          recoveryEmaPeriod: 21,
+          useRecoveryStep: true,
+          recoveryStepUSD: 1.0
         }
       }
     },
@@ -143,7 +147,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v3.40 siap (4 Modul Fokus — Modul 04 ZS-X GILINGAN RECOVERY aktif).'
+        message: 'Sistem ZS-X Personal Dashboard v3.50 siap (Modul 04 dilengkapi opsi Filter EMA & Auto-Lebar Step saat Recovery).'
       }
     ]
   };
@@ -426,7 +430,13 @@ class StateStore {
         gr.slPlusLockPips = clampNum(inc.slPlusLockPips, 0.5, 500.0, gr.slPlusLockPips);
         gr.slPlusTrailPips = clampNum(inc.slPlusTrailPips, 0.0, 500.0, gr.slPlusTrailPips);
         gr.cooldownSec = clampInt(inc.cooldownSec, 0, 300, gr.cooldownSec);
-        changes.push(`TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel}, Step ${gr.layerStepUSD}, Max ${gr.maxLayers}L x${gr.lotMultiplier}, Rec +${gr.recoveryTriggerPips}p -> TP ${gr.tpPips}p / SL+ ${gr.slPlusLockPips}p)`);
+        if (typeof inc.useRecoveryEmaFilter === 'boolean') gr.useRecoveryEmaFilter = inc.useRecoveryEmaFilter;
+        gr.recoveryEmaPeriod = clampInt(inc.recoveryEmaPeriod, 2, 500, gr.recoveryEmaPeriod);
+        if (typeof inc.useRecoveryStep === 'boolean') gr.useRecoveryStep = inc.useRecoveryStep;
+        gr.recoveryStepUSD = clampNum(inc.recoveryStepUSD, 0.05, 100.0, gr.recoveryStepUSD);
+        const emaRecTxt = gr.useRecoveryEmaFilter ? `RecEMA(${gr.recoveryEmaPeriod}) ON` : 'RecEMA OFF';
+        const stepRecTxt = gr.useRecoveryStep ? `RecStep ${gr.recoveryStepUSD}` : 'RecStep OFF';
+        changes.push(`TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel}, Step ${gr.layerStepUSD}, Max ${gr.maxLayers}L x${gr.lotMultiplier}, ${emaRecTxt}, ${stepRecTxt})`);
       }
     }
 

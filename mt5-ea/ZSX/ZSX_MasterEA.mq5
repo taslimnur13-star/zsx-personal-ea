@@ -4,8 +4,8 @@
 //| 01 EMA | 02 Grid Limit | 03 PSAR Trend | 04 Gilingan Recovery    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "3.41"
-#property description "Master EA 4-Modul Fokus (01 EMA Scalper, 02 Grid Limit, 03 PSAR Trend Pro, 04 Gilingan Recovery RSI 3 [49/51] + Cut Loss Reopen Jumlah Total 5 Layer + TP/SL+ Post-Recovery)."
+#property version   "3.50"
+#property description "Master EA 4-Modul Fokus (01 EMA Scalper, 02 Grid Limit, 03 PSAR Trend Pro, 04 Gilingan Recovery RSI 3 [49/51] + Cut Loss Reopen Jumlah Total 5 Layer + Opsi Filter EMA & Step Recovery)."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -114,6 +114,10 @@ input double InpGrTpPips            = 10.0;  // Target TP Bersih di Atas BEP Rec
 input double InpGrSlPlusLockPips    = 2.0;   // Kunci SL+ Minimal di Atas BEP Recovery (Pips)
 input double InpGrSlPlusTrailPips   = 4.0;   // Jarak Trailing SL+ Mengikuti Harga (Pips, 0 = OFF)
 input int    InpGrCooldownSec       = 3;     // Jeda Detik Setelah Profit (Cut Loss tetap Reopen Instan)
+input bool   InpGrUseRecEma         = true;  // Opsi Pengaman #1: Filter Tren EMA saat Recovery (ON/OFF)
+input int    InpGrRecEmaPeriod      = 21;    // Periode EMA Khusus Recovery (default 21)
+input bool   InpGrUseRecStep        = true;  // Opsi Pengaman #2: Lebarkan Jarak Layer saat Recovery (ON/OFF)
+input double InpGrRecStepUSD        = 1.00;  // Jarak Layer Khusus Fase Recovery (USD, default 1.00)
 
 //--- Global Objects & State
 CTrade                g_trade;
@@ -222,23 +226,27 @@ void LoadDefaultConfigFromInputs()
    g_cfg.psarTrend.maxOpenPerSide     = InpPsMaxOpenPerSide;
    g_cfg.psarTrend.cooldownSec        = InpPsCooldownSec;
 
-   g_cfg.gilingRec.baseLot             = InpGrBaseLot;
-   g_cfg.gilingRec.timeframeMinutes    = InpGrTfMin;
-   g_cfg.gilingRec.rsiPeriod           = InpGrRsiPeriod;
-   g_cfg.gilingRec.rsiBuyLevel         = InpGrRsiBuyLevel;
-   g_cfg.gilingRec.rsiSellLevel        = InpGrRsiSellLevel;
-   g_cfg.gilingRec.layerStepUSD        = InpGrLayerStepUSD;
-   g_cfg.gilingRec.lotMultiplier       = InpGrLotMultiplier;
-   g_cfg.gilingRec.maxLayers           = InpGrMaxLayers;
-   g_cfg.gilingRec.maxLot              = InpGrMaxLot;
-   g_cfg.gilingRec.cutLossStepUSD      = InpGrCutLossStepUSD;
-   g_cfg.gilingRec.cutLossMoney        = InpGrCutLossMoney;
-   g_cfg.gilingRec.reopenSameTotalLot  = InpGrReopenSameTotal;
-   g_cfg.gilingRec.recoveryTriggerPips = InpGrRecTriggerPips;
-   g_cfg.gilingRec.tpPips              = InpGrTpPips;
-   g_cfg.gilingRec.slPlusLockPips      = InpGrSlPlusLockPips;
-   g_cfg.gilingRec.slPlusTrailPips     = InpGrSlPlusTrailPips;
-   g_cfg.gilingRec.cooldownSec         = InpGrCooldownSec;
+   g_cfg.gilingRec.baseLot              = InpGrBaseLot;
+   g_cfg.gilingRec.timeframeMinutes     = InpGrTfMin;
+   g_cfg.gilingRec.rsiPeriod            = InpGrRsiPeriod;
+   g_cfg.gilingRec.rsiBuyLevel          = InpGrRsiBuyLevel;
+   g_cfg.gilingRec.rsiSellLevel         = InpGrRsiSellLevel;
+   g_cfg.gilingRec.layerStepUSD         = InpGrLayerStepUSD;
+   g_cfg.gilingRec.lotMultiplier        = InpGrLotMultiplier;
+   g_cfg.gilingRec.maxLayers            = InpGrMaxLayers;
+   g_cfg.gilingRec.maxLot               = InpGrMaxLot;
+   g_cfg.gilingRec.cutLossStepUSD       = InpGrCutLossStepUSD;
+   g_cfg.gilingRec.cutLossMoney         = InpGrCutLossMoney;
+   g_cfg.gilingRec.reopenSameTotalLot   = InpGrReopenSameTotal;
+   g_cfg.gilingRec.recoveryTriggerPips  = InpGrRecTriggerPips;
+   g_cfg.gilingRec.tpPips               = InpGrTpPips;
+   g_cfg.gilingRec.slPlusLockPips       = InpGrSlPlusLockPips;
+   g_cfg.gilingRec.slPlusTrailPips      = InpGrSlPlusTrailPips;
+   g_cfg.gilingRec.cooldownSec          = InpGrCooldownSec;
+   g_cfg.gilingRec.useRecoveryEmaFilter = InpGrUseRecEma;
+   g_cfg.gilingRec.recoveryEmaPeriod    = InpGrRecEmaPeriod;
+   g_cfg.gilingRec.useRecoveryStep      = InpGrUseRecStep;
+   g_cfg.gilingRec.recoveryStepUSD      = InpGrRecStepUSD;
 
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
@@ -445,7 +453,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v3.41 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v3.50 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
