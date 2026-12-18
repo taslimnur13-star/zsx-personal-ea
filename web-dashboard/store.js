@@ -181,7 +181,11 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
           partialRecTriggerPct: 50.0,
           partialRecLockPct: 35.0,
           useRecoveryLayerCap: true,
-          maxRecoveryLayers: 2
+          maxRecoveryLayers: 2,
+          useAntiPingPong: true,
+          cutLossCooldownSec: 90,
+          maxConsecCutLoss: 2,
+          whipsawPauseMin: 15
         }
       }
     };
@@ -293,7 +297,11 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         partialRecTriggerPct: 50.0,
         partialRecLockPct: 35.0,
         useRecoveryLayerCap: true,
-        maxRecoveryLayers: 2
+        maxRecoveryLayers: 2,
+        useAntiPingPong: true,
+        cutLossCooldownSec: 90,
+        maxConsecCutLoss: 2,
+        whipsawPauseMin: 15
       }
     }
   };
@@ -312,7 +320,7 @@ function createDefaultPairSlot(pairId) {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: `Slot ${label} v4.10 siap (Multi-Pair + Kunci Cicil 50% SL+ & Anti-Ledakan Lot Recovery).`
+        message: `Slot ${label} v4.20 siap (Multi-Pair + Kunci Cicil 50% SL+, Anti-Ledakan Lot & Anti-Ping-Pong).`
       }
     ]
   };
@@ -700,13 +708,18 @@ class StateStore {
         }
         if (typeof inc.useRecoveryLayerCap === 'boolean') gr.useRecoveryLayerCap = inc.useRecoveryLayerCap;
         gr.maxRecoveryLayers = clampInt(inc.maxRecoveryLayers, 1, 30, gr.maxRecoveryLayers);
+        if (typeof inc.useAntiPingPong === 'boolean') gr.useAntiPingPong = inc.useAntiPingPong;
+        gr.cutLossCooldownSec = clampInt(inc.cutLossCooldownSec, 0, 3600, gr.cutLossCooldownSec);
+        gr.maxConsecCutLoss = clampInt(inc.maxConsecCutLoss, 1, 10, gr.maxConsecCutLoss);
+        gr.whipsawPauseMin = clampInt(inc.whipsawPauseMin, 1, 240, gr.whipsawPauseMin);
         const emaRecTxt = gr.useRecoveryEmaFilter ? `RecEMA(${gr.recoveryEmaPeriod}) ON` : 'RecEMA OFF';
         const stepRecTxt = gr.useRecoveryStep ? `RecStep ${gr.recoveryStepUSD}` : 'RecStep OFF';
         const zoneTxt = gr.useRsiZoneCap ? `Zona ${gr.rsiSellMin}–${gr.rsiBuyMax}` : 'Zona OFF';
         const momTxt = gr.useMomentumRide ? `MomRide ${gr.velocityPips10s}/${gr.reversalSnapPips}p` : 'MomRide OFF';
         const cicilTxt = gr.usePartialRecLock ? `Cicil ${gr.partialRecTriggerPct}%->${gr.partialRecLockPct}%` : 'Cicil OFF';
         const capTxt = gr.useRecoveryLayerCap ? `MaxRecL ${gr.maxRecoveryLayers}` : 'MaxRecL OFF';
-        changes.push(`[${pairId}] TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}), Step ${gr.layerStepUSD}, ${zoneTxt}, ${emaRecTxt}, ${stepRecTxt}, ${momTxt}, ${cicilTxt}, ${capTxt})`);
+        const antiPpTxt = gr.useAntiPingPong ? `AntiPP ${gr.cutLossCooldownSec}s/${gr.maxConsecCutLoss}x->${gr.whipsawPauseMin}m` : 'AntiPP OFF';
+        changes.push(`[${pairId}] TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}), Step ${gr.layerStepUSD}, ${zoneTxt}, ${emaRecTxt}, ${stepRecTxt}, ${momTxt}, ${cicilTxt}, ${capTxt}, ${antiPpTxt})`);
       }
     }
 

@@ -739,6 +739,18 @@ function openTuneModal() {
             <input type="number" step="1" min="1" max="30" class="input-dark" name="maxRecoveryLayers" value="${gr.maxRecoveryLayers}" required />
           </div>
           <div>
+            <label class="field-label">JEDA WAJIB STLH CUT LOSS (DTK)</label>
+            <input type="number" step="1" min="0" max="3600" class="input-dark" name="cutLossCooldownSec" value="${gr.cutLossCooldownSec}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX CUT LOSS BERUNTUN (KALI)</label>
+            <input type="number" step="1" min="1" max="10" class="input-dark" name="maxConsecCutLoss" value="${gr.maxConsecCutLoss}" required />
+          </div>
+          <div>
+            <label class="field-label">PAUSE BADAI PING-PONG (MENIT)</label>
+            <input type="number" step="1" min="1" max="240" class="input-dark" name="whipsawPauseMin" value="${gr.whipsawPauseMin}" required />
+          </div>
+          <div>
             <label class="field-label">JEDA SETELAH PROFIT (DTK)</label>
             <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${gr.cooldownSec}" required />
           </div>
@@ -775,9 +787,13 @@ function openTuneModal() {
           <span>Pengaman #6 — Anti-Ledakan Lot Recovery (Max ${gr.maxRecoveryLayers} Layer saat Recovery + Auto-Kecilkan Lot saat Hutang Dicicil!)</span>
           <input type="checkbox" name="useRecoveryLayerCap" ${gr.useRecoveryLayerCap ? 'checked' : ''} />
         </label>
+        <label class="toggle-row">
+          <span>Pengaman #7 — Anti-Ping-Pong (Jeda ${gr.cutLossCooldownSec} dtk stlh Cut Loss + ${gr.maxConsecCutLoss}x Cut Beruntun &rarr; Pause ${gr.whipsawPauseMin} mnt!)</span>
+          <input type="checkbox" name="useAntiPingPong" ${gr.useAntiPingPong ? 'checked' : ''} />
+        </label>
         <p class="helper-note">
           <strong>[${pairId} • ${pipHint}]</strong><br/>
-          Saat fase recovery, begitu profit menyentuh <strong>${gr.partialRecTriggerPct}%</strong> hutang, <strong>Pengaman #5</strong> langsung mengunci <strong>SL+ (&ge;${gr.partialRecLockPct}%) + Trailing</strong> &amp; menghentikan tambah layer. Lanjut 100% tetap lunas penuh; jika berbalik, cicilan aman &amp; <strong>Pengaman #6</strong> otomatis mengecilkan lot recovery sesuai sisa hutang!
+          Saat Cut Loss, <strong>Pengaman #7</strong> menahan reopen <strong>${gr.cutLossCooldownSec} dtk</strong> (anti nabrak pucuk spike!) dan otomatis <strong>Pause ${gr.whipsawPauseMin} mnt</strong> jika kena <strong>${gr.maxConsecCutLoss}x Cut Loss beruntun</strong>. Saat profit recovery capai <strong>${gr.partialRecTriggerPct}%</strong> hutang, <strong>Pengaman #5</strong> kunci SL+ &ge;${gr.partialRecLockPct}% &amp; <strong>Pengaman #6</strong> otomatis perkecil lot!
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -825,7 +841,11 @@ function openTuneModal() {
               partialRecTriggerPct: Number(f.get('partialRecTriggerPct')),
               partialRecLockPct: Number(f.get('partialRecLockPct')),
               useRecoveryLayerCap: Boolean(f.get('useRecoveryLayerCap')),
-              maxRecoveryLayers: Number(f.get('maxRecoveryLayers'))
+              maxRecoveryLayers: Number(f.get('maxRecoveryLayers')),
+              useAntiPingPong: Boolean(f.get('useAntiPingPong')),
+              cutLossCooldownSec: Number(f.get('cutLossCooldownSec')),
+              maxConsecCutLoss: Number(f.get('maxConsecCutLoss')),
+              whipsawPauseMin: Number(f.get('whipsawPauseMin'))
             }
           }
         }, `[${pairId}] Parameter ZS-X GILINGAN RECOVERY diperbarui!`);

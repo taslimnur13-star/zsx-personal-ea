@@ -134,6 +134,10 @@ struct ZSXGilingRecParams
    double partialRecLockPct;   // Persentase minimal hutang yang dikunci SL+ saat cicil aktif (default 35.0%)
    bool   useRecoveryLayerCap; // ON = Pengaman #6: Batasi Max Layer saat recovery + perkecil lot otomatis saat hutang dicicil
    int    maxRecoveryLayers;   // Maksimal layer saat fase recovery (default 2 layer, anti ledakan lot berantai!)
+   bool   useAntiPingPong;     // ON = Pengaman #7: Jeda wajib setelah Cut Loss + Pause panjang saat Cut Loss beruntun
+   int    cutLossCooldownSec;  // Jeda detik wajib setelah Cut Loss sebelum reopen recovery (default 90 dtk)
+   int    maxConsecCutLoss;    // Maksimal Cut Loss beruntun sebelum masuk Pause panjang (default 2 kali)
+   int    whipsawPauseMin;     // Durasi Pause panjang saat badai ping-pong (menit, default 15 menit)
 };
 
 struct ZSXScheduleConfig

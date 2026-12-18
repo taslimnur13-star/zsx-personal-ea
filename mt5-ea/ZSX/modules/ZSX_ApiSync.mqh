@@ -200,6 +200,10 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gilingRec.partialRecLockPct    = ZSX_JsonGetDouble(grObj, "partialRecLockPct", cfg.gilingRec.partialRecLockPct);
          cfg.gilingRec.useRecoveryLayerCap  = ZSX_JsonGetBool(grObj, "useRecoveryLayerCap", cfg.gilingRec.useRecoveryLayerCap);
          cfg.gilingRec.maxRecoveryLayers    = ZSX_JsonGetInt(grObj, "maxRecoveryLayers", cfg.gilingRec.maxRecoveryLayers);
+         cfg.gilingRec.useAntiPingPong      = ZSX_JsonGetBool(grObj, "useAntiPingPong", cfg.gilingRec.useAntiPingPong);
+         cfg.gilingRec.cutLossCooldownSec   = ZSX_JsonGetInt(grObj, "cutLossCooldownSec", cfg.gilingRec.cutLossCooldownSec);
+         cfg.gilingRec.maxConsecCutLoss     = ZSX_JsonGetInt(grObj, "maxConsecCutLoss", cfg.gilingRec.maxConsecCutLoss);
+         cfg.gilingRec.whipsawPauseMin      = ZSX_JsonGetInt(grObj, "whipsawPauseMin", cfg.gilingRec.whipsawPauseMin);
       }
    }
 

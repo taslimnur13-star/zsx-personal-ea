@@ -41,10 +41,11 @@ private:
    string          m_gvDebtKey;
    string          m_gvLotKey;
    string          m_gvRecLotKey;
+   string          m_gvConsecCutKey;
 
    double          m_recoveryDebt;      // Akumulasi rugi Cut Loss yang wajib ditutup dulu
    double          m_recoveryLot;       // Lot recovery aktif (jumlah layer Cut Loss), bertahan sampai hutang lunas!
-   double          m_pendingReopenLot;  // Penanda reopen INSTAN (tanpa cooldown) tepat setelah Cut Loss
+   double          m_pendingReopenLot;  // Penanda reopen recovery tepat setelah Cut Loss
    bool            m_tpSlActive;        // True saat fase recovery 100% lunas & TP/SL+ penuh sudah muncul
    bool            m_partialLockActive; // True saat Pengaman #5 Kunci Cicil Recovery (SL+ >= X% hutang) sedang aktif
 
@@ -73,6 +74,9 @@ private:
 
    datetime        m_lastEntryTime;
    datetime        m_lastProfitClose;
+   datetime        m_lastCutClose;
+   datetime        m_whipsawPauseUntil;
+   int             m_consecCutLoss;
 
    // Pelacak kecepatan candle 10 detik terakhir + Momentum Velocity Rider
    datetime        m_velTimes[16];
@@ -185,6 +189,11 @@ private:
       {
          if(m_recoveryLot > 0.0001) GlobalVariableSet(m_gvRecLotKey, m_recoveryLot);
          else                       GlobalVariableDel(m_gvRecLotKey);
+      }
+      if(m_gvConsecCutKey != "")
+      {
+         if(m_consecCutLoss > 0) GlobalVariableSet(m_gvConsecCutKey, (double)m_consecCutLoss);
+         else                    GlobalVariableDel(m_gvConsecCutKey);
       }
    }
 
@@ -606,7 +615,31 @@ private:
       return false;
    }
 
-   void FlushEaCutLoss()
+   void RecordCutLossAndCheckPause(const ZSXGilingRecParams &p)
+   {
+      datetime now = TimeCurrent();
+      m_lastCutClose = now;
+      m_consecCutLoss++;
+
+      if(p.useAntiPingPong)
+      {
+         int maxConsec = MathMax(1, p.maxConsecCutLoss);
+         if(m_consecCutLoss >= maxConsec && p.whipsawPauseMin > 0)
+         {
+            int pauseSec        = MathMax(60, p.whipsawPauseMin * 60);
+            m_whipsawPauseUntil = now + pauseSec;
+            PrintFormat("[ZS-X Gilingan Rec] REM ANTI-PING-PONG! %dx Cut Loss beruntun -> PAUSE %d menit sampai badai reda!",
+                        m_consecCutLoss, p.whipsawPauseMin);
+         }
+         else if(p.cutLossCooldownSec > 0)
+         {
+            PrintFormat("[ZS-X Gilingan Rec] JEDA CUT LOSS #%d -> Tunggu %d detik sebelum reopen recovery.",
+                        m_consecCutLoss, p.cutLossCooldownSec);
+         }
+      }
+   }
+
+   void FlushEaCutLoss(const ZSXGilingRecParams &p)
    {
       if(!m_eaCutPending)
          return;
@@ -622,8 +655,10 @@ private:
          m_pendingReopenLot = m_eaCutPresetLot;
       }
 
-      PrintFormat("[ZS-X Gilingan Rec] CUT LOSS EA selesai (%d/%d deal | Net %.2f) | Hutang: %.2f | Lot Recovery LOCKED: %.2f!",
-                  m_eaCutSeen, m_eaCutExpected, m_eaCutNetPL, m_recoveryDebt, m_recoveryLot);
+      RecordCutLossAndCheckPause(p);
+
+      PrintFormat("[ZS-X Gilingan Rec] CUT LOSS EA selesai (%d/%d deal | Net %.2f) | Hutang: %.2f | Lot Recovery LOCKED: %.2f | Cut#%d",
+                  m_eaCutSeen, m_eaCutExpected, m_eaCutNetPL, m_recoveryDebt, m_recoveryLot, m_consecCutLoss);
 
       m_eaCutPending      = false;
       m_eaCutExpected     = 0;
@@ -659,10 +694,12 @@ private:
       if(!m_eaTpPending)
          return;
 
-      double prevDebt   = m_recoveryDebt;
-      double closedPL   = m_eaTpNetPL;
-      m_recoveryDebt    = MathMax(0.0, m_recoveryDebt - closedPL);
-      m_lastProfitClose = TimeCurrent();
+      double prevDebt     = m_recoveryDebt;
+      double closedPL     = m_eaTpNetPL;
+      m_recoveryDebt      = MathMax(0.0, m_recoveryDebt - closedPL);
+      m_lastProfitClose   = TimeCurrent();
+      m_consecCutLoss     = 0;
+      m_whipsawPauseUntil = 0;
 
       if(m_recoveryDebt <= 0.01)
       {
@@ -720,15 +757,18 @@ private:
             double maxL   = MathMax(p.baseLot, p.maxLot);
             m_recoveryLot      = ZSX_NormalizeLots(m_symbol, MathMin(rawLot, maxL));
             m_pendingReopenLot = m_recoveryLot;
-            PrintFormat("[ZS-X Gilingan Rec] CLOSE RUGI selesai (Total Lot %.2f | Net %.2f) | Hutang: %.2f | Lot Recovery: %.2f!",
-                        closedLots, batchPL, m_recoveryDebt, m_recoveryLot);
+            RecordCutLossAndCheckPause(p);
+            PrintFormat("[ZS-X Gilingan Rec] CLOSE RUGI selesai (Total Lot %.2f | Net %.2f) | Hutang: %.2f | Lot Recovery: %.2f | Cut#%d",
+                        closedLots, batchPL, m_recoveryDebt, m_recoveryLot, m_consecCutLoss);
          }
       }
       else
       {
-         double prevDebt   = m_recoveryDebt;
-         m_recoveryDebt    = MathMax(0.0, m_recoveryDebt - batchPL);
-         m_lastProfitClose = TimeCurrent();
+         double prevDebt     = m_recoveryDebt;
+         m_recoveryDebt      = MathMax(0.0, m_recoveryDebt - batchPL);
+         m_lastProfitClose   = TimeCurrent();
+         m_consecCutLoss     = 0;
+         m_whipsawPauseUntil = 0;
          if(m_recoveryDebt <= 0.01)
          {
             m_recoveryDebt     = 0.0;
@@ -750,12 +790,12 @@ public:
    CModGilinganRecovery()
       : m_symbol(""), m_magic(0), m_rsiH(INVALID_HANDLE), m_emaH(INVALID_HANDLE),
         m_cTF(PERIOD_M1), m_cRsiPer(0), m_cEmaPer(0),
-        m_gvDebtKey(""), m_gvLotKey(""), m_gvRecLotKey(""),
+        m_gvDebtKey(""), m_gvLotKey(""), m_gvRecLotKey(""), m_gvConsecCutKey(""),
         m_recoveryDebt(0.0), m_recoveryLot(0.0), m_pendingReopenLot(0.0), m_tpSlActive(false), m_partialLockActive(false),
         m_eaCutPending(false), m_eaCutExpected(0), m_eaCutSeen(0), m_eaCutPresetLot(0.0), m_eaCutNetPL(0.0), m_eaCutDeadline(0),
         m_eaTpPending(false), m_eaTpExpected(0), m_eaTpSeen(0), m_eaTpNetPL(0.0), m_eaTpDeadline(0),
         m_extActive(false), m_extAllowReopen(true), m_extClosedLots(0.0), m_extLastLot(0.0), m_extNetPL(0.0), m_extFlushAt(0),
-        m_lastEntryTime(0), m_lastProfitClose(0),
+        m_lastEntryTime(0), m_lastProfitClose(0), m_lastCutClose(0), m_whipsawPauseUntil(0), m_consecCutLoss(0),
         m_velCount(0), m_momentumRiding(false), m_rideSide(POSITION_TYPE_BUY), m_rideBestPx(0.0),
         m_hudRsi(50.0), m_hudPhase("STANDBY RSI(3)")
    {
@@ -780,21 +820,26 @@ public:
       m_extActive         = false; m_extAllowReopen = true; m_extClosedLots = 0.0; m_extLastLot = 0.0; m_extNetPL = 0.0; m_extFlushAt = 0;
       m_lastEntryTime     = 0;
       m_lastProfitClose   = 0;
+      m_lastCutClose      = 0;
+      m_whipsawPauseUntil = 0;
+      m_consecCutLoss     = 0;
 
-      string pref   = StringFormat("ZSX_GR_%I64d_%s_%I64d",
-                                   AccountInfoInteger(ACCOUNT_LOGIN), sym, magic);
-      m_gvDebtKey   = pref + "_DEBT";
-      m_gvLotKey    = pref + "_LOT";
-      m_gvRecLotKey = pref + "_RLOT";
+      string pref      = StringFormat("ZSX_GR_%I64d_%s_%I64d",
+                                      AccountInfoInteger(ACCOUNT_LOGIN), sym, magic);
+      m_gvDebtKey      = pref + "_DEBT";
+      m_gvLotKey       = pref + "_LOT";
+      m_gvRecLotKey    = pref + "_RLOT";
+      m_gvConsecCutKey = pref + "_CCUT";
 
       m_recoveryDebt     = 0.0;
       m_pendingReopenLot = 0.0;
       m_recoveryLot      = 0.0;
       if(!MQLInfoInteger(MQL_TESTER))
       {
-         if(GlobalVariableCheck(m_gvDebtKey))   m_recoveryDebt     = MathMax(0.0, GlobalVariableGet(m_gvDebtKey));
-         if(GlobalVariableCheck(m_gvLotKey))    m_pendingReopenLot = MathMax(0.0, GlobalVariableGet(m_gvLotKey));
-         if(GlobalVariableCheck(m_gvRecLotKey)) m_recoveryLot      = MathMax(0.0, GlobalVariableGet(m_gvRecLotKey));
+         if(GlobalVariableCheck(m_gvDebtKey))      m_recoveryDebt     = MathMax(0.0, GlobalVariableGet(m_gvDebtKey));
+         if(GlobalVariableCheck(m_gvLotKey))       m_pendingReopenLot = MathMax(0.0, GlobalVariableGet(m_gvLotKey));
+         if(GlobalVariableCheck(m_gvRecLotKey))    m_recoveryLot      = MathMax(0.0, GlobalVariableGet(m_gvRecLotKey));
+         if(GlobalVariableCheck(m_gvConsecCutKey)) m_consecCutLoss    = (int)MathMax(0.0, GlobalVariableGet(m_gvConsecCutKey));
       }
    }
 
@@ -813,6 +858,9 @@ public:
       m_partialLockActive = false;
       m_momentumRiding    = false;
       m_rideBestPx        = 0.0;
+      m_lastCutClose      = 0;
+      m_whipsawPauseUntil = 0;
+      m_consecCutLoss     = 0;
       m_eaCutPending      = false; m_eaCutExpected = 0; m_eaCutSeen = 0; m_eaCutPresetLot = 0.0; m_eaCutNetPL = 0.0; m_eaCutDeadline = 0;
       m_eaTpPending       = false; m_eaTpExpected  = 0; m_eaTpSeen  = 0; m_eaTpNetPL  = 0.0; m_eaTpDeadline  = 0;
       m_extActive         = false; m_extAllowReopen = true; m_extClosedLots = 0.0; m_extLastLot = 0.0; m_extNetPL = 0.0; m_extFlushAt = 0;
@@ -832,7 +880,7 @@ public:
          m_eaCutNetPL += netProfit;
          m_eaCutSeen++;
          if(m_eaCutSeen >= m_eaCutExpected)
-            FlushEaCutLoss();
+            FlushEaCutLoss(p);
          return;
       }
 
@@ -858,8 +906,8 @@ public:
    string GetHudLine() const
    {
       double showLot = (m_pendingReopenLot > 0.0001) ? m_pendingReopenLot : m_recoveryLot;
-      return StringFormat("RSI(3): %.1f | %s | Hutang: %.2f | RecLot: %.2f",
-                          m_hudRsi, m_hudPhase, m_recoveryDebt, showLot);
+      return StringFormat("RSI(3): %.1f | %s | Hutang: %.2f | RecLot: %.2f | Cut#%d",
+                          m_hudRsi, m_hudPhase, m_recoveryDebt, showLot, m_consecCutLoss);
    }
 
    void OnTick(CTrade &trade,
@@ -884,7 +932,7 @@ public:
 
       // Selesaikan burst kolektor deal jika sudah melewati batas waktu / posisi sudah 0
       if(m_eaCutPending && now >= m_eaCutDeadline)
-         FlushEaCutLoss();
+         FlushEaCutLoss(p);
       if(m_eaTpPending && now >= m_eaTpDeadline)
          FlushEaTp(p);
       if(m_extActive && buyS.count == 0 && sellS.count == 0 && now >= m_extFlushAt)
@@ -957,7 +1005,7 @@ public:
             else if(m_eaCutPending)
             {
                m_eaCutExpected = cls;
-               if(m_eaCutSeen >= m_eaCutExpected) FlushEaCutLoss();
+               if(m_eaCutSeen >= m_eaCutExpected) FlushEaCutLoss(p);
             }
             PrintFormat("[ZS-X Gilingan Rec] CUT LOSS BUY (%d layer | Jumlah Total Lot %.2f | PL %.2f) -> LOCKED recovery %.2f lot!",
                         cls, buyS.totalLots, buyS.totalPL, lockedLot);
@@ -991,7 +1039,7 @@ public:
             else if(m_eaCutPending)
             {
                m_eaCutExpected = cls;
-               if(m_eaCutSeen >= m_eaCutExpected) FlushEaCutLoss();
+               if(m_eaCutSeen >= m_eaCutExpected) FlushEaCutLoss(p);
             }
             PrintFormat("[ZS-X Gilingan Rec] CUT LOSS SELL (%d layer | Jumlah Total Lot %.2f | PL %.2f) -> LOCKED recovery %.2f lot!",
                         cls, sellS.totalLots, sellS.totalPL, lockedLot);
@@ -1058,7 +1106,38 @@ public:
          bool isInstantReopen = (m_pendingReopenLot > 0.0001);
          bool isRecEntry      = (isInstantReopen || m_recoveryDebt > 0.01);
 
-         // Setelah Cut Loss: LANGSUNG buka tanpa tunggu cooldown! Setelah Profit: ikuti cooldownSec
+         // OPSIONAL PENGAMAN #7: ANTI-PING-PONG (PAUSE PANJANG BADAI + JEDA WAJIB SETELAH CUT LOSS)
+         if(p.useAntiPingPong)
+         {
+            if(m_whipsawPauseUntil > 0)
+            {
+               if(now < m_whipsawPauseUntil)
+               {
+                  int remSec = (int)(m_whipsawPauseUntil - now);
+                  m_hudPhase = StringFormat("PAUSE PING-PONG (%dm %02ds | %dx Cut)",
+                                            remSec / 60, remSec % 60, m_consecCutLoss);
+                  return;
+               }
+               // Masa istirahat selesai -> reset counter agar siap lanjut di market tenang
+               m_whipsawPauseUntil = 0;
+               m_consecCutLoss     = 0;
+               PersistState();
+            }
+
+            if(p.cutLossCooldownSec > 0 && m_lastCutClose > 0)
+            {
+               datetime readyAt = m_lastCutClose + p.cutLossCooldownSec;
+               if(now < readyAt)
+               {
+                  int remSec = (int)(readyAt - now);
+                  m_hudPhase = StringFormat("JEDA CUT LOSS (%ds) -> SIAP REC %.2fL",
+                                            remSec, (m_pendingReopenLot > 0.0001 ? m_pendingReopenLot : m_recoveryLot));
+                  return;
+               }
+            }
+         }
+
+         // Setelah Profit: ikuti cooldownSec. Setelah Cut Loss (jika Pengaman #7 OFF): langsung reopen!
          if(!isInstantReopen && now < m_lastProfitClose + MathMax(0, p.cooldownSec))
          {
             m_hudPhase = "COOLDOWN SETELAH PROFIT";

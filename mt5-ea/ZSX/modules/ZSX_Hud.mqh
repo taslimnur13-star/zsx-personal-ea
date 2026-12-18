@@ -34,7 +34,7 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
 
    string hud = "";
    hud += "========================================\n";
-   hud += "     ZS-X PERSONAL MASTER EA v4.10      \n";
+   hud += "     ZS-X PERSONAL MASTER EA v4.20      \n";
    hud += "========================================\n";
    hud += StringFormat("Status     : %s\n", StateToLabel(t.state));
    if(t.stateReason != "")
@@ -100,6 +100,10 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
                           cfg.gilingRec.usePartialRecLock ? "ON" : "OFF",
                           cfg.gilingRec.partialRecTriggerPct, cfg.gilingRec.partialRecLockPct,
                           cfg.gilingRec.maxRecoveryLayers, cfg.gilingRec.useRecoveryLayerCap ? "ON" : "OFF");
+      hud += StringFormat("AntiPingPng: %s (JedaCut %ds | %dx Cut -> Pause %dm)\n",
+                          cfg.gilingRec.useAntiPingPong ? "ON" : "OFF",
+                          cfg.gilingRec.cutLossCooldownSec,
+                          cfg.gilingRec.maxConsecCutLoss, cfg.gilingRec.whipsawPauseMin);
       if(extraModInfo != "")
          hud += StringFormat("Giling Live: %s\n", extraModInfo);
    }

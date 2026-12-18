@@ -4,8 +4,8 @@
 //| 01 EMA | 02 Grid Limit | 03 PSAR Trend | 04 Gilingan Recovery    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "4.10"
-#property description "Master EA Multi-Pair (XAUUSD & BTCUSD) 4-Modul Fokus: 01 EMA, 02 Grid Limit, 03 PSAR Trend, 04 Gilingan Recovery + Cicil 50% SL+ & Anti-Ledakan Lot."
+#property version   "4.20"
+#property description "Master EA Multi-Pair (XAUUSD & BTCUSD) 4-Modul Fokus: 01 EMA, 02 Grid Limit, 03 PSAR Trend, 04 Gilingan Recovery + Cicil 50% SL+, Anti-Ledakan Lot & Anti-Ping-Pong."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -131,6 +131,10 @@ input double InpGrPartialTrigPct    = 50.0;  // Trigger Kunci Cicil Recovery (% 
 input double InpGrPartialLockPct    = 35.0;  // Minimal Profit Hutang yang Dikunci SL+ Saat Cicil (default 35%)
 input bool   InpGrUseRecLayerCap    = true;  // Pengaman #6: Anti-Ledakan Lot Recovery (Batasi Layer + Perkecil Lot Saat Cicil)
 input int    InpGrMaxRecLayers      = 2;     // Maksimal Layer Khusus Fase Recovery (default 2 layer)
+input bool   InpGrUseAntiPingPong   = true;  // Pengaman #7: Anti-Ping-Pong (Jeda Wajib Setelah Cut Loss + Pause Badai)
+input int    InpGrCutCooldownSec    = 90;    // Jeda Detik Wajib Setelah Cut Loss Sebelum Reopen (default 90 dtk)
+input int    InpGrMaxConsecCut      = 2;     // Maksimal Cut Loss Beruntun Sebelum Pause Panjang (default 2 kali)
+input int    InpGrWhipsawPauseMin   = 15;    // Durasi Pause Panjang Saat Badai Ping-Pong (menit, default 15 mnt)
 
 //--- Global Objects & State
 CTrade                g_trade;
@@ -272,6 +276,10 @@ void LoadDefaultConfigFromInputs()
    g_cfg.gilingRec.partialRecLockPct    = InpGrPartialLockPct;
    g_cfg.gilingRec.useRecoveryLayerCap  = InpGrUseRecLayerCap;
    g_cfg.gilingRec.maxRecoveryLayers    = InpGrMaxRecLayers;
+   g_cfg.gilingRec.useAntiPingPong      = InpGrUseAntiPingPong;
+   g_cfg.gilingRec.cutLossCooldownSec   = InpGrCutCooldownSec;
+   g_cfg.gilingRec.maxConsecCutLoss     = InpGrMaxConsecCut;
+   g_cfg.gilingRec.whipsawPauseMin      = InpGrWhipsawPauseMin;
 
    // Pengaman otomatis saat dipasang di chart BTCUSD (Strategy Tester / sebelum sync Web Dashboard):
    // Skala 1 Pip BTC = 1.00 USD agar tidak memakai jarak Gold 0.55 USD atau max spread 400 pts!
@@ -517,7 +525,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v4.10 (Multi-Pair) aktif pada %s (1p=%.2f) | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v4.20 (Multi-Pair) aktif pada %s (1p=%.2f) | Modul: %s | Magic: %I64d",
                _Symbol, ZSX_PipSize(_Symbol), ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
