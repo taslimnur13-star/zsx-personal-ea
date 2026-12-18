@@ -435,11 +435,11 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">PSAR STEP (0.01=HALUS / 0.02=STD)</label>
-            <input type="number" step="0.005" min="0.001" max="0.5" class="input-dark" name="psarStep" value="${ps.psarStep}" required />
+            <input type="number" step="any" min="0.001" max="0.5" class="input-dark" name="psarStep" value="${ps.psarStep}" required />
           </div>
           <div>
             <label class="field-label">PSAR MAXIMUM (STD 0.20)</label>
-            <input type="number" step="0.01" min="0.05" max="1" class="input-dark" name="psarMax" value="${ps.psarMax}" required />
+            <input type="number" step="any" min="0.05" max="1" class="input-dark" name="psarMax" value="${ps.psarMax}" required />
           </div>
           <div>
             <label class="field-label">TIMEFRAME HTF BIAS (IDE C)</label>
@@ -453,27 +453,27 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">MULTIPLIER VOL (x AVG, 0=NAIK)</label>
-            <input type="number" step="0.1" min="0" max="5" class="input-dark" name="volMultiplier" value="${ps.volMultiplier}" required />
+            <input type="number" step="any" min="0" max="5" class="input-dark" name="volMultiplier" value="${ps.volMultiplier}" required />
           </div>
           <div>
             <label class="field-label">BUFFER SL TITIK PSAR (PIPS)</label>
-            <input type="number" step="0.5" min="0" max="100" class="input-dark" name="psarBufferPips" value="${ps.psarBufferPips}" required />
+            <input type="number" step="any" min="0" max="100" class="input-dark" name="psarBufferPips" value="${ps.psarBufferPips}" required />
           </div>
           <div>
             <label class="field-label">TAKE PROFIT (PIPS, 0=RIDE PSAR)</label>
-            <input type="number" step="1" min="0" max="500" class="input-dark" name="tpPips" value="${ps.tpPips}" required />
+            <input type="number" step="any" min="0" max="500" class="input-dark" name="tpPips" value="${ps.tpPips}" required />
           </div>
           <div>
             <label class="field-label">HARD SL MAKSIMAL (PIPS, 0=PSAR)</label>
-            <input type="number" step="1" min="0" max="500" class="input-dark" name="slPips" value="${ps.slPips}" required />
+            <input type="number" step="any" min="0" max="500" class="input-dark" name="slPips" value="${ps.slPips}" required />
           </div>
           <div>
             <label class="field-label">AUTO BREAKEVEN (PIPS, 0=OFF)</label>
-            <input type="number" step="1" min="0" max="500" class="input-dark" name="beTriggerPips" value="${ps.beTriggerPips}" required />
+            <input type="number" step="any" min="0" max="500" class="input-dark" name="beTriggerPips" value="${ps.beTriggerPips}" required />
           </div>
           <div>
             <label class="field-label">MAX JARAK DARI EMA (PIPS, 0=OFF)</label>
-            <input type="number" step="1" min="0" max="500" class="input-dark" name="maxDistFromEmaPips" value="${ps.maxDistFromEmaPips}" required />
+            <input type="number" step="any" min="0" max="500" class="input-dark" name="maxDistFromEmaPips" value="${ps.maxDistFromEmaPips}" required />
           </div>
           <div>
             <label class="field-label">MAX POSISI / SISI (PYRAMID)</label>
@@ -485,7 +485,7 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
-            <input type="number" step="10" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+            <input type="number" step="1" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
           </div>
         </div>
         <label class="toggle-row">
@@ -606,7 +606,7 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">NET PROFIT BASKET 2L (${currency})</label>
-            <input type="number" step="0.1" min="0.05" class="input-dark" name="basketProfitUSC" value="${e.basketProfitUSC}" required />
+            <input type="number" step="any" min="0.05" class="input-dark" name="basketProfitUSC" value="${e.basketProfitUSC}" required />
           </div>
           <div>
             <label class="field-label">COOLDOWN CUT/TP (DTK)</label>
