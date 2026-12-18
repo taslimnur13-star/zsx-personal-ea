@@ -4,7 +4,7 @@
 //| 01 EMA | 02 Grid Limit | 03 PSAR Trend | 04 Gilingan Recovery    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "3.50"
+#property version   "3.51"
 #property description "Master EA 4-Modul Fokus (01 EMA Scalper, 02 Grid Limit, 03 PSAR Trend Pro, 04 Gilingan Recovery RSI 3 [49/51] + Cut Loss Reopen Jumlah Total 5 Layer + Opsi Filter EMA & Step Recovery)."
 
 #include <Trade\Trade.mqh>
@@ -453,7 +453,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v3.50 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v3.51 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
