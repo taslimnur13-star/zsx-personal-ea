@@ -163,6 +163,28 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.psarTrend.maxOpenPerSide     = ZSX_JsonGetInt(psObj, "maxOpenPerSide", cfg.psarTrend.maxOpenPerSide);
          cfg.psarTrend.cooldownSec        = ZSX_JsonGetInt(psObj, "cooldownSec", cfg.psarTrend.cooldownSec);
       }
+
+      string grObj = ZSX_JsonGetObject(paramsObj, "MOD_GILINGAN_RECOVERY");
+      if(grObj != "")
+      {
+         cfg.gilingRec.baseLot             = ZSX_JsonGetDouble(grObj, "baseLot", cfg.gilingRec.baseLot);
+         cfg.gilingRec.timeframeMinutes    = ZSX_JsonGetInt(grObj, "timeframeMinutes", cfg.gilingRec.timeframeMinutes);
+         cfg.gilingRec.rsiPeriod           = ZSX_JsonGetInt(grObj, "rsiPeriod", cfg.gilingRec.rsiPeriod);
+         cfg.gilingRec.rsiBuyLevel         = ZSX_JsonGetDouble(grObj, "rsiBuyLevel", cfg.gilingRec.rsiBuyLevel);
+         cfg.gilingRec.rsiSellLevel        = ZSX_JsonGetDouble(grObj, "rsiSellLevel", cfg.gilingRec.rsiSellLevel);
+         cfg.gilingRec.layerStepUSD        = ZSX_JsonGetDouble(grObj, "layerStepUSD", cfg.gilingRec.layerStepUSD);
+         cfg.gilingRec.lotMultiplier       = ZSX_JsonGetDouble(grObj, "lotMultiplier", cfg.gilingRec.lotMultiplier);
+         cfg.gilingRec.maxLayers           = ZSX_JsonGetInt(grObj, "maxLayers", cfg.gilingRec.maxLayers);
+         cfg.gilingRec.maxLot              = ZSX_JsonGetDouble(grObj, "maxLot", cfg.gilingRec.maxLot);
+         cfg.gilingRec.cutLossStepUSD      = ZSX_JsonGetDouble(grObj, "cutLossStepUSD", cfg.gilingRec.cutLossStepUSD);
+         cfg.gilingRec.cutLossMoney        = ZSX_JsonGetDouble(grObj, "cutLossMoney", cfg.gilingRec.cutLossMoney);
+         cfg.gilingRec.reopenSameTotalLot  = ZSX_JsonGetBool(grObj, "reopenSameTotalLot", cfg.gilingRec.reopenSameTotalLot);
+         cfg.gilingRec.recoveryTriggerPips = ZSX_JsonGetDouble(grObj, "recoveryTriggerPips", cfg.gilingRec.recoveryTriggerPips);
+         cfg.gilingRec.tpPips              = ZSX_JsonGetDouble(grObj, "tpPips", cfg.gilingRec.tpPips);
+         cfg.gilingRec.slPlusLockPips      = ZSX_JsonGetDouble(grObj, "slPlusLockPips", cfg.gilingRec.slPlusLockPips);
+         cfg.gilingRec.slPlusTrailPips     = ZSX_JsonGetDouble(grObj, "slPlusTrailPips", cfg.gilingRec.slPlusTrailPips);
+         cfg.gilingRec.cooldownSec         = ZSX_JsonGetInt(grObj, "cooldownSec", cfg.gilingRec.cooldownSec);
+      }
    }
 
    // Pending emergency command

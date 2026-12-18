@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
 //|           ZS-X Personal Multi-Module Master EA for MT5           |
-//|    01: EMA Scalper | 02: Grid Limit Scalper | 03: PSAR Trend Pro |
+//| 01 EMA | 02 Grid Limit | 03 PSAR Trend | 04 Gilingan Recovery    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "3.30"
-#property description "Master EA 3-Modul Fokus (01 EMA Scalper, 02 Grid Limit Scalper, 03 PSAR Trend Pro: Flip/Re-Entry/HTF/EMA21/Volume + PSAR Trail) dengan Auto Close All Target Harian."
+#property version   "3.40"
+#property description "Master EA 4-Modul Fokus (01 EMA Scalper, 02 Grid Limit, 03 PSAR Trend Pro, 04 Gilingan Recovery RSI 3 [49/51] + Cut Loss Reopen + TP/SL+ Post-Recovery)."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -15,6 +15,7 @@
 #include "modules/ZSX_ModEmaScalper.mqh"
 #include "modules/ZSX_ModGridLimit.mqh"
 #include "modules/ZSX_ModPsarTrend.mqh"
+#include "modules/ZSX_ModGilinganRecovery.mqh"
 #include "modules/ZSX_Hud.mqh"
 
 //--- 1. Koneksi Web Dashboard
@@ -94,11 +95,32 @@ input double InpPsMaxDistEmaPips    = 0.0;   // Anti Pucuk: Tolak Entry jika Jar
 input int    InpPsMaxOpenPerSide    = 1;     // Maksimal Posisi Searah (1 = single rapi, 2 = pyramid saat profit)
 input int    InpPsCooldownSec       = 10;    // Jeda Detik Antar Entry Baru
 
+//--- 6. Modul 04: Gilingan Recovery (RSI 3 [49/51] + Layer 0.55 USD + Cut Loss Reopen Lot Sama + TP/SL+ Post-Recovery)
+input group "=== 6. MODUL 04: GILINGAN RECOVERY ==="
+input double InpGrBaseLot           = 0.02;  // Lot Awal Layer 1
+input int    InpGrTfMin             = 1;     // Timeframe RSI (1=M1, 5=M5, 15=M15)
+input int    InpGrRsiPeriod         = 3;     // Periode RSI (default 3)
+input double InpGrRsiBuyLevel       = 51.0;  // Level RSI BUY (RSI >= 51 -> BUY)
+input double InpGrRsiSellLevel      = 49.0;  // Level RSI SELL (RSI <= 49 -> SELL)
+input double InpGrLayerStepUSD      = 0.55;  // Jarak Antar Layer (0.55 USD = 55 poin Gold / 550 pts 3-digit)
+input double InpGrLotMultiplier     = 1.0;   // Pengali Lot Layer (1.0 = Lot Tetap, >1.0 = Martingale)
+input int    InpGrMaxLayers         = 5;     // Maksimal Layer Menggiling Sebelum Cut Loss
+input double InpGrMaxLot            = 0.30;  // Batas Aman Maksimal Lot (termasuk Lot Reopen Cut Loss)
+input double InpGrCutLossStepUSD    = 1.10;  // Cut Loss Jarak setelah Max Layer (USD, 0 = OFF)
+input double InpGrCutLossMoney      = 0.0;   // Cut Loss Uang Floating Minus (0 = OFF)
+input bool   InpGrReopenSameTotal   = true;  // ON = Reopen pakai TOTAL Lot Cut Loss | OFF = Lot Layer Terakhir
+input double InpGrRecTriggerPips    = 6.0;   // Trigger Muncul TP & SL+ di Atas BEP+Hutang (Pips)
+input double InpGrTpPips            = 10.0;  // Target TP Bersih di Atas BEP Recovery (Pips, 0 = Full Trail SL+)
+input double InpGrSlPlusLockPips    = 2.0;   // Kunci SL+ Minimal di Atas BEP Recovery (Pips)
+input double InpGrSlPlusTrailPips   = 4.0;   // Jarak Trailing SL+ Mengikuti Harga (Pips, 0 = OFF)
+input int    InpGrCooldownSec       = 3;     // Jeda Detik Setelah Profit (Cut Loss tetap Reopen Instan)
+
 //--- Global Objects & State
-CTrade           g_trade;
-CModEmaScalper   g_modEma;
-CModGridLimit    g_modGridLimit;
-CModPsarTrend    g_modPsarTrend;
+CTrade                g_trade;
+CModEmaScalper        g_modEma;
+CModGridLimit         g_modGridLimit;
+CModPsarTrend         g_modPsarTrend;
+CModGilinganRecovery  g_modGilingRec;
 
 ZSXRemoteConfig  g_cfg;
 ZSXTelemetry     g_tel;
@@ -200,6 +222,24 @@ void LoadDefaultConfigFromInputs()
    g_cfg.psarTrend.maxOpenPerSide     = InpPsMaxOpenPerSide;
    g_cfg.psarTrend.cooldownSec        = InpPsCooldownSec;
 
+   g_cfg.gilingRec.baseLot             = InpGrBaseLot;
+   g_cfg.gilingRec.timeframeMinutes    = InpGrTfMin;
+   g_cfg.gilingRec.rsiPeriod           = InpGrRsiPeriod;
+   g_cfg.gilingRec.rsiBuyLevel         = InpGrRsiBuyLevel;
+   g_cfg.gilingRec.rsiSellLevel        = InpGrRsiSellLevel;
+   g_cfg.gilingRec.layerStepUSD        = InpGrLayerStepUSD;
+   g_cfg.gilingRec.lotMultiplier       = InpGrLotMultiplier;
+   g_cfg.gilingRec.maxLayers           = InpGrMaxLayers;
+   g_cfg.gilingRec.maxLot              = InpGrMaxLot;
+   g_cfg.gilingRec.cutLossStepUSD      = InpGrCutLossStepUSD;
+   g_cfg.gilingRec.cutLossMoney        = InpGrCutLossMoney;
+   g_cfg.gilingRec.reopenSameTotalLot  = InpGrReopenSameTotal;
+   g_cfg.gilingRec.recoveryTriggerPips = InpGrRecTriggerPips;
+   g_cfg.gilingRec.tpPips              = InpGrTpPips;
+   g_cfg.gilingRec.slPlusLockPips      = InpGrSlPlusLockPips;
+   g_cfg.gilingRec.slPlusTrailPips     = InpGrSlPlusTrailPips;
+   g_cfg.gilingRec.cooldownSec         = InpGrCooldownSec;
+
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
 }
@@ -259,6 +299,7 @@ void ProcessPendingCommand()
       int delOrd = ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
       int clsPos = ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
       g_trimProfitPool = 0.0;
+      g_modGilingRec.ResetRecoveryState();
       g_cfg.power      = false;
       g_cfg.stopMode   = STOP_HARD_LOCK;
       g_state          = STATE_HARD_LOCK;
@@ -268,8 +309,9 @@ void ProcessPendingCommand()
    else if(g_cfg.pendingCommandType == "RESET_GUARD")
    {
       g_equityGuardTriggered = false;
-      g_stateReason          = "Equity Guard di-reset oleh user";
-      Print("[ZS-X CMD] Equity Guard di-reset dari Dashboard.");
+      g_modGilingRec.ResetRecoveryState();
+      g_stateReason          = "Equity Guard & Recovery di-reset oleh user";
+      Print("[ZS-X CMD] Equity Guard & Recovery State di-reset dari Dashboard.");
    }
 
    g_lastAckCommandId = g_cfg.pendingCommandId;
@@ -289,7 +331,11 @@ void RenderHud()
    g_tel.trimProfitPool       = g_trimProfitPool;
    if(MQLInfoInteger(MQL_TESTER) && !MQLInfoInteger(MQL_VISUAL_MODE))
       return;
-   string extraMod = (g_activeModule == MOD_PSAR_TREND) ? g_modPsarTrend.GetHudLine() : "";
+   string extraMod = "";
+   if(g_activeModule == MOD_PSAR_TREND)
+      extraMod = g_modPsarTrend.GetHudLine();
+   else if(g_activeModule == MOD_GILINGAN_RECOVERY)
+      extraMod = g_modGilingRec.GetHudLine();
    ZSX_UpdateHud(g_tel, g_cfg, extraMod);
 }
 
@@ -304,6 +350,8 @@ void ExecuteActiveModule(const bool manageOnly, const bool spreadOk)
       g_modGridLimit.OnTick(g_trade, g_cfg.gridLimit, manageOnly, spreadOk, g_trimProfitPool);
    else if(g_activeModule == MOD_PSAR_TREND)
       g_modPsarTrend.OnTick(g_trade, g_cfg.psarTrend, manageOnly, spreadOk);
+   else if(g_activeModule == MOD_GILINGAN_RECOVERY)
+      g_modGilingRec.OnTick(g_trade, g_cfg.gilingRec, manageOnly, spreadOk);
 }
 
 //+------------------------------------------------------------------+
@@ -345,7 +393,8 @@ int OnInit()
       int savedMod = (int)GlobalVariableGet(g_gvModuleKey);
       if(savedMod == (int)MOD_EMA_SCALPER ||
          savedMod == (int)MOD_GRID_LIMIT ||
-         savedMod == (int)MOD_PSAR_TREND)
+         savedMod == (int)MOD_PSAR_TREND ||
+         savedMod == (int)MOD_GILINGAN_RECOVERY)
       {
          g_activeModule     = (ENUM_ZSX_MODULE)savedMod;
          g_cfg.targetModule = g_activeModule;
@@ -375,6 +424,7 @@ int OnInit()
    g_modEma.Init(_Symbol, InpMagicNumber);
    g_modGridLimit.Init(_Symbol, InpMagicNumber);
    g_modPsarTrend.Init(_Symbol, InpMagicNumber);
+   g_modGilingRec.Init(_Symbol, InpMagicNumber);
 
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
    g_tel.lastSyncTime   = 0;
@@ -395,7 +445,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v3.30 (3 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v3.40 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -408,6 +458,7 @@ void OnDeinit(const int reason)
    EventKillTimer();
    g_modEma.Deinit();
    g_modPsarTrend.Deinit();
+   g_modGilingRec.Deinit();
    Comment("");
 }
 
@@ -431,16 +482,13 @@ void OnTimer()
 }
 
 //+------------------------------------------------------------------+
-//| Event transaksi: akumulasi profit Auto-Trim Modul 02 Grid Limit  |
+//| Event transaksi: Auto-Trim Modul 02 & Recovery Modul 04          |
 //+------------------------------------------------------------------+
 void OnTradeTransaction(const MqlTradeTransaction &trans,
                         const MqlTradeRequest &request,
                         const MqlTradeResult &result)
 {
    if(trans.type != TRADE_TRANSACTION_DEAL_ADD || trans.deal == 0)
-      return;
-
-   if(g_activeModule != MOD_GRID_LIMIT || !g_cfg.gridLimit.autoTrimEnabled)
       return;
 
    if(!HistoryDealSelect(trans.deal))
@@ -455,8 +503,21 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    double netProfit = HistoryDealGetDouble(trans.deal, DEAL_PROFIT) +
                       HistoryDealGetDouble(trans.deal, DEAL_SWAP) +
                       HistoryDealGetDouble(trans.deal, DEAL_COMMISSION);
-   if(netProfit > 0.0 && ZSX_CountTotalPositions(_Symbol, InpMagicNumber) > 0)
-      g_trimProfitPool += netProfit;
+   double dealVol   = HistoryDealGetDouble(trans.deal, DEAL_VOLUME);
+   int    remOpen   = ZSX_CountTotalPositions(_Symbol, InpMagicNumber);
+
+   if(g_activeModule == MOD_GRID_LIMIT && g_cfg.gridLimit.autoTrimEnabled)
+   {
+      if(netProfit > 0.0 && remOpen > 0)
+         g_trimProfitPool += netProfit;
+   }
+   else if(g_activeModule == MOD_GILINGAN_RECOVERY)
+   {
+      bool locked = (!g_cfg.power && g_cfg.stopMode == STOP_HARD_LOCK) ||
+                    g_equityGuardTriggered ||
+                    (g_state == STATE_TARGET_HIT);
+      g_modGilingRec.OnDealClosed(netProfit, dealVol, remOpen, g_cfg.gilingRec, !locked);
+   }
 }
 
 //+------------------------------------------------------------------+
@@ -479,6 +540,7 @@ void OnTick()
       {
          ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
          g_trimProfitPool = 0.0;
+         g_modGilingRec.ResetRecoveryState();
          g_stateReason = StringFormat("Max DD %.2f%% tercapai -> Close All & Lock", g_tel.drawdownPct);
       }
       else
@@ -551,6 +613,7 @@ void OnTick()
          {
             ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
             g_trimProfitPool = 0.0;
+            g_modGilingRec.ResetRecoveryState();
             RefreshTelemetry();
          }
 

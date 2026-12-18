@@ -136,6 +136,10 @@ function summarizeActiveParams(modId, cfg) {
     const htfTxt = ps.useHtfPsar ? `HTF M${ps.htfMinutes}` : '1-TF';
     return `Lot ${ps.baseLot} • M${ps.timeframeMinutes} PSAR(${ps.psarStep}) • ${modeTxt} • ${htfTxt} • ${emaTxt} • ${ps.usePsarTrail ? 'PSAR Trail' : 'SL ' + ps.slPips + 'p'}`;
   }
+  if (modId === 'MOD_GILINGAN_RECOVERY') {
+    const gr = cfg.params.MOD_GILINGAN_RECOVERY;
+    return `Lot ${gr.baseLot} • M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel} • Step ${gr.layerStepUSD} • Max ${gr.maxLayers}L (x${gr.lotMultiplier}) • Rec +${gr.recoveryTriggerPips}p -> TP ${gr.tpPips}p / SL+ ${gr.slPlusLockPips}p`;
+  }
   const gl = cfg.params.MOD_GRID_LIMIT;
   return `Lot ${gl.baseLot} • Step ${gl.gridStepUSD} • TP ${gl.takeProfitUSD} • SL ${gl.stopLossUSD > 0 ? gl.stopLossUSD : 'OFF'} • CutSisi -${gl.sideCutLossUSC} • Bsk +${gl.sideBasketTpUSC}`;
 }
@@ -553,6 +557,127 @@ function openTuneModal() {
             }
           }
         }, 'Parameter ZS-X PSAR TREND PRO diperbarui!');
+        closeModal();
+      };
+    });
+  } else if (activeModId === 'MOD_GILINGAN_RECOVERY') {
+    const gr = cfg.params.MOD_GILINGAN_RECOVERY;
+    const currency = currentState.telemetry?.accountCurrency || 'USC';
+    openModal('TUNE • ZS-X GILINGAN RECOVERY', `
+      <form id="tune-form" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">BASE LOT (LAYER 1)</label>
+            <input type="number" step="any" min="0.01" max="50" class="input-dark" name="baseLot" value="${gr.baseLot}" required />
+          </div>
+          <div>
+            <label class="field-label">TIMEFRAME RSI</label>
+            <select class="select-dark" name="timeframeMinutes">
+              ${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${gr.timeframeMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="field-label">PERIODE RSI (DEFAULT 3)</label>
+            <input type="number" step="1" min="2" max="100" class="input-dark" name="rsiPeriod" value="${gr.rsiPeriod}" required />
+          </div>
+          <div>
+            <label class="field-label">LEVEL RSI BUY (&ge; 51)</label>
+            <input type="number" step="any" min="1" max="99" class="input-dark" name="rsiBuyLevel" value="${gr.rsiBuyLevel}" required />
+          </div>
+          <div>
+            <label class="field-label">LEVEL RSI SELL (&le; 49)</label>
+            <input type="number" step="any" min="1" max="99" class="input-dark" name="rsiSellLevel" value="${gr.rsiSellLevel}" required />
+          </div>
+          <div>
+            <label class="field-label">JARAK LAYER (USD, 0.55 = 55 POIN)</label>
+            <input type="number" step="any" min="0.05" max="100" class="input-dark" name="layerStepUSD" value="${gr.layerStepUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">MULTIPLIER LOT (1.0=TETAP / &gt;1 MARTI)</label>
+            <input type="number" step="any" min="1" max="3" class="input-dark" name="lotMultiplier" value="${gr.lotMultiplier}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX LAYER MENGGILING</label>
+            <input type="number" step="1" min="1" max="30" class="input-dark" name="maxLayers" value="${gr.maxLayers}" required />
+          </div>
+          <div>
+            <label class="field-label">BATAS AMAN MAX LOT (CAP REOPEN)</label>
+            <input type="number" step="any" min="0.01" max="100" class="input-dark" name="maxLot" value="${gr.maxLot}" required />
+          </div>
+          <div>
+            <label class="field-label">CUT LOSS JARAK STLH MAX LAYER (USD, 0=OFF)</label>
+            <input type="number" step="any" min="0" max="100" class="input-dark" name="cutLossStepUSD" value="${gr.cutLossStepUSD}" required />
+          </div>
+          <div>
+            <label class="field-label">CUT LOSS UANG FLOATING (${currency}, 0=OFF)</label>
+            <input type="number" step="any" min="0" class="input-dark" name="cutLossMoney" value="${gr.cutLossMoney}" required />
+          </div>
+          <div>
+            <label class="field-label">TRIGGER RECOVERY -&gt; MUNCUL TP/SL+ (PIPS)</label>
+            <input type="number" step="any" min="1" max="500" class="input-dark" name="recoveryTriggerPips" value="${gr.recoveryTriggerPips}" required />
+          </div>
+          <div>
+            <label class="field-label">TARGET TP BERSIH STLH REC (PIPS, 0=TRAIL)</label>
+            <input type="number" step="any" min="0" max="500" class="input-dark" name="tpPips" value="${gr.tpPips}" required />
+          </div>
+          <div>
+            <label class="field-label">KUNCI SL+ MINIMAL DI ATAS REC (PIPS)</label>
+            <input type="number" step="any" min="0.5" max="500" class="input-dark" name="slPlusLockPips" value="${gr.slPlusLockPips}" required />
+          </div>
+          <div>
+            <label class="field-label">TRAILING SL+ IKUT HARGA (PIPS, 0=OFF)</label>
+            <input type="number" step="any" min="0" max="500" class="input-dark" name="slPlusTrailPips" value="${gr.slPlusTrailPips}" required />
+          </div>
+          <div>
+            <label class="field-label">JEDA SETELAH PROFIT (DTK)</label>
+            <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${gr.cooldownSec}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
+            <input type="number" step="1" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+          </div>
+        </div>
+        <label class="toggle-row">
+          <span>Reopen Cut Loss Pakai TOTAL Lot yang Di-Cut (OFF = Pakai Lot Layer Terakhir)</span>
+          <input type="checkbox" name="reopenSameTotalLot" ${gr.reopenSameTotalLot ? 'checked' : ''} />
+        </label>
+        <p class="helper-note">
+          <strong>Alur Gilingan Recovery:</strong> Entry <strong>RSI(${gr.rsiPeriod}) &ge; ${gr.rsiBuyLevel} BUY / &le; ${gr.rsiSellLevel} SELL</strong> tanpa TP/SL awal &rarr; menggiling layer tiap <strong>${gr.layerStepUSD} USD</strong> &rarr; jika kena <strong>Cut Loss</strong>, langsung buka posisi baru pakai <strong>lot yang sama</strong> + catat hutang &rarr; begitu <strong>recovery lunas +${gr.recoveryTriggerPips}p</strong>, barulah muncul <strong>TP (+${gr.tpPips}p) &amp; SL+ (+${gr.slPlusLockPips}p)</strong> untuk panen profit bersih!
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
+          <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
+        </div>
+      </form>
+    `, (body) => {
+      body.querySelector('#m-cancel').onclick = closeModal;
+      body.querySelector('#tune-form').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.target);
+        await patchConfig({
+          maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+          params: {
+            MOD_GILINGAN_RECOVERY: {
+              baseLot: Number(f.get('baseLot')),
+              timeframeMinutes: Number(f.get('timeframeMinutes')),
+              rsiPeriod: Number(f.get('rsiPeriod')),
+              rsiBuyLevel: Number(f.get('rsiBuyLevel')),
+              rsiSellLevel: Number(f.get('rsiSellLevel')),
+              layerStepUSD: Number(f.get('layerStepUSD')),
+              lotMultiplier: Number(f.get('lotMultiplier')),
+              maxLayers: Number(f.get('maxLayers')),
+              maxLot: Number(f.get('maxLot')),
+              cutLossStepUSD: Number(f.get('cutLossStepUSD')),
+              cutLossMoney: Number(f.get('cutLossMoney')),
+              reopenSameTotalLot: Boolean(f.get('reopenSameTotalLot')),
+              recoveryTriggerPips: Number(f.get('recoveryTriggerPips')),
+              tpPips: Number(f.get('tpPips')),
+              slPlusLockPips: Number(f.get('slPlusLockPips')),
+              slPlusTrailPips: Number(f.get('slPlusTrailPips')),
+              cooldownSec: Number(f.get('cooldownSec'))
+            }
+          }
+        }, 'Parameter ZS-X GILINGAN RECOVERY diperbarui!');
         closeModal();
       };
     });

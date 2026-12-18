@@ -5,12 +5,13 @@
 #ifndef __ZSX_TYPES_MQH__
 #define __ZSX_TYPES_MQH__
 
-// Nilai integer dipertahankan (1, 3, 10) agar kompatibel saat upgrade dari versi lama
+// Nilai integer dipertahankan (1, 3, 10, 11) agar kompatibel saat upgrade dari versi lama
 enum ENUM_ZSX_MODULE
 {
-   MOD_EMA_SCALPER = 1,  // 01: EMA Scalper (1 EMA + TP 2p + L3 TP 10p + TP/SL Uang + Cut Sisi)
-   MOD_GRID_LIMIT  = 3,  // 02: Grid Limit Scalper (Dual-Side Limit + Auto-Trim + Hard SL + Cut Sisi + Basket TP)
-   MOD_PSAR_TREND  = 10  // 03: PSAR Trend Pro (Parabolic SAR + Opsi Flip/Re-Entry/HTF/EMA21/Volume + PSAR Trail)
+   MOD_EMA_SCALPER       = 1,  // 01: EMA Scalper (1 EMA + TP 2p + L3 TP 10p + TP/SL Uang + Cut Sisi)
+   MOD_GRID_LIMIT        = 3,  // 02: Grid Limit Scalper (Dual-Side Limit + Auto-Trim + Hard SL + Cut Sisi + Basket TP)
+   MOD_PSAR_TREND        = 10, // 03: PSAR Trend Pro (Parabolic SAR + Opsi Flip/Re-Entry/HTF/EMA21/Volume + PSAR Trail)
+   MOD_GILINGAN_RECOVERY = 11  // 04: Gilingan Recovery (RSI 3 [49/51] + Layer 0.55 USD + Cut Loss Reopen Lot Sama + TP/SL+ Post-Recovery)
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -97,6 +98,28 @@ struct ZSXPsarTrendParams
    int    cooldownSec;        // Jeda detik antar entry baru (default 10)
 };
 
+// Modul 04: Gilingan Recovery (RSI 3 [49/51] + Layer 0.55 USD + Cut Loss Reopen Lot Sama + TP & SL+ Post-Recovery)
+struct ZSXGilingRecParams
+{
+   double baseLot;             // Lot awal normal Layer 1 (default 0.02)
+   int    timeframeMinutes;    // Timeframe RSI (default 1 = M1, bisa M5/M15)
+   int    rsiPeriod;           // Periode RSI (default 3)
+   double rsiBuyLevel;         // Level RSI BUY (default 51.0 -> RSI >= 51 BUY)
+   double rsiSellLevel;        // Level RSI SELL (default 49.0 -> RSI <= 49 SELL)
+   double layerStepUSD;        // Jarak antar layer dalam USD Gold (default 0.55 = 55 poin Gold / 550 pts 3-digit)
+   double lotMultiplier;       // Pengali lot layer (1.0 = Lot Tetap rata, >1.0 = Marti halus)
+   int    maxLayers;           // Maksimal layer menggiling sebelum zona Cut Loss (default 5)
+   double maxLot;              // Batas aman maksimal lot per entry (termasuk lot ulang Cut Loss, default 0.30)
+   double cutLossStepUSD;      // Cut Loss otomatis jika sudah Max Layer & lawan arah X USD (default 1.10, 0 = OFF)
+   double cutLossMoney;        // Cut Loss otomatis jika floating sisi <= -X uang akun (default 0 = OFF)
+   bool   reopenSameTotalLot;  // ON = Reopen pakai TOTAL lot yg di-cut loss | OFF = pakai lot layer terakhir
+   double recoveryTriggerPips; // Pemicu muncul TP & SL+ di atas BEP+Hutang (default 6.0 pips = 0.60 USD)
+   double tpPips;              // Target TP bersih di atas BEP Recovery (default 10.0 pips = 1.00 USD, 0 = Trail SL+)
+   double slPlusLockPips;      // Kunci SL+ minimal di atas BEP Recovery (default 2.0 pips = 0.20 USD profit)
+   double slPlusTrailPips;     // Jarak Trailing SL+ mengikuti harga (default 4.0 pips, 0 = OFF)
+   int    cooldownSec;         // Jeda detik setelah tutup profit (setelah Cut Loss tetap reopen INSTAN!)
+};
+
 struct ZSXScheduleConfig
 {
    bool   enabled;
@@ -122,6 +145,7 @@ struct ZSXRemoteConfig
    ZSXEmaScalpParams     ema;
    ZSXGridLimitParams    gridLimit;
    ZSXPsarTrendParams    psarTrend;
+   ZSXGilingRecParams    gilingRec;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
 };
@@ -158,23 +182,26 @@ struct ZSXTelemetry
 
 string ModuleToId(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_EMA_SCALPER) return "MOD_EMA_SCALPER";
-   if(m == MOD_PSAR_TREND)  return "MOD_PSAR_TREND";
+   if(m == MOD_EMA_SCALPER)       return "MOD_EMA_SCALPER";
+   if(m == MOD_PSAR_TREND)        return "MOD_PSAR_TREND";
+   if(m == MOD_GILINGAN_RECOVERY) return "MOD_GILINGAN_RECOVERY";
    return "MOD_GRID_LIMIT";
 }
 
 string ModuleToLabel(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_EMA_SCALPER) return "EMA SCALPER";
-   if(m == MOD_PSAR_TREND)  return "PSAR TREND PRO";
+   if(m == MOD_EMA_SCALPER)       return "EMA SCALPER";
+   if(m == MOD_PSAR_TREND)        return "PSAR TREND PRO";
+   if(m == MOD_GILINGAN_RECOVERY) return "GILINGAN RECOVERY";
    return "GRID LIMIT SCALPER";
 }
 
 ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
 {
-   if(id == "MOD_EMA_SCALPER") return MOD_EMA_SCALPER;
-   if(id == "MOD_GRID_LIMIT")  return MOD_GRID_LIMIT;
-   if(id == "MOD_PSAR_TREND")  return MOD_PSAR_TREND;
+   if(id == "MOD_EMA_SCALPER")       return MOD_EMA_SCALPER;
+   if(id == "MOD_GRID_LIMIT")        return MOD_GRID_LIMIT;
+   if(id == "MOD_PSAR_TREND")        return MOD_PSAR_TREND;
+   if(id == "MOD_GILINGAN_RECOVERY") return MOD_GILINGAN_RECOVERY;
    return fallback;
 }
 

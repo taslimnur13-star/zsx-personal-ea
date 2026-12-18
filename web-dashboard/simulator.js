@@ -1,10 +1,11 @@
 'use strict';
 
 /**
- * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v3.30 (3 Modul Fokus):
+ * Simulator EA MT5 untuk uji coba Web Dashboard ZS-X v3.40 (4 Modul Fokus):
  * - Modul 01: ZS-X EMA SCALPER (1 EMA + TP 2p + L3 TP 10p + TP +10000 / Cut -1000 / Cut Sisi -100)
  * - Modul 02: ZS-X GRID LIMIT SCALPER (Dual-Side Pending Limit + Auto-Trim + Hard SL + Cut Sisi + Basket TP)
  * - Modul 03: ZS-X PSAR TREND PRO (Parabolic SAR + Flip/Re-Entry + HTF + EMA 21 + Volume + PSAR Trail)
+ * - Modul 04: ZS-X GILINGAN RECOVERY (RSI 3 [49/51] + Layer 0.55 USD + Cut Loss Reopen Lot Sama + TP/SL+ Post-Recovery)
  * Termasuk Auto Close All saat Target Profit Harian tercapai.
  */
 
@@ -51,6 +52,7 @@ let stateReason = 'Berjalan normal (Simulasi XAUUSDc)';
 function modLabel(id) {
   if (id === 'MOD_EMA_SCALPER') return 'ZS-X EMA SCALPER';
   if (id === 'MOD_PSAR_TREND') return 'ZS-X PSAR TREND PRO';
+  if (id === 'MOD_GILINGAN_RECOVERY') return 'ZS-X GILINGAN RECOVERY';
   return 'ZS-X GRID LIMIT SCALPER';
 }
 
@@ -308,12 +310,45 @@ async function tick() {
         balance += pnl;
         openSell = [];
       }
+    } else if (activeModule === 'MOD_GILINGAN_RECOVERY') {
+      const gr = cfg.params.MOD_GILINGAN_RECOVERY;
+      pendingCount = 0;
+      if (openBuy.length === 0 && openSell.length === 0) {
+        if (Math.random() < 0.5) openBuy.push({ entry: ask, lot: gr.baseLot });
+        else openSell.push({ entry: bid, lot: gr.baseLot });
+      } else if (openBuy.length > 0) {
+        if (openBuy.length < gr.maxLayers && Math.random() < 0.35) {
+          const lastL = openBuy[openBuy.length - 1].lot;
+          const nextL = Math.min(gr.maxLot, Number((lastL * gr.lotMultiplier).toFixed(2)));
+          openBuy.push({ entry: ask, lot: nextL });
+        } else if (Math.random() < 0.45) {
+          const totalLot = openBuy.reduce((s, p) => s + p.lot, 0);
+          const tp = gr.tpPips > 0 ? gr.tpPips : 10;
+          const gain = totalLot * 100 * (tp * 0.1);
+          todayProfit += gain;
+          balance += gain;
+          openBuy = [];
+        }
+      } else if (openSell.length > 0) {
+        if (openSell.length < gr.maxLayers && Math.random() < 0.35) {
+          const lastL = openSell[openSell.length - 1].lot;
+          const nextL = Math.min(gr.maxLot, Number((lastL * gr.lotMultiplier).toFixed(2)));
+          openSell.push({ entry: bid, lot: nextL });
+        } else if (Math.random() < 0.45) {
+          const totalLot = openSell.reduce((s, p) => s + p.lot, 0);
+          const tp = gr.tpPips > 0 ? gr.tpPips : 10;
+          const gain = totalLot * 100 * (tp * 0.1);
+          todayProfit += gain;
+          balance += gain;
+          openSell = [];
+        }
+      }
     }
   } catch (err) {
     console.error('[SIM] Tidak bisa terhubung ke server:', err.message);
   }
 }
 
-console.log(`[SIM] Memulai simulator MT5 EA v3.30 (3 Modul Fokus) ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator MT5 EA v3.40 (4 Modul Fokus) ke ${SERVER_URL} setiap 2.5 detik...`);
 tick();
 setInterval(tick, 2500);

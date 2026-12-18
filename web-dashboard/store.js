@@ -27,6 +27,13 @@ const MODULE_META = [
     name: 'ZS-X PSAR TREND PRO',
     shortTag: 'PSAR • FLIP/RE-ENTRY • HTF • EMA/VOL',
     description: 'Buy & Sell searah Parabolic SAR dengan gabungan semua opsi di TUNE: Fresh Flip / Re-Entry, Multi-Timeframe HTF PSAR, Filter EMA 21, Filter Volume, SL/Trailing otomatis ikut titik PSAR + Breakeven.'
+  },
+  {
+    id: 'MOD_GILINGAN_RECOVERY',
+    code: '04',
+    name: 'ZS-X GILINGAN RECOVERY',
+    shortTag: 'RSI 3 (49/51) • STEP 0.55 • CUT REOPEN • TP/SL+',
+    description: 'Entry RSI Periode 3 (BUY >= 51, SELL <= 49), menggiling layer tiap 0.55 USD (55 poin Gold), langsung open posisi lot sama setelah Cut Loss, wajib recovery lunas dulu baru muncul TP & SL+ Trailing.'
   }
 ];
 
@@ -106,6 +113,25 @@ function createDefaultState() {
           maxDistFromEmaPips: 0.0,
           maxOpenPerSide: 1,
           cooldownSec: 10
+        },
+        MOD_GILINGAN_RECOVERY: {
+          baseLot: 0.02,
+          timeframeMinutes: 1,
+          rsiPeriod: 3,
+          rsiBuyLevel: 51.0,
+          rsiSellLevel: 49.0,
+          layerStepUSD: 0.55,
+          lotMultiplier: 1.0,
+          maxLayers: 5,
+          maxLot: 0.3,
+          cutLossStepUSD: 1.1,
+          cutLossMoney: 0.0,
+          reopenSameTotalLot: true,
+          recoveryTriggerPips: 6.0,
+          tpPips: 10.0,
+          slPlusLockPips: 2.0,
+          slPlusTrailPips: 4.0,
+          cooldownSec: 3
         }
       }
     },
@@ -117,7 +143,7 @@ function createDefaultState() {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: 'Sistem ZS-X Personal Dashboard v3.30 siap (Modul 03 diupgrade ke ZS-X PSAR TREND PRO).'
+        message: 'Sistem ZS-X Personal Dashboard v3.40 siap (4 Modul Fokus — Modul 04 ZS-X GILINGAN RECOVERY aktif).'
       }
     ]
   };
@@ -375,6 +401,32 @@ class StateStore {
         const emaTxt = ps.useEmaFilter ? `EMA${ps.emaPeriod} ON` : 'EMA OFF';
         const volTxt = ps.useVolFilter ? `Vol ${ps.volMultiplier}x` : 'Vol OFF';
         changes.push(`TUNE PSAR Trend Pro disimpan (Lot ${ps.baseLot}, M${ps.timeframeMinutes}, PSAR ${ps.psarStep}/${ps.psarMax}, ${modeTxt}, ${htfTxt}, ${emaTxt}, ${volTxt}, TP ${ps.tpPips}p, SL ${ps.slPips}p)`);
+      }
+
+      if (patch.params.MOD_GILINGAN_RECOVERY && typeof patch.params.MOD_GILINGAN_RECOVERY === 'object') {
+        const gr = cfg.params.MOD_GILINGAN_RECOVERY;
+        const inc = patch.params.MOD_GILINGAN_RECOVERY;
+        gr.baseLot = clampNum(inc.baseLot, 0.01, 50.0, gr.baseLot);
+        if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
+          gr.timeframeMinutes = Number(inc.timeframeMinutes);
+        }
+        gr.rsiPeriod = clampInt(inc.rsiPeriod, 2, 100, gr.rsiPeriod);
+        gr.rsiBuyLevel = clampNum(inc.rsiBuyLevel, 1.0, 99.0, gr.rsiBuyLevel);
+        gr.rsiSellLevel = clampNum(inc.rsiSellLevel, 1.0, 99.0, gr.rsiSellLevel);
+        gr.layerStepUSD = clampNum(inc.layerStepUSD, 0.05, 100.0, gr.layerStepUSD);
+        gr.lotMultiplier = clampNum(inc.lotMultiplier, 1.0, 3.0, gr.lotMultiplier);
+        gr.maxLayers = clampInt(inc.maxLayers, 1, 30, gr.maxLayers);
+        gr.maxLot = clampNum(inc.maxLot, 0.01, 100.0, gr.maxLot);
+        if (gr.maxLot < gr.baseLot) gr.maxLot = gr.baseLot;
+        gr.cutLossStepUSD = clampNum(inc.cutLossStepUSD, 0.0, 100.0, gr.cutLossStepUSD);
+        gr.cutLossMoney = clampNum(inc.cutLossMoney, 0.0, 100000000.0, gr.cutLossMoney);
+        if (typeof inc.reopenSameTotalLot === 'boolean') gr.reopenSameTotalLot = inc.reopenSameTotalLot;
+        gr.recoveryTriggerPips = clampNum(inc.recoveryTriggerPips, 1.0, 500.0, gr.recoveryTriggerPips);
+        gr.tpPips = clampNum(inc.tpPips, 0.0, 500.0, gr.tpPips);
+        gr.slPlusLockPips = clampNum(inc.slPlusLockPips, 0.5, 500.0, gr.slPlusLockPips);
+        gr.slPlusTrailPips = clampNum(inc.slPlusTrailPips, 0.0, 500.0, gr.slPlusTrailPips);
+        gr.cooldownSec = clampInt(inc.cooldownSec, 0, 300, gr.cooldownSec);
+        changes.push(`TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel}, Step ${gr.layerStepUSD}, Max ${gr.maxLayers}L x${gr.lotMultiplier}, Rec +${gr.recoveryTriggerPips}p -> TP ${gr.tpPips}p / SL+ ${gr.slPlusLockPips}p)`);
       }
     }
 

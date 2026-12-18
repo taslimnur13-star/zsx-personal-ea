@@ -1,0 +1,627 @@
+//+------------------------------------------------------------------+
+//|                                     ZSX_ModGilinganRecovery.mqh  |
+//|  Modul 04: ZS-X GILINGAN RECOVERY (RSI 3 [49/51] + Cut Reopen)   |
+//|  - Entry RSI Periode 3: RSI >= 51 BUY, RSI <= 49 SELL            |
+//|  - Tanpa TP/SL awal: wajib menggiling / recovery lunas dulu      |
+//|  - Jarak antar layer 0.55 USD (55 poin Gold / 550 pts 3-digit)   |
+//|  - Setelah Cut Loss langsung buka posisi BARU searah RSI 49/51   |
+//|    memakai LOT SAMA saat Cut Loss + catat hutang recovery        |
+//|  - Setelah recovery lunas + trigger pips -> baru muncul TP & SL+ |
+//+------------------------------------------------------------------+
+#ifndef __ZSX_MODGILINGANRECOVERY_MQH__
+#define __ZSX_MODGILINGANRECOVERY_MQH__
+
+#include <Trade\Trade.mqh>
+#include "ZSX_Types.mqh"
+#include "ZSX_TradeUtils.mqh"
+
+struct ZSXGilingRecSide
+{
+   int    count;
+   double totalLots;
+   double totalPL;
+   double lowestOpen;
+   double highestOpen;
+   double lastLot;
+   double avgPrice;
+};
+
+class CModGilinganRecovery
+{
+private:
+   string          m_symbol;
+   long            m_magic;
+
+   int             m_rsiH;
+   ENUM_TIMEFRAMES m_cTF;
+   int             m_cRsiPer;
+
+   string          m_gvDebtKey;
+   string          m_gvLotKey;
+
+   double          m_recoveryDebt;      // Akumulasi rugi Cut Loss yang wajib ditutup dulu
+   double          m_pendingReopenLot;  // Lot persis sama dari posisi Cut Loss untuk langsung open ulang
+   double          m_accumCutLot;       // Akumulator lot selama batch Cut Loss sedang menutup
+   double          m_lastCutLot;        // Lot deal terakhir yang kena Cut Loss
+   bool            m_tpSlActive;        // True saat fase recovery selesai & TP/SL+ sudah muncul
+
+   datetime        m_lastEntryTime;
+   datetime        m_lastProfitClose;
+
+   // Info live untuk HUD MT5
+   double          m_hudRsi;
+   string          m_hudPhase;
+
+   void ReleaseHandle()
+   {
+      if(m_rsiH != INVALID_HANDLE)
+      {
+         IndicatorRelease(m_rsiH);
+         m_rsiH = INVALID_HANDLE;
+      }
+   }
+
+   bool EnsureHandle(const ZSXGilingRecParams &p)
+   {
+      ENUM_TIMEFRAMES tf     = MinutesToTimeframe(p.timeframeMinutes);
+      int             rsiPer = MathMax(2, p.rsiPeriod);
+
+      if(m_rsiH == INVALID_HANDLE || tf != m_cTF || rsiPer != m_cRsiPer)
+      {
+         ReleaseHandle();
+         m_rsiH    = iRSI(m_symbol, tf, rsiPer, PRICE_CLOSE);
+         m_cTF     = tf;
+         m_cRsiPer = rsiPer;
+      }
+      return (m_rsiH != INVALID_HANDLE);
+   }
+
+   void PersistState()
+   {
+      if(MQLInfoInteger(MQL_TESTER))
+         return;
+      if(m_gvDebtKey != "")
+      {
+         if(m_recoveryDebt > 0.0001) GlobalVariableSet(m_gvDebtKey, m_recoveryDebt);
+         else                        GlobalVariableDel(m_gvDebtKey);
+      }
+      if(m_gvLotKey != "")
+      {
+         if(m_pendingReopenLot > 0.0001) GlobalVariableSet(m_gvLotKey, m_pendingReopenLot);
+         else                            GlobalVariableDel(m_gvLotKey);
+      }
+   }
+
+   void ResetSide(ZSXGilingRecSide &s)
+   {
+      s.count       = 0;
+      s.totalLots   = 0.0;
+      s.totalPL     = 0.0;
+      s.lowestOpen  = 0.0;
+      s.highestOpen = 0.0;
+      s.lastLot     = 0.0;
+      s.avgPrice    = 0.0;
+   }
+
+   void ScanSide(const ENUM_POSITION_TYPE side, ZSXGilingRecSide &s)
+   {
+      ResetSide(s);
+      double   weightedSum = 0.0;
+      datetime newestTime  = 0;
+
+      int total = PositionsTotal();
+      for(int i = 0; i < total; i++)
+      {
+         ulong ticket = PositionGetTicket(i);
+         if(ticket == 0 || !PositionSelectByTicket(ticket)) continue;
+         if(PositionGetString(POSITION_SYMBOL) != m_symbol) continue;
+         if(PositionGetInteger(POSITION_MAGIC) != m_magic) continue;
+         if((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE) != side) continue;
+
+         double   openPx = PositionGetDouble(POSITION_PRICE_OPEN);
+         double   vol    = PositionGetDouble(POSITION_VOLUME);
+         double   pl     = PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
+         datetime pTime  = (datetime)PositionGetInteger(POSITION_TIME);
+
+         if(s.count == 0)
+         {
+            s.lowestOpen  = openPx;
+            s.highestOpen = openPx;
+            s.lastLot     = vol;
+            newestTime    = pTime;
+         }
+         else
+         {
+            if(openPx < s.lowestOpen)  s.lowestOpen  = openPx;
+            if(openPx > s.highestOpen) s.highestOpen = openPx;
+            if(pTime >= newestTime)    { newestTime = pTime; s.lastLot = vol; }
+         }
+
+         s.count++;
+         s.totalLots += vol;
+         s.totalPL   += pl;
+         weightedSum += openPx * vol;
+      }
+
+      if(s.totalLots > 0.0)
+         s.avgPrice = weightedSum / s.totalLots;
+   }
+
+   // Nilai mata uang akun per pergerakan 1.00 harga chart untuk total lot tertentu
+   double ValuePerPriceUnit(const double totalLots) const
+   {
+      double tickVal  = SymbolInfoDouble(m_symbol, SYMBOL_TRADE_TICK_VALUE);
+      double tickSize = SymbolInfoDouble(m_symbol, SYMBOL_TRADE_TICK_SIZE);
+      if(tickVal <= 0.0 || tickSize <= 0.0 || totalLots <= 0.0)
+         return 0.0;
+      return (tickVal / tickSize) * totalLots;
+   }
+
+   // Bersihkan TP/SL lama saat layer baru ditambahkan (kembali ke mode menggiling recovery)
+   void ClearSideStops(CTrade &trade, const ENUM_POSITION_TYPE side)
+   {
+      int total = PositionsTotal();
+      for(int i = 0; i < total; i++)
+      {
+         ulong ticket = PositionGetTicket(i);
+         if(ticket == 0 || !PositionSelectByTicket(ticket)) continue;
+         if(PositionGetString(POSITION_SYMBOL) != m_symbol) continue;
+         if(PositionGetInteger(POSITION_MAGIC) != m_magic) continue;
+         if((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE) != side) continue;
+
+         double currSL = PositionGetDouble(POSITION_SL);
+         double currTP = PositionGetDouble(POSITION_TP);
+         if(currSL != 0.0 || currTP != 0.0)
+            trade.PositionModify(ticket, 0.0, 0.0);
+      }
+      m_tpSlActive = false;
+   }
+
+   int CloseSideGuaranteed(CTrade &trade, const ENUM_POSITION_TYPE side)
+   {
+      int closed = 0;
+      for(int pass = 0; pass < 3; pass++)
+      {
+         closed += ZSX_CloseSidePositions(trade, m_symbol, m_magic, side);
+         ZSXGilingRecSide chk;
+         ScanSide(side, chk);
+         if(chk.count == 0)
+            break;
+      }
+      return closed;
+   }
+
+   // Kawal Fase Recovery -> begitu lunas & melewati trigger, baru munculkan TP & SL+ (Trailing)
+   bool ManageRecoveryTpAndSlPlus(CTrade &trade,
+                                  const ZSXGilingRecParams &p,
+                                  const ENUM_POSITION_TYPE side,
+                                  const ZSXGilingRecSide &s)
+   {
+      if(s.count == 0 || s.totalLots <= 0.0)
+      {
+         m_tpSlActive = false;
+         return false;
+      }
+
+      double bid     = SymbolInfoDouble(m_symbol, SYMBOL_BID);
+      double ask     = SymbolInfoDouble(m_symbol, SYMBOL_ASK);
+      double pt      = SymbolInfoDouble(m_symbol, SYMBOL_POINT);
+      double minDist = ZSX_MinStopDistance(m_symbol);
+      double vpp     = ValuePerPriceUnit(s.totalLots);
+      if(bid <= 0.0 || ask <= 0.0 || vpp <= 0.0)
+         return false;
+
+      // Hitung harga BEP Recovery sebenarnya (termasuk seluruh m_recoveryDebt + swap)
+      double debtNeed   = MathMax(0.0, m_recoveryDebt);
+      double remMoney   = debtNeed - s.totalPL; // <= 0 artinya seluruh hutang recovery sudah tertutup!
+      double recBepPx   = (side == POSITION_TYPE_BUY)
+                          ? (bid + remMoney / vpp)
+                          : (ask - remMoney / vpp);
+
+      double trigDist   = ZSX_PipsToPrice(m_symbol, MathMax(1.0, p.recoveryTriggerPips));
+      double lockDist   = ZSX_PipsToPrice(m_symbol, MathMax(0.5, p.slPlusLockPips));
+      double trailDist  = (p.slPlusTrailPips > 0.0) ? ZSX_PipsToPrice(m_symbol, p.slPlusTrailPips) : 0.0;
+      double tpDist     = (p.tpPips > 0.0)          ? ZSX_PipsToPrice(m_symbol, p.tpPips)          : 0.0;
+
+      // Pastikan TP minimal lebih jauh dari trigger / lock
+      if(tpDist > 0.0 && tpDist <= lockDist + minDist)
+         tpDist = lockDist + minDist + ZSX_PipsToPrice(m_symbol, 2.0);
+
+      double gainAboveRec = (side == POSITION_TYPE_BUY) ? (bid - recBepPx) : (recBepPx - ask);
+
+      // Belum melewati fase recovery + trigger -> JANGAN munculkan TP/SL+ dulu!
+      if(!m_tpSlActive && gainAboveRec < trigDist)
+      {
+         if(debtNeed > 0.01)
+            m_hudPhase = StringFormat("RECOVERY HUTANG (%.1f/%.1f)", s.totalPL, debtNeed);
+         else if(s.count >= 2)
+            m_hudPhase = StringFormat("GILING %d LAYER -> TUNGGU REC", s.count);
+         else
+            m_hudPhase = "TUNGGU RECOVERY -> TP/SL+";
+         return false;
+      }
+
+      // Jika spike langsung menembus target TP bersih -> panen instan!
+      if(tpDist > 0.0 && gainAboveRec >= tpDist && s.totalPL > debtNeed)
+      {
+         int cls = CloseSideGuaranteed(trade, side);
+         PrintFormat("[ZS-X Gilingan Rec] TARGET TP RECOVERY TERCAPAI! Tutup %d layer | Net +%.2f (Hutang %.2f)",
+                     cls, s.totalPL, debtNeed);
+         m_tpSlActive      = false;
+         m_lastProfitClose = TimeCurrent();
+         m_hudPhase        = "TP PROFIT TERCAPAI!";
+         return true;
+      }
+
+      // FASE RECOVERY LULUS -> MUNCULKAN TP & SL PLUS (TRAILING)!
+      m_tpSlActive = true;
+      m_hudPhase   = "TP & SL+ AKTIF (LOCK PROFIT)";
+
+      double targetTP = 0.0;
+      double candSL   = 0.0;
+
+      if(side == POSITION_TYPE_BUY)
+      {
+         double floorSL = recBepPx + lockDist;
+         candSL = floorSL;
+         if(trailDist > 0.0)
+         {
+            double trSL = bid - trailDist;
+            if(trSL > candSL) candSL = trSL;
+         }
+         if(candSL > bid - minDist)
+            candSL = bid - minDist;
+         candSL = ZSX_NormalizePrice(m_symbol, candSL);
+
+         if(tpDist > 0.0)
+         {
+            targetTP = recBepPx + tpDist;
+            if(targetTP < bid + minDist) targetTP = bid + minDist;
+            targetTP = ZSX_NormalizePrice(m_symbol, targetTP);
+         }
+      }
+      else
+      {
+         double floorSL = recBepPx - lockDist;
+         candSL = floorSL;
+         if(trailDist > 0.0)
+         {
+            double trSL = ask + trailDist;
+            if(trSL < candSL) candSL = trSL;
+         }
+         if(candSL < ask + minDist)
+            candSL = ask + minDist;
+         candSL = ZSX_NormalizePrice(m_symbol, candSL);
+
+         if(tpDist > 0.0)
+         {
+            targetTP = recBepPx - tpDist;
+            if(targetTP > ask - minDist) targetTP = ask - minDist;
+            targetTP = ZSX_NormalizePrice(m_symbol, targetTP);
+         }
+      }
+
+      // Terapkan SL+ (hanya geser searah profit, tidak pernah mundur) & TP ke semua layer sisi aktif
+      int total = PositionsTotal();
+      for(int i = 0; i < total; i++)
+      {
+         ulong ticket = PositionGetTicket(i);
+         if(ticket == 0 || !PositionSelectByTicket(ticket)) continue;
+         if(PositionGetString(POSITION_SYMBOL) != m_symbol) continue;
+         if(PositionGetInteger(POSITION_MAGIC) != m_magic) continue;
+         if((ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE) != side) continue;
+
+         double currSL = PositionGetDouble(POSITION_SL);
+         double currTP = PositionGetDouble(POSITION_TP);
+         double newSL  = currSL;
+         double newTP  = currTP;
+
+         if(side == POSITION_TYPE_BUY)
+         {
+            if(candSL > 0.0 && candSL <= bid - minDist && (currSL == 0.0 || candSL > currSL + 2.0 * pt))
+               newSL = candSL;
+         }
+         else
+         {
+            if(candSL > 0.0 && candSL >= ask + minDist && (currSL == 0.0 || candSL < currSL - 2.0 * pt))
+               newSL = candSL;
+         }
+
+         if(targetTP > 0.0 && MathAbs(targetTP - currTP) > 2.0 * pt)
+            newTP = targetTP;
+         else if(targetTP == 0.0 && currTP != 0.0)
+            newTP = 0.0;
+
+         if(newSL != currSL || newTP != currTP)
+            trade.PositionModify(ticket, newSL, newTP);
+      }
+
+      return false;
+   }
+
+public:
+   CModGilinganRecovery()
+      : m_symbol(""), m_magic(0), m_rsiH(INVALID_HANDLE),
+        m_cTF(PERIOD_M1), m_cRsiPer(0),
+        m_gvDebtKey(""), m_gvLotKey(""),
+        m_recoveryDebt(0.0), m_pendingReopenLot(0.0),
+        m_accumCutLot(0.0), m_lastCutLot(0.0), m_tpSlActive(false),
+        m_lastEntryTime(0), m_lastProfitClose(0),
+        m_hudRsi(50.0), m_hudPhase("STANDBY RSI(3)") {}
+
+   void Init(const string sym, const long magic)
+   {
+      m_symbol          = sym;
+      m_magic           = magic;
+      m_accumCutLot     = 0.0;
+      m_lastCutLot      = 0.0;
+      m_tpSlActive      = false;
+      m_lastEntryTime   = 0;
+      m_lastProfitClose = 0;
+
+      string pref  = StringFormat("ZSX_GR_%I64d_%s_%I64d",
+                                  AccountInfoInteger(ACCOUNT_LOGIN), sym, magic);
+      m_gvDebtKey  = pref + "_DEBT";
+      m_gvLotKey   = pref + "_LOT";
+
+      m_recoveryDebt     = 0.0;
+      m_pendingReopenLot = 0.0;
+      if(!MQLInfoInteger(MQL_TESTER))
+      {
+         if(GlobalVariableCheck(m_gvDebtKey)) m_recoveryDebt     = MathMax(0.0, GlobalVariableGet(m_gvDebtKey));
+         if(GlobalVariableCheck(m_gvLotKey))  m_pendingReopenLot = MathMax(0.0, GlobalVariableGet(m_gvLotKey));
+      }
+   }
+
+   void Deinit()
+   {
+      ReleaseHandle();
+   }
+
+   // Dipanggil saat Emergency CLOSE_ALL / Equity Guard / Daily Target agar tidak auto-reopen
+   void ResetRecoveryState()
+   {
+      m_recoveryDebt     = 0.0;
+      m_pendingReopenLot = 0.0;
+      m_accumCutLot      = 0.0;
+      m_lastCutLot       = 0.0;
+      m_tpSlActive       = false;
+      PersistState();
+   }
+
+   // Dipanggil dari OnTradeTransaction saat ada deal tutup (Cut Loss / TP / SL+ / Manual)
+   void OnDealClosed(const double netProfit,
+                     const double dealVol,
+                     const int remainingOpen,
+                     const ZSXGilingRecParams &p,
+                     const bool allowAutoReopen)
+   {
+      if(netProfit < 0.0)
+      {
+         m_recoveryDebt += MathAbs(netProfit);
+         m_accumCutLot  += dealVol;
+         m_lastCutLot    = dealVol;
+
+         if(remainingOpen == 0)
+         {
+            m_tpSlActive = false;
+            if(allowAutoReopen && m_accumCutLot > 0.0)
+            {
+               double rawLot = p.reopenSameTotalLot ? m_accumCutLot : m_lastCutLot;
+               double maxL   = MathMax(p.baseLot, p.maxLot);
+               m_pendingReopenLot = ZSX_NormalizeLots(m_symbol, MathMin(rawLot, maxL));
+               PrintFormat("[ZS-X Gilingan Rec] CUT LOSS selesai | Hutang Recovery: %.2f | Siap LANGSUNG buka ulang lot %.2f!",
+                           m_recoveryDebt, m_pendingReopenLot);
+            }
+            m_accumCutLot = 0.0;
+         }
+         PersistState();
+      }
+      else if(netProfit > 0.0)
+      {
+         m_recoveryDebt = MathMax(0.0, m_recoveryDebt - netProfit);
+         if(remainingOpen == 0)
+         {
+            m_tpSlActive      = false;
+            m_accumCutLot     = 0.0;
+            m_lastProfitClose = TimeCurrent();
+            if(m_recoveryDebt <= 0.01)
+            {
+               m_recoveryDebt     = 0.0;
+               m_pendingReopenLot = 0.0;
+               Print("[ZS-X Gilingan Rec] RECOVERY LUNAS + PROFIT! Kembali ke Base Lot normal.");
+            }
+         }
+         PersistState();
+      }
+   }
+
+   string GetHudLine() const
+   {
+      return StringFormat("RSI(3): %.1f | %s | Hutang: %.2f | NextLot: %.2f",
+                          m_hudRsi, m_hudPhase, m_recoveryDebt, m_pendingReopenLot);
+   }
+
+   void OnTick(CTrade &trade,
+               const ZSXGilingRecParams &p,
+               const bool manageOnly,
+               const bool spreadOk)
+   {
+      if(!EnsureHandle(p))
+         return;
+
+      double rsiBuf[1];
+      if(CopyBuffer(m_rsiH, 0, 0, 1, rsiBuf) < 1)
+         return;
+      double rsiVal = rsiBuf[0];
+      m_hudRsi = rsiVal;
+
+      ZSXGilingRecSide buyS, sellS;
+      ScanSide(POSITION_TYPE_BUY,  buyS);
+      ScanSide(POSITION_TYPE_SELL, sellS);
+
+      double bid = SymbolInfoDouble(m_symbol, SYMBOL_BID);
+      double ask = SymbolInfoDouble(m_symbol, SYMBOL_ASK);
+      if(bid <= 0.0 || ask <= 0.0)
+         return;
+
+      // 1. Selalu kawal TP & SL+ jika fase recovery sudah tercapai (termasuk Mode Aman)
+      if(buyS.count > 0)
+      {
+         if(ManageRecoveryTpAndSlPlus(trade, p, POSITION_TYPE_BUY, buyS))
+            return;
+      }
+      if(sellS.count > 0)
+      {
+         if(ManageRecoveryTpAndSlPlus(trade, p, POSITION_TYPE_SELL, sellS))
+            return;
+      }
+
+      if(manageOnly)
+         return;
+
+      int    maxLay    = MathMax(1, MathMin(30, p.maxLayers));
+      double stepUSD   = MathMax(0.05, p.layerStepUSD);
+      double cutDist   = MathMax(0.0, p.cutLossStepUSD);
+      double cutMoney  = MathMax(0.0, p.cutLossMoney);
+      double maxLotCap = MathMax(p.baseLot, p.maxLot);
+      double mult      = MathMax(1.0, MathMin(3.0, p.lotMultiplier));
+
+      // 2. CEK CUT LOSS OTOMATIS -> Tutup semua layer sisi tsb & langsung siapkan lot yang sama
+      if(buyS.count > 0)
+      {
+         bool hitMoneyCut = (cutMoney > 0.0 && buyS.totalPL <= -cutMoney);
+         bool hitDistCut  = (cutDist > 0.0 && buyS.count >= maxLay && bid <= buyS.lowestOpen - cutDist);
+         if(hitMoneyCut || hitDistCut)
+         {
+            double cutLotPreview = p.reopenSameTotalLot ? buyS.totalLots : buyS.lastLot;
+            int cls = CloseSideGuaranteed(trade, POSITION_TYPE_BUY);
+            m_tpSlActive       = false;
+            m_pendingReopenLot = ZSX_NormalizeLots(m_symbol, MathMin(cutLotPreview, maxLotCap));
+            PersistState();
+            PrintFormat("[ZS-X Gilingan Rec] CUT LOSS BUY (%d layer, PL %.2f) -> Langsung siap open ulang lot %.2f!",
+                        cls, buyS.totalPL, m_pendingReopenLot);
+            return;
+         }
+      }
+
+      if(sellS.count > 0)
+      {
+         bool hitMoneyCut = (cutMoney > 0.0 && sellS.totalPL <= -cutMoney);
+         bool hitDistCut  = (cutDist > 0.0 && sellS.count >= maxLay && ask >= sellS.highestOpen + cutDist);
+         if(hitMoneyCut || hitDistCut)
+         {
+            double cutLotPreview = p.reopenSameTotalLot ? sellS.totalLots : sellS.lastLot;
+            int cls = CloseSideGuaranteed(trade, POSITION_TYPE_SELL);
+            m_tpSlActive       = false;
+            m_pendingReopenLot = ZSX_NormalizeLots(m_symbol, MathMin(cutLotPreview, maxLotCap));
+            PersistState();
+            PrintFormat("[ZS-X Gilingan Rec] CUT LOSS SELL (%d layer, PL %.2f) -> Langsung siap open ulang lot %.2f!",
+                        cls, sellS.totalPL, m_pendingReopenLot);
+            return;
+         }
+      }
+
+      if(!spreadOk)
+      {
+         m_hudPhase = "SPREAD TINGGI (TAHAN)";
+         return;
+      }
+
+      datetime now = TimeCurrent();
+
+      // 3. SISTEM MENGGILING (TAMBAH LAYER TIAP 0.55 USD / 55 POIN SAAT MELAWAN)
+      if(buyS.count > 0 && buyS.count < maxLay && !m_tpSlActive)
+      {
+         if(ask <= buyS.lowestOpen - stepUSD && now >= m_lastEntryTime + 1)
+         {
+            double rawNext = (mult <= 1.0001) ? buyS.lastLot : (buyS.lastLot * mult);
+            double nextLot = ZSX_NormalizeLotsNearest(m_symbol, MathMin(rawNext, maxLotCap));
+            string cmt     = StringFormat("ZSX-GIL-B%d", buyS.count + 1);
+            if(trade.Buy(nextLot, m_symbol, 0.0, 0.0, 0.0, cmt))
+            {
+               m_lastEntryTime = now;
+               ClearSideStops(trade, POSITION_TYPE_BUY);
+               PrintFormat("[ZS-X Gilingan Rec] GILING BUY Layer #%d (%.2f lot) @ %.3f (Step %.2f USD)",
+                           buyS.count + 1, nextLot, ask, stepUSD);
+            }
+         }
+         return;
+      }
+
+      if(sellS.count > 0 && sellS.count < maxLay && !m_tpSlActive)
+      {
+         if(bid >= sellS.highestOpen + stepUSD && now >= m_lastEntryTime + 1)
+         {
+            double rawNext = (mult <= 1.0001) ? sellS.lastLot : (sellS.lastLot * mult);
+            double nextLot = ZSX_NormalizeLotsNearest(m_symbol, MathMin(rawNext, maxLotCap));
+            string cmt     = StringFormat("ZSX-GIL-S%d", sellS.count + 1);
+            if(trade.Sell(nextLot, m_symbol, 0.0, 0.0, 0.0, cmt))
+            {
+               m_lastEntryTime = now;
+               ClearSideStops(trade, POSITION_TYPE_SELL);
+               PrintFormat("[ZS-X Gilingan Rec] GILING SELL Layer #%d (%.2f lot) @ %.3f (Step %.2f USD)",
+                           sellS.count + 1, nextLot, bid, stepUSD);
+            }
+         }
+         return;
+      }
+
+      // 4. ENTRY BARU (RSI PERIODE 3: >= 51 BUY, <= 49 SELL) — TANPA TP/SL AWAL!
+      if(buyS.count == 0 && sellS.count == 0)
+      {
+         bool isInstantReopen = (m_pendingReopenLot > 0.0001);
+
+         // Setelah Cut Loss: LANGSUNG buka tanpa tunggu cooldown! Setelah Profit: ikuti cooldownSec
+         if(!isInstantReopen && now < m_lastProfitClose + MathMax(0, p.cooldownSec))
+         {
+            m_hudPhase = "COOLDOWN SETELAH PROFIT";
+            return;
+         }
+
+         bool sigBuy  = (rsiVal >= p.rsiBuyLevel);
+         bool sigSell = (rsiVal <= p.rsiSellLevel);
+
+         if(!sigBuy && !sigSell)
+         {
+            m_hudPhase = isInstantReopen
+                         ? StringFormat("SIAP REOPEN %.2f LOT (TUNGGU RSI 49/51)", m_pendingReopenLot)
+                         : "NETRAL (RSI 49-51)";
+            return;
+         }
+
+         double openLot = isInstantReopen
+                          ? ZSX_NormalizeLots(m_symbol, MathMin(m_pendingReopenLot, maxLotCap))
+                          : ZSX_NormalizeLots(m_symbol, MathMax(0.01, p.baseLot));
+
+         if(sigBuy)
+         {
+            string cmt = isInstantReopen ? "ZSX-GIL-REC-B1" : "ZSX-GIL-B1";
+            if(trade.Buy(openLot, m_symbol, 0.0, 0.0, 0.0, cmt))
+            {
+               m_lastEntryTime = now;
+               m_tpSlActive    = false;
+               if(isInstantReopen) { m_pendingReopenLot = 0.0; m_accumCutLot = 0.0; PersistState(); }
+               PrintFormat("[ZS-X Gilingan Rec] %s BUY (%.2f lot) | RSI(%d)=%.1f >= %.1f | Hutang: %.2f (Tanpa TP/SL awal)",
+                           isInstantReopen ? "REOPEN CUT-LOSS" : "ENTRY BARU",
+                           openLot, p.rsiPeriod, rsiVal, p.rsiBuyLevel, m_recoveryDebt);
+            }
+         }
+         else if(sigSell)
+         {
+            string cmt = isInstantReopen ? "ZSX-GIL-REC-S1" : "ZSX-GIL-S1";
+            if(trade.Sell(openLot, m_symbol, 0.0, 0.0, 0.0, cmt))
+            {
+               m_lastEntryTime = now;
+               m_tpSlActive    = false;
+               if(isInstantReopen) { m_pendingReopenLot = 0.0; m_accumCutLot = 0.0; PersistState(); }
+               PrintFormat("[ZS-X Gilingan Rec] %s SELL (%.2f lot) | RSI(%d)=%.1f <= %.1f | Hutang: %.2f (Tanpa TP/SL awal)",
+                           isInstantReopen ? "REOPEN CUT-LOSS" : "ENTRY BARU",
+                           openLot, p.rsiPeriod, rsiVal, p.rsiSellLevel, m_recoveryDebt);
+            }
+         }
+      }
+   }
+};
+
+#endif

@@ -75,6 +75,18 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
       if(extraModInfo != "")
          hud += StringFormat("PSAR Live  : %s\n", extraModInfo);
    }
+   else if(t.activeModule == MOD_GILINGAN_RECOVERY)
+   {
+      hud += StringFormat("Giling Rec : M%d RSI(%d) [%.0f/%.0f] | Step %.2f USD | Max %dL (x%.2f)\n",
+                          cfg.gilingRec.timeframeMinutes, cfg.gilingRec.rsiPeriod,
+                          cfg.gilingRec.rsiSellLevel, cfg.gilingRec.rsiBuyLevel,
+                          cfg.gilingRec.layerStepUSD, cfg.gilingRec.maxLayers, cfg.gilingRec.lotMultiplier);
+      hud += StringFormat("Rec TP/SL+ : Trig +%.1fp | TP +%.1fp | SL+ +%.1fp (Trail %.1fp)\n",
+                          cfg.gilingRec.recoveryTriggerPips, cfg.gilingRec.tpPips,
+                          cfg.gilingRec.slPlusLockPips, cfg.gilingRec.slPlusTrailPips);
+      if(extraModInfo != "")
+         hud += StringFormat("Giling Live: %s\n", extraModInfo);
+   }
    hud += "----------------------------------------\n";
    hud += StringFormat("Jadwal     : %s\n", schedText);
    hud += StringFormat("EquityGuard: %s\n", guardText);
