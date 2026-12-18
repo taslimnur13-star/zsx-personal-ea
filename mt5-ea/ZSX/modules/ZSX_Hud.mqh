@@ -6,6 +6,7 @@
 #define __ZSX_HUD_MQH__
 
 #include "ZSX_Types.mqh"
+#include "ZSX_TradeUtils.mqh"
 
 void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const string extraModInfo = "")
 {
@@ -29,16 +30,19 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
                                       ModuleToLabel(t.targetModule), t.openBuyCount + t.openSellCount)
                        : "";
 
+   double pipSz = ZSX_PipSize(t.symbol);
+
    string hud = "";
    hud += "========================================\n";
-   hud += "          ZS-X PERSONAL MASTER EA       \n";
+   hud += "     ZS-X PERSONAL MASTER EA v4.00      \n";
    hud += "========================================\n";
    hud += StringFormat("Status     : %s\n", StateToLabel(t.state));
    if(t.stateReason != "")
       hud += StringFormat("Info       : %s\n", t.stateReason);
    hud += StringFormat("Modul Aktif: %s%s\n", ModuleToLabel(t.activeModule), switchInfo);
    hud += "----------------------------------------\n";
-   hud += StringFormat("Symbol     : %s | Spread: %.1f pts (Max %.0f)\n", t.symbol, t.spreadPoints, cfg.maxSpreadPoints);
+   hud += StringFormat("Symbol     : %s (1p=%.2f) | Spread: %.1f (Max %.0f)\n",
+                       t.symbol, pipSz, t.spreadPoints, cfg.maxSpreadPoints);
    hud += StringFormat("Balance    : %.2f %s\n", t.balance, t.accountCurrency);
    hud += StringFormat("Equity     : %.2f %s\n", t.equity, t.accountCurrency);
    hud += StringFormat("Floating   : %.2f %s (DD: %.2f%%)\n", t.floatingPL, t.accountCurrency, t.drawdownPct);

@@ -34,7 +34,7 @@
         </svg>
       </div>
       <h1 class="login-title">ZS-X CORE</h1>
-      <p class="login-subtitle">Panel Kontrol Pribadi MT5 • XAUUSDT Cent</p>
+      <p class="login-subtitle">Panel Kontrol Pribadi MT5 • XAUUSD &amp; BTCUSD</p>
       <form id="login-form" class="login-form">
         <label class="field-label" for="login-password">PASSWORD AKSES</label>
         <input id="login-password" type="password" class="input-dark" placeholder="Masukkan password dashboard" autocomplete="current-password" required />
@@ -77,6 +77,11 @@
     </header>
 
     <main class="content-stack">
+      <!-- Multi-Pair Switcher (XAUUSD & BTCUSD) -->
+      <nav id="pair-switcher" class="pair-switcher" aria-label="Pilih Pair Trading">
+        <!-- Rendered by app.js -->
+      </nav>
+
       <!-- Equity Guard Alert Banner -->
       <section id="guard-alert" class="alert-banner danger hidden">
         <div class="alert-content">
@@ -99,7 +104,8 @@
       <section class="panel-card telemetry-card">
         <div class="telemetry-head">
           <div class="symbol-pill">
-            <span id="tel-symbol" class="symbol-name">XAUUSDT</span>
+            <span id="tel-symbol" class="symbol-name">XAUUSDm</span>
+            <span id="tel-scale" class="pair-scale-badge">1p=0.10</span>
             <span id="tel-price" class="symbol-price">--</span>
           </div>
           <span id="tel-spread" class="spread-badge">SPREAD -- pts</span>

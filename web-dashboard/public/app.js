@@ -2,6 +2,8 @@
 
 let currentState = null;
 let pollTimer = null;
+let activePairId = (localStorage.getItem('zsx_active_pair') === 'BTCUSD') ? 'BTCUSD' : 'XAUUSD';
+let fetchSeq = 0;
 
 const $ = (id) => document.getElementById(id);
 
@@ -72,9 +74,22 @@ function showAppView() {
   }
 }
 
-async function fetchState() {
+function switchPair(pairId) {
+  const next = pairId === 'BTCUSD' ? 'BTCUSD' : 'XAUUSD';
+  if (next === activePairId) return;
+  activePairId = next;
   try {
-    const data = await apiFetch('/api/state');
+    localStorage.setItem('zsx_active_pair', activePairId);
+  } catch {}
+  fetchState();
+}
+
+async function fetchState() {
+  const reqId = ++fetchSeq;
+  const reqPair = activePairId;
+  try {
+    const data = await apiFetch(`/api/state?pair=${encodeURIComponent(reqPair)}`);
+    if (reqId !== fetchSeq || reqPair !== activePairId) return;
     currentState = data;
     renderDashboard(data);
   } catch (err) {
@@ -83,13 +98,16 @@ async function fetchState() {
 }
 
 async function patchConfig(patch, toastText) {
+  const reqPair = activePairId;
   try {
-    const data = await apiFetch('/api/config', {
+    const data = await apiFetch(`/api/config?pair=${encodeURIComponent(reqPair)}`, {
       method: 'PATCH',
-      body: JSON.stringify(patch)
+      body: JSON.stringify({ pairId: reqPair, ...patch })
     });
-    currentState = { ...currentState, ...data };
-    renderDashboard(currentState);
+    if (reqPair === activePairId) {
+      currentState = { ...currentState, ...data };
+      renderDashboard(currentState);
+    }
     if (toastText) showToast(toastText, 'success');
   } catch (err) {
     showToast(err.message, 'danger');
@@ -97,17 +115,20 @@ async function patchConfig(patch, toastText) {
 }
 
 async function sendCommand(type) {
+  const reqPair = activePairId;
   try {
-    const data = await apiFetch('/api/command', {
+    const data = await apiFetch(`/api/command?pair=${encodeURIComponent(reqPair)}`, {
       method: 'POST',
-      body: JSON.stringify({ type })
+      body: JSON.stringify({ pairId: reqPair, type })
     });
-    currentState = { ...currentState, ...data };
-    renderDashboard(currentState);
+    if (reqPair === activePairId) {
+      currentState = { ...currentState, ...data };
+      renderDashboard(currentState);
+    }
     showToast(
       type === 'CLOSE_ALL'
-        ? 'Perintah CLOSE ALL dikirim! EA akan menutup semua posisi dan mengunci sistem.'
-        : 'Perintah RESET EQUITY GUARD dikirim ke MT5.',
+        ? `[${reqPair}] Perintah CLOSE ALL dikirim! EA ${reqPair} akan menutup semua posisi & mengunci sistem.`
+        : `[${reqPair}] Perintah RESET EQUITY GUARD dikirim ke MT5.`,
       type === 'CLOSE_ALL' ? 'warn' : 'success'
     );
   } catch (err) {
@@ -140,27 +161,70 @@ function summarizeActiveParams(modId, cfg) {
     const gr = cfg.params.MOD_GILINGAN_RECOVERY;
     const recEma = gr.useRecoveryEmaFilter ? `RecEMA(${gr.recoveryEmaPeriod})` : 'NoRecEMA';
     const zone = gr.useRsiZoneCap ? `Zona ${gr.rsiSellMin}-${gr.rsiBuyMax}` : `${gr.rsiSellLevel}/${gr.rsiBuyLevel}`;
-    return `Lot ${gr.baseLot} • M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}) ${zone} • ${recEma} • TP ${gr.tpPips}p / SL+ ${gr.slPlusLockPips}p`;
+    const mom = gr.useMomentumRide ? ` • Ride ${gr.velocityPips10s}/${gr.reversalSnapPips}p` : '';
+    return `Lot ${gr.baseLot} • Step ${gr.layerStepUSD} • RSI(${gr.rsiPeriod}) ${zone} • ${recEma}${mom}`;
   }
   const gl = cfg.params.MOD_GRID_LIMIT;
   return `Lot ${gl.baseLot} • Step ${gl.gridStepUSD} • TP ${gl.takeProfitUSD} • SL ${gl.stopLossUSD > 0 ? gl.stopLossUSD : 'OFF'} • CutSisi -${gl.sideCutLossUSC} • Bsk +${gl.sideBasketTpUSC}`;
 }
 
+function renderPairSwitcher(data) {
+  const nav = $('pair-switcher');
+  if (!nav) return;
+  const pairs = data.pairs || [];
+  nav.innerHTML = '';
+  for (const p of pairs) {
+    const isActive = p.id === (data.pairId || activePairId);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `pair-tab ${isActive ? `active ${p.accent || 'gold'}` : ''}`;
+    btn.setAttribute('aria-pressed', String(isActive));
+    const plSign = p.floatingPL > 0 ? '+' : '';
+    const plCls = p.floatingPL > 0 ? 'positive' : p.floatingPL < 0 ? 'negative' : '';
+    const plTxt = p.online ? `${plSign}${fmtNum(p.floatingPL, 1)}` : (p.power ? 'SIAP' : 'OFF');
+    btn.innerHTML = `
+      <div class="pair-tab-top">
+        <span class="pair-tab-name">${p.label}</span>
+        <span class="pair-tab-status ${p.online ? 'online' : ''}">
+          <span class="pair-tab-dot"></span>
+          <span>${p.online ? 'LIVE' : 'WAIT'}</span>
+        </span>
+      </div>
+      <div class="pair-tab-sub">${p.subLabel}</div>
+      <div class="pair-tab-meta">
+        <span>${p.openCount} POS</span>
+        <span class="pair-tab-pl ${plCls}">${plTxt}</span>
+      </div>
+    `;
+    btn.addEventListener('click', () => switchPair(p.id));
+    nav.appendChild(btn);
+  }
+}
+
 function renderDashboard(data) {
-  const { config: cfg, telemetry: tel, eaOnline, eaLastSeenSec, modules, activityLog } = data;
+  const { pairId = activePairId, pairMeta, config: cfg, telemetry: tel, eaOnline, eaLastSeenSec, modules, activityLog } = data;
   const currency = tel?.accountCurrency || 'USC';
+  const pipScale = pairMeta?.pipScaleUSD || (pairId === 'BTCUSD' ? 1.0 : 0.1);
+
+  // 0. Pair Switcher Tabs
+  renderPairSwitcher(data);
 
   // 1. Connection Pill
   const pill = $('ea-conn-pill');
   pill.className = `conn-pill ${eaOnline ? 'online' : 'offline'}`;
   $('ea-conn-text').textContent = eaOnline
-    ? `MT5 ONLINE (${eaLastSeenSec}s)`
-    : (tel ? `MT5 OFFLINE (${eaLastSeenSec}s)` : 'MENUNGGU MT5...');
+    ? `${pairId} ONLINE (${eaLastSeenSec}s)`
+    : (tel ? `${pairId} OFFLINE (${eaLastSeenSec}s)` : `MENUNGGU ${pairId}...`);
 
   // 2. Telemetry
-  $('tel-symbol').textContent = tel?.symbol || 'XAUUSDc';
+  $('tel-symbol').textContent = tel?.symbol || pairMeta?.defaultSymbol || (pairId === 'BTCUSD' ? 'BTCUSDm' : 'XAUUSDm');
+  const scaleEl = $('tel-scale');
+  if (scaleEl) scaleEl.textContent = `1p=${pipScale.toFixed(2)}`;
   $('tel-price').textContent = tel?.bid ? `${fmtNum(tel.bid, 2)} / ${fmtNum(tel.ask, 2)}` : '--';
   $('tel-spread').textContent = tel ? `SPREAD ${fmtNum(tel.spreadPoints, 1)} pts` : 'SPREAD -- pts';
+
+  const closeAllBtn = $('btn-open-close-all');
+  if (closeAllBtn) closeAllBtn.textContent = `CLOSE ALL ${pairId} & KUNCI (DARURAT)`;
 
   $('tel-balance').textContent = tel ? `${fmtNum(tel.balance, 2)} ${currency}` : '--';
   $('tel-equity').textContent = tel ? `Eq: ${fmtNum(tel.equity, 2)} ${currency}` : 'Eq: --';
@@ -212,7 +276,7 @@ function renderDashboard(data) {
   if (isSwitching) {
     const destMeta = getModuleMeta(cfg.targetModule);
     $('switch-banner-desc').textContent =
-      `Kawal ${totalOpen} posisi modul lama hingga 0 sebelum otomatis aktifkan ${destMeta.name}.`;
+      `[${pairId}] Kawal ${totalOpen} posisi modul lama hingga 0 sebelum otomatis aktifkan ${destMeta.name}.`;
   }
 
   // 4. Active Algorithm Card & Module List
@@ -325,42 +389,45 @@ function closeModal() {
 
 function openTuneModal() {
   if (!currentState) return;
+  const pairId = currentState.pairId || activePairId;
+  const isBtc = pairId === 'BTCUSD';
+  const pipHint = isBtc ? 'Skala BTCUSD: 1 Pip = 1.00 USD' : 'Skala XAUUSD: 1 Pip = 0.10 USD';
   const cfg = currentState.config;
   const activeModId = currentState.telemetry?.activeModule || cfg.targetModule;
 
   if (activeModId === 'MOD_GRID_LIMIT') {
     const gl = cfg.params.MOD_GRID_LIMIT;
     const currency = currentState.telemetry?.accountCurrency || 'USC';
-    openModal('TUNE • ZS-X GRID LIMIT SCALPER', `
+    openModal(`TUNE [${pairId}] • GRID LIMIT SCALPER`, `
       <form id="tune-form" class="modal-body">
         <div class="form-grid-2">
           <div>
             <label class="field-label">BASE LOT</label>
-            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${gl.baseLot}" required />
+            <input type="number" step="any" min="0.01" max="50" class="input-dark" name="baseLot" value="${gl.baseLot}" required />
           </div>
           <div>
             <label class="field-label">MAX SPREAD (PTS)</label>
-            <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+            <input type="number" step="1" min="0" max="50000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
           </div>
           <div>
             <label class="field-label">GRID STEP (USD)</label>
-            <input type="number" step="0.05" min="0.1" class="input-dark" name="gridStepUSD" value="${gl.gridStepUSD}" required />
+            <input type="number" step="any" min="0.1" max="10000" class="input-dark" name="gridStepUSD" value="${gl.gridStepUSD}" required />
           </div>
           <div>
             <label class="field-label">TP PER LEVEL (USD)</label>
-            <input type="number" step="0.05" min="0.1" class="input-dark" name="takeProfitUSD" value="${gl.takeProfitUSD}" required />
+            <input type="number" step="any" min="0.1" max="10000" class="input-dark" name="takeProfitUSD" value="${gl.takeProfitUSD}" required />
           </div>
           <div>
             <label class="field-label">HARD SL / TIKET (USD, 0=OFF)</label>
-            <input type="number" step="1" min="0" max="500" class="input-dark" name="stopLossUSD" value="${gl.stopLossUSD}" required />
+            <input type="number" step="any" min="0" max="50000" class="input-dark" name="stopLossUSD" value="${gl.stopLossUSD}" required />
           </div>
           <div>
             <label class="field-label">CUT LOSS PER SISI (${currency})</label>
-            <input type="number" step="50" min="0" class="input-dark" name="sideCutLossUSC" value="${gl.sideCutLossUSC}" required />
+            <input type="number" step="any" min="0" class="input-dark" name="sideCutLossUSC" value="${gl.sideCutLossUSC}" required />
           </div>
           <div>
             <label class="field-label">BASKET TP PER SISI (${currency})</label>
-            <input type="number" step="1" min="0" class="input-dark" name="sideBasketTpUSC" value="${gl.sideBasketTpUSC}" required />
+            <input type="number" step="any" min="0" class="input-dark" name="sideBasketTpUSC" value="${gl.sideBasketTpUSC}" required />
           </div>
           <div>
             <label class="field-label">COOLDOWN CUT SISI (DTK)</label>
@@ -386,10 +453,11 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">BUFFER SURPLUS (${currency})</label>
-            <input type="number" step="0.5" min="0" class="input-dark" name="autoTrimBufferUSC" value="${gl.autoTrimBufferUSC}" required />
+            <input type="number" step="any" min="0" class="input-dark" name="autoTrimBufferUSC" value="${gl.autoTrimBufferUSC}" required />
           </div>
         </div>
         <p class="helper-note">
+          <strong>[${pairId} • ${pipHint}]</strong><br/>
           <strong>Proteksi 3 Lapis:</strong> Hard SL <strong>${gl.stopLossUSD > 0 ? gl.stopLossUSD + ' USD' : 'OFF'}</strong> per tiket, <strong>Cut Loss Per Sisi -${gl.sideCutLossUSC} ${currency}</strong> (tutup sisi minus saja, sisi lawan tetap panen), dan <strong>Basket TP +${gl.sideBasketTpUSC} ${currency}</strong> (tutup serentak &ge;2 layer net profit). Isi <code>0</code> untuk mematikan fitur tertentu.
         </p>
         <div class="modal-actions">
@@ -420,18 +488,18 @@ function openTuneModal() {
               cutCooldownSec: Number(f.get('cutCooldownSec'))
             }
           }
-        }, 'Parameter Grid Limit Scalper diperbarui!');
+        }, `[${pairId}] Parameter Grid Limit Scalper diperbarui!`);
         closeModal();
       };
     });
   } else if (activeModId === 'MOD_PSAR_TREND') {
     const ps = cfg.params.MOD_PSAR_TREND;
-    openModal('TUNE • ZS-X PSAR TREND PRO', `
+    openModal(`TUNE [${pairId}] • PSAR TREND PRO`, `
       <form id="tune-form" class="modal-body">
         <div class="form-grid-2">
           <div>
             <label class="field-label">BASE LOT (NO MARTI)</label>
-            <input type="number" step="0.01" min="0.01" max="50" class="input-dark" name="baseLot" value="${ps.baseLot}" required />
+            <input type="number" step="any" min="0.01" max="50" class="input-dark" name="baseLot" value="${ps.baseLot}" required />
           </div>
           <div>
             <label class="field-label">TIMEFRAME EKSEKUSI</label>
@@ -463,23 +531,23 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">BUFFER SL TITIK PSAR (PIPS)</label>
-            <input type="number" step="any" min="0" max="100" class="input-dark" name="psarBufferPips" value="${ps.psarBufferPips}" required />
+            <input type="number" step="any" min="0" max="5000" class="input-dark" name="psarBufferPips" value="${ps.psarBufferPips}" required />
           </div>
           <div>
             <label class="field-label">TAKE PROFIT (PIPS, 0=RIDE PSAR)</label>
-            <input type="number" step="any" min="0" max="500" class="input-dark" name="tpPips" value="${ps.tpPips}" required />
+            <input type="number" step="any" min="0" max="10000" class="input-dark" name="tpPips" value="${ps.tpPips}" required />
           </div>
           <div>
             <label class="field-label">HARD SL MAKSIMAL (PIPS, 0=PSAR)</label>
-            <input type="number" step="any" min="0" max="500" class="input-dark" name="slPips" value="${ps.slPips}" required />
+            <input type="number" step="any" min="0" max="10000" class="input-dark" name="slPips" value="${ps.slPips}" required />
           </div>
           <div>
             <label class="field-label">AUTO BREAKEVEN (PIPS, 0=OFF)</label>
-            <input type="number" step="any" min="0" max="500" class="input-dark" name="beTriggerPips" value="${ps.beTriggerPips}" required />
+            <input type="number" step="any" min="0" max="10000" class="input-dark" name="beTriggerPips" value="${ps.beTriggerPips}" required />
           </div>
           <div>
             <label class="field-label">MAX JARAK DARI EMA (PIPS, 0=OFF)</label>
-            <input type="number" step="any" min="0" max="500" class="input-dark" name="maxDistFromEmaPips" value="${ps.maxDistFromEmaPips}" required />
+            <input type="number" step="any" min="0" max="10000" class="input-dark" name="maxDistFromEmaPips" value="${ps.maxDistFromEmaPips}" required />
           </div>
           <div>
             <label class="field-label">MAX POSISI / SISI (PYRAMID)</label>
@@ -491,7 +559,7 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
-            <input type="number" step="1" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+            <input type="number" step="1" min="0" max="50000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
           </div>
         </div>
         <label class="toggle-row">
@@ -519,8 +587,8 @@ function openTuneModal() {
           <input type="checkbox" name="closeOnPsarFlip" ${ps.closeOnPsarFlip ? 'checked' : ''} />
         </label>
         <p class="helper-note">
-          <strong>Titik PSAR di bawah candle = BUY, di atas candle = SELL</strong> (murni satuan Pips &amp; titik PSAR, langsung pas di akun <strong>IDR</strong> maupun <strong>Cent USC</strong>).<br/>
-          <strong>3 Strategi dalam 1 Modul:</strong> Nyalakan <em>Fresh Flip</em> (Ide A) agar anti beli pucuk, matikan untuk <em>Re-Entry</em> setelah TP (Ide B), dan nyalakan <em>HTF PSAR</em> (Ide C) untuk anti-sideways!
+          <strong>[${pairId} • ${pipHint}]</strong><br/>
+          <strong>Titik PSAR di bawah candle = BUY, di atas candle = SELL</strong> (murni satuan Pips &amp; titik PSAR, cocok di akun <strong>IDR</strong> maupun <strong>Cent USC</strong>).
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -558,14 +626,14 @@ function openTuneModal() {
               cooldownSec: Number(f.get('cooldownSec'))
             }
           }
-        }, 'Parameter ZS-X PSAR TREND PRO diperbarui!');
+        }, `[${pairId}] Parameter ZS-X PSAR TREND PRO diperbarui!`);
         closeModal();
       };
     });
   } else if (activeModId === 'MOD_GILINGAN_RECOVERY') {
     const gr = cfg.params.MOD_GILINGAN_RECOVERY;
     const currency = currentState.telemetry?.accountCurrency || 'USC';
-    openModal('TUNE • ZS-X GILINGAN RECOVERY', `
+    openModal(`TUNE [${pairId}] • GILINGAN RECOVERY`, `
       <form id="tune-form" class="modal-body">
         <div class="form-grid-2">
           <div>
@@ -591,8 +659,8 @@ function openTuneModal() {
             <input type="number" step="any" min="1" max="99" class="input-dark" name="rsiSellLevel" value="${gr.rsiSellLevel}" required />
           </div>
           <div>
-            <label class="field-label">JARAK LAYER (USD, 0.55 = 55 POIN)</label>
-            <input type="number" step="any" min="0.05" max="100" class="input-dark" name="layerStepUSD" value="${gr.layerStepUSD}" required />
+            <label class="field-label">JARAK LAYER (USD${isBtc ? ', BTC cth: 60' : ', XAU cth: 0.55'})</label>
+            <input type="number" step="any" min="0.05" max="10000" class="input-dark" name="layerStepUSD" value="${gr.layerStepUSD}" required />
           </div>
           <div>
             <label class="field-label">MULTIPLIER LOT (1.0=TETAP / &gt;1 MARTI)</label>
@@ -608,7 +676,7 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">CUT LOSS JARAK STLH MAX LAYER (USD, 0=OFF)</label>
-            <input type="number" step="any" min="0" max="100" class="input-dark" name="cutLossStepUSD" value="${gr.cutLossStepUSD}" required />
+            <input type="number" step="any" min="0" max="10000" class="input-dark" name="cutLossStepUSD" value="${gr.cutLossStepUSD}" required />
           </div>
           <div>
             <label class="field-label">CUT LOSS UANG FLOATING (${currency}, 0=OFF)</label>
@@ -616,19 +684,19 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">TRIGGER RECOVERY -&gt; MUNCUL TP/SL+ (PIPS)</label>
-            <input type="number" step="any" min="1" max="500" class="input-dark" name="recoveryTriggerPips" value="${gr.recoveryTriggerPips}" required />
+            <input type="number" step="any" min="1" max="10000" class="input-dark" name="recoveryTriggerPips" value="${gr.recoveryTriggerPips}" required />
           </div>
           <div>
             <label class="field-label">TARGET TP BERSIH STLH REC (PIPS, 0=TRAIL)</label>
-            <input type="number" step="any" min="0" max="500" class="input-dark" name="tpPips" value="${gr.tpPips}" required />
+            <input type="number" step="any" min="0" max="10000" class="input-dark" name="tpPips" value="${gr.tpPips}" required />
           </div>
           <div>
             <label class="field-label">KUNCI SL+ MINIMAL DI ATAS REC (PIPS)</label>
-            <input type="number" step="any" min="0.5" max="500" class="input-dark" name="slPlusLockPips" value="${gr.slPlusLockPips}" required />
+            <input type="number" step="any" min="0.5" max="10000" class="input-dark" name="slPlusLockPips" value="${gr.slPlusLockPips}" required />
           </div>
           <div>
             <label class="field-label">TRAILING SL+ IKUT HARGA (PIPS, 0=OFF)</label>
-            <input type="number" step="any" min="0" max="500" class="input-dark" name="slPlusTrailPips" value="${gr.slPlusTrailPips}" required />
+            <input type="number" step="any" min="0" max="10000" class="input-dark" name="slPlusTrailPips" value="${gr.slPlusTrailPips}" required />
           </div>
           <div>
             <label class="field-label">BATAS ATAS BUY ANTI-PUCUK (RSI MAX)</label>
@@ -644,11 +712,11 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">KECEPATAN CANDLE NGEBUT (PIPS/10 DTK)</label>
-            <input type="number" step="any" min="0.5" max="100" class="input-dark" name="velocityPips10s" value="${gr.velocityPips10s}" required />
+            <input type="number" step="any" min="0.5" max="5000" class="input-dark" name="velocityPips10s" value="${gr.velocityPips10s}" required />
           </div>
           <div>
             <label class="field-label">SNAP-TP SAAT BALIK ARAH (PIPS)</label>
-            <input type="number" step="any" min="0.5" max="100" class="input-dark" name="reversalSnapPips" value="${gr.reversalSnapPips}" required />
+            <input type="number" step="any" min="0.5" max="5000" class="input-dark" name="reversalSnapPips" value="${gr.reversalSnapPips}" required />
           </div>
           <div>
             <label class="field-label">PERIODE EMA RECOVERY (OPSIONAL)</label>
@@ -656,7 +724,7 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">JARAK LAYER SAAT RECOVERY (USD)</label>
-            <input type="number" step="any" min="0.05" max="100" class="input-dark" name="recoveryStepUSD" value="${gr.recoveryStepUSD}" required />
+            <input type="number" step="any" min="0.05" max="10000" class="input-dark" name="recoveryStepUSD" value="${gr.recoveryStepUSD}" required />
           </div>
           <div>
             <label class="field-label">JEDA SETELAH PROFIT (DTK)</label>
@@ -664,11 +732,11 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
-            <input type="number" step="1" min="0" max="5000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+            <input type="number" step="1" min="0" max="50000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
           </div>
         </div>
         <label class="toggle-row">
-          <span>Reopen Cut Loss = Jumlah Total Lot Semua Layer Terbuka (cth: 5x${gr.baseLot} = ${(gr.baseLot * gr.maxLayers).toFixed(2)} lot)</span>
+          <span>Reopen Cut Loss = Jumlah Total Lot Semua Layer Terbuka (cth: ${gr.maxLayers}x${gr.baseLot} = ${(gr.baseLot * gr.maxLayers).toFixed(2)} lot)</span>
           <input type="checkbox" name="reopenSameTotalLot" ${gr.reopenSameTotalLot ? 'checked' : ''} />
         </label>
         <label class="toggle-row">
@@ -688,7 +756,8 @@ function openTuneModal() {
           <input type="checkbox" name="useMomentumRide" ${gr.useMomentumRide ? 'checked' : ''} />
         </label>
         <p class="helper-note">
-          <strong>Alur Gilingan Recovery:</strong> Entry <strong>RSI(${gr.rsiPeriod}) BUY ${gr.rsiBuyLevel}${gr.useRsiZoneCap ? '–' + gr.rsiBuyMax : '+'} / SELL ${gr.useRsiZoneCap ? gr.rsiSellMin + '–' : '&le;'}${gr.rsiSellLevel}</strong> tanpa TP/SL awal &rarr; menggiling layer tiap <strong>${gr.layerStepUSD} USD</strong> &rarr; jika kena <strong>Cut Loss</strong>, langsung siap buka posisi recovery pakai <strong>jumlah total lot ${gr.maxLayers} layer tsb</strong> (tahan jika RSI kepucukan/kedasaran!) &rarr; begitu <strong>recovery lunas</strong>, muncul <strong>TP &amp; SL+</strong> (jika <strong>Booster #4 ON</strong> &amp; candle sedang ngebut &ge; ${gr.velocityPips10s}p/10dtk, TP ditahan biarkan profit terus meluncur &amp; langsung <strong>Snap-TP</strong> saat berbalik ${gr.reversalSnapPips}p!).
+          <strong>[${pairId} • ${pipHint}]</strong><br/>
+          Entry <strong>RSI(${gr.rsiPeriod}) BUY ${gr.rsiBuyLevel}${gr.useRsiZoneCap ? '–' + gr.rsiBuyMax : '+'} / SELL ${gr.useRsiZoneCap ? gr.rsiSellMin + '–' : '&le;'}${gr.rsiSellLevel}</strong> tanpa TP/SL awal &rarr; menggiling layer tiap <strong>${gr.layerStepUSD} USD</strong> &rarr; Cut Loss reopen <strong>jumlah total lot ${gr.maxLayers} layer</strong> &rarr; begitu recovery lunas, muncul <strong>TP &amp; SL+</strong> (dan jika <strong>Booster #4 ON</strong>, TP ditahan saat candle ngebut &ge; ${gr.velocityPips10s}p/10dtk lalu <strong>Snap-TP</strong> saat balik ${gr.reversalSnapPips}p!).
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -734,19 +803,19 @@ function openTuneModal() {
               reversalSnapPips: Number(f.get('reversalSnapPips'))
             }
           }
-        }, 'Parameter ZS-X GILINGAN RECOVERY diperbarui!');
+        }, `[${pairId}] Parameter ZS-X GILINGAN RECOVERY diperbarui!`);
         closeModal();
       };
     });
   } else {
     const e = cfg.params.MOD_EMA_SCALPER;
     const currency = currentState.telemetry?.accountCurrency || 'USC';
-    openModal('TUNE • ZS-X EMA SCALPER', `
+    openModal(`TUNE [${pairId}] • EMA SCALPER`, `
       <form id="tune-form" class="modal-body">
         <div class="form-grid-2">
           <div>
             <label class="field-label">BASE LOT</label>
-            <input type="number" step="0.01" min="0.01" class="input-dark" name="baseLot" value="${e.baseLot}" required />
+            <input type="number" step="any" min="0.01" max="50" class="input-dark" name="baseLot" value="${e.baseLot}" required />
           </div>
           <div>
             <label class="field-label">TIMEFRAME EMA</label>
@@ -760,27 +829,27 @@ function openTuneModal() {
           </div>
           <div>
             <label class="field-label">TP NORMAL 1-2 LAYER (PIPS)</label>
-            <input type="number" step="0.5" min="0.5" max="500" class="input-dark" name="tpPips" value="${e.tpPips}" required />
+            <input type="number" step="any" min="0.5" max="10000" class="input-dark" name="tpPips" value="${e.tpPips}" required />
           </div>
           <div>
             <label class="field-label">TP DI LAYER KE-3 (PIPS)</label>
-            <input type="number" step="1" min="0" max="500" class="input-dark" name="layer3TpPips" value="${e.layer3TpPips}" required />
+            <input type="number" step="any" min="0" max="10000" class="input-dark" name="layer3TpPips" value="${e.layer3TpPips}" required />
           </div>
           <div>
             <label class="field-label">JARAK TAMBAH LAYER (PIPS)</label>
-            <input type="number" step="1" min="1" max="500" class="input-dark" name="layerStepPips" value="${e.layerStepPips}" required />
+            <input type="number" step="any" min="1" max="10000" class="input-dark" name="layerStepPips" value="${e.layerStepPips}" required />
           </div>
           <div>
             <label class="field-label">TARGET PROFIT TOTAL (${currency})</label>
-            <input type="number" step="100" min="0" class="input-dark" name="maxFloatingProfit" value="${e.maxFloatingProfit}" required />
+            <input type="number" step="any" min="0" class="input-dark" name="maxFloatingProfit" value="${e.maxFloatingProfit}" required />
           </div>
           <div>
             <label class="field-label">CUT LOSS TOTAL (${currency})</label>
-            <input type="number" step="50" min="0" class="input-dark" name="maxFloatingLoss" value="${e.maxFloatingLoss}" required />
+            <input type="number" step="any" min="0" class="input-dark" name="maxFloatingLoss" value="${e.maxFloatingLoss}" required />
           </div>
           <div>
             <label class="field-label">CUT SISI TERJAUH (${currency})</label>
-            <input type="number" step="10" min="0" class="input-dark" name="maxSingleLoss" value="${e.maxSingleLoss}" required />
+            <input type="number" step="any" min="0" class="input-dark" name="maxSingleLoss" value="${e.maxSingleLoss}" required />
           </div>
           <div>
             <label class="field-label">MAX LAYER / SISI</label>
@@ -797,15 +866,16 @@ function openTuneModal() {
         </div>
         <div>
           <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
-          <input type="number" step="1" min="0" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+          <input type="number" step="1" min="0" max="50000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
         </div>
         <label class="toggle-row">
           <span>Basket Exit Saat 2 Layer Net Profit</span>
           <input type="checkbox" name="basketExitEnabled" ${e.basketExitEnabled ? 'checked' : ''} />
         </label>
         <p class="helper-note">
+          <strong>[${pairId} • ${pipHint}]</strong><br/>
           <strong>1–2 Layer:</strong> TP <strong>${e.tpPips} pips</strong> / Basket Exit. <strong>&ge;3 Layer Terbuka:</strong> semua posisi sisi tsb otomatis diset TP <strong>${e.layer3TpPips} pips dari entry Layer ke-3</strong>.<br/>
-          <strong>Proteksi Uang:</strong> Profit &ge; <strong>+${e.maxFloatingProfit} ${currency}</strong> atau Rugi &le; <strong>-${e.maxFloatingLoss} ${currency}</strong> langsung tutup semua posisi (0 = OFF). Entry terjauh minus <strong>-${e.maxSingleLoss} ${currency}</strong> tutup semua posisi sisi itu saja.
+          <strong>Proteksi Uang:</strong> Profit &ge; <strong>+${e.maxFloatingProfit} ${currency}</strong> atau Rugi &le; <strong>-${e.maxFloatingLoss} ${currency}</strong> langsung tutup semua posisi (0 = OFF).
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -836,7 +906,7 @@ function openTuneModal() {
               cooldownSec: Number(f.get('cooldownSec'))
             }
           }
-        }, 'Parameter EMA Scalper diperbarui!');
+        }, `[${pairId}] Parameter EMA Scalper diperbarui!`);
         closeModal();
       };
     });
@@ -845,11 +915,12 @@ function openTuneModal() {
 
 function openScheduleModal() {
   if (!currentState) return;
+  const pairId = currentState.pairId || activePairId;
   const s = currentState.config.schedule;
-  openModal('JADWAL ON / OFF OTOMATIS', `
+  openModal(`JADWAL ON / OFF [${pairId}]`, `
     <form id="sched-form" class="modal-body">
       <label class="toggle-row">
-        <span>Aktifkan Filter Jam Trading</span>
+        <span>Aktifkan Filter Jam Trading (${pairId})</span>
         <input type="checkbox" name="enabled" ${s.enabled ? 'checked' : ''} />
       </label>
       <div class="form-grid-2">
@@ -871,7 +942,7 @@ function openScheduleModal() {
           <option value="0" ${s.utcOffsetHours === 0 ? 'selected' : ''}>UTC+0</option>
         </select>
       </div>
-      <p class="helper-note">Di luar jam aktif, EA otomatis masuk <strong>Mode Aman (Kawal TP)</strong>: menghapus pending baru dan mengawal posisi tersisa hingga tutup.</p>
+      <p class="helper-note">Di luar jam aktif, EA <strong>${pairId}</strong> otomatis masuk <strong>Mode Aman (Kawal TP)</strong>: menghapus pending baru dan mengawal posisi tersisa hingga tutup.</p>
       <div class="modal-actions">
         <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
         <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN JADWAL</button>
@@ -889,7 +960,7 @@ function openScheduleModal() {
           endTime: String(f.get('endTime')),
           utcOffsetHours: Number(f.get('utcOffsetHours'))
         }
-      }, 'Jadwal ON/OFF disimpan!');
+      }, `[${pairId}] Jadwal ON/OFF disimpan!`);
       closeModal();
     };
   });
@@ -897,19 +968,20 @@ function openScheduleModal() {
 
 function openTargetModal() {
   if (!currentState) return;
+  const pairId = currentState.pairId || activePairId;
   const d = currentState.config.dailyTarget;
   const currency = currentState.telemetry?.accountCurrency || 'USC';
-  openModal('TARGET PROFIT HARIAN', `
+  openModal(`TARGET PROFIT HARIAN [${pairId}]`, `
     <form id="target-form" class="modal-body">
       <label class="toggle-row">
-        <span>Aktifkan Auto Close All saat Target Tercapai</span>
+        <span>Auto Close All ${pairId} saat Target Tercapai</span>
         <input type="checkbox" name="enabled" ${d.enabled ? 'checked' : ''} />
       </label>
       <div>
         <label class="field-label">TARGET PROFIT (${currency})</label>
-        <input type="number" step="10" min="10" class="input-dark" name="targetUSC" value="${d.targetUSC}" required />
+        <input type="number" step="any" min="10" class="input-dark" name="targetUSC" value="${d.targetUSC}" required />
       </div>
-      <p class="helper-note">Begitu profit hari ini menyentuh target, EA <strong>otomatis menutup SEMUA layer/posisi aktif &amp; menghapus seluruh pending order</strong> (berapapun hasil akhirnya), lalu berhenti hingga besok.</p>
+      <p class="helper-note">Begitu profit <strong>${pairId}</strong> hari ini menyentuh target, EA <strong>otomatis menutup SEMUA layer/posisi ${pairId}</strong> (pair lain tidak ikut terganggu), lalu berhenti hingga besok.</p>
       <div class="modal-actions">
         <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
         <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TARGET</button>
@@ -925,7 +997,7 @@ function openTargetModal() {
           enabled: Boolean(f.get('enabled')),
           targetUSC: Number(f.get('targetUSC'))
         }
-      }, 'Target profit harian disimpan!');
+      }, `[${pairId}] Target profit harian disimpan!`);
       closeModal();
     };
   });
@@ -933,11 +1005,12 @@ function openTargetModal() {
 
 function openGuardModal() {
   if (!currentState) return;
+  const pairId = currentState.pairId || activePairId;
   const eq = currentState.config.equityGuard;
-  openModal('EQUITY GUARD (PROTEKSI MAX DD)', `
+  openModal(`EQUITY GUARD [${pairId}]`, `
     <form id="guard-form" class="modal-body">
       <label class="toggle-row">
-        <span>Aktifkan Equity Guard</span>
+        <span>Aktifkan Equity Guard (${pairId})</span>
         <input type="checkbox" name="enabled" ${eq.enabled ? 'checked' : ''} />
       </label>
       <div>
@@ -947,11 +1020,11 @@ function openGuardModal() {
       <div>
         <label class="field-label">AKSI SAAT DRAWDOWN TERCAPAI</label>
         <select class="select-dark" name="action">
-          <option value="CLOSE_AND_LOCK" ${eq.action === 'CLOSE_AND_LOCK' ? 'selected' : ''}>Tutup Semua Posisi &amp; Kunci EA (Paling Aman)</option>
-          <option value="HARD_LOCK_ONLY" ${eq.action === 'HARD_LOCK_ONLY' ? 'selected' : ''}>Hapus Pending &amp; Kunci EA (Tanpa Close Posisi)</option>
+          <option value="CLOSE_AND_LOCK" ${eq.action === 'CLOSE_AND_LOCK' ? 'selected' : ''}>Tutup Semua Posisi ${pairId} &amp; Kunci (Paling Aman)</option>
+          <option value="HARD_LOCK_ONLY" ${eq.action === 'HARD_LOCK_ONLY' ? 'selected' : ''}>Hapus Pending &amp; Kunci ${pairId} (Tanpa Close)</option>
         </select>
       </div>
-      <p class="helper-note">Pada modal 40.000 USC, Max DD <strong>25%</strong> berarti batas floating maksimal <strong>-10.000 USC</strong> untuk menjaga sisa 30.000 USC tetap utuh.</p>
+      <p class="helper-note">Proteksi drawdown dihitung terpisah per pair. Jika floating <strong>${pairId}</strong> melewati batas Max DD, hanya posisi <strong>${pairId}</strong> yang dikunci/ditutup.</p>
       <div class="modal-actions">
         <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
         <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN PROTEKSI</button>
@@ -968,7 +1041,7 @@ function openGuardModal() {
           maxDDPct: Number(f.get('maxDDPct')),
           action: String(f.get('action'))
         }
-      }, 'Pengaturan Equity Guard disimpan!');
+      }, `[${pairId}] Pengaturan Equity Guard disimpan!`);
       closeModal();
     };
   });
@@ -976,7 +1049,7 @@ function openGuardModal() {
 
 function openConnectModal() {
   const info = currentState?.connectionInfo || { serverUrl: window.location.origin, maskedApiKey: '****' };
-  openModal('KONEKSI MT5 MASTER EA', `
+  openModal('KONEKSI MT5 MASTER EA (MULTI-PAIR)', `
     <div class="modal-body">
       <div>
         <label class="field-label">URL UNTUK INPUT EA (InpServerUrl)</label>
@@ -987,11 +1060,11 @@ function openConnectModal() {
         <div class="code-block">${info.maskedApiKey}</div>
       </div>
       <div class="helper-note">
-        <strong>Checklist di MT5:</strong><br/>
+        <strong>Checklist Multi-Pair di MT5 (XAUUSD &amp; BTCUSD):</strong><br/>
         1. Buka <code>Tools &rarr; Options &rarr; Expert Advisors</code>.<br/>
         2. Centang <strong>Allow Algorithmic Trading</strong> &amp; <strong>Allow WebRequest for listed URL</strong>.<br/>
         3. Tambahkan URL <code>${info.serverUrl}</code> ke daftar.<br/>
-        4. Pasang <code>ZSX_MasterEA.ex5</code> ke chart <strong>XAUUSDT / XAUUSDc</strong>.
+        4. Pasang <code>ZSX_MasterEA.ex5</code> di chart <strong>XAUUSDm/c</strong> DAN boleh sekaligus di chart <strong>BTCUSDm/c</strong> memakai URL &amp; API Key yang sama — server otomatis memisahkan slot <strong>XAUUSD</strong> dan <strong>BTCUSD</strong>!
       </div>
       <button type="button" class="btn-cancel" id="m-cancel">TUTUP</button>
     </div>
@@ -1001,16 +1074,17 @@ function openConnectModal() {
 }
 
 function openCloseAllModal() {
+  const pairId = currentState?.pairId || activePairId;
   const tel = currentState?.telemetry;
   const openPos = tel ? (tel.openBuyCount + tel.openSellCount) : 0;
-  openModal('KONFIRMASI DARURAT • CLOSE ALL', `
+  openModal(`KONFIRMASI DARURAT • CLOSE ALL ${pairId}`, `
     <div class="modal-body">
       <p class="helper-note" style="border:1px solid rgba(239,68,68,0.45);color:#fecaca;">
-        Perintah ini akan <strong>menghapus semua pending order</strong>, <strong>menutup ${openPos} posisi aktif</strong> pada MT5 di harga market saat ini, dan mengunci System Core ke <strong>KUNCI PENUH</strong>.
+        Perintah ini akan <strong>menghapus semua pending order</strong>, <strong>menutup ${openPos} posisi aktif ${pairId}</strong> pada MT5 di harga market saat ini, dan mengunci System Core <strong>${pairId}</strong> ke <strong>KUNCI PENUH</strong> (pair lain tidak ikut ditutup).
       </p>
       <div class="modal-actions">
         <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
-        <button type="button" class="btn-danger-solid" id="m-confirm-close">YA, CLOSE ALL</button>
+        <button type="button" class="btn-danger-solid" id="m-confirm-close">YA, CLOSE ALL ${pairId}</button>
       </div>
     </div>
   `, (body) => {

@@ -4,8 +4,8 @@
 //| 01 EMA | 02 Grid Limit | 03 PSAR Trend | 04 Gilingan Recovery    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "3.70"
-#property description "Master EA 4-Modul Fokus (01 EMA, 02 Grid Limit, 03 PSAR Trend, 04 Gilingan Recovery RSI 3 [49/51] + Anti-Pucuk/Dasar + Cut Loss Reopen 5 Layer + Momentum Velocity Rider & Reversal Snap-TP)."
+#property version   "4.00"
+#property description "Master EA Multi-Pair (XAUUSD & BTCUSD) 4-Modul Fokus: 01 EMA, 02 Grid Limit, 03 PSAR Trend, 04 Gilingan Recovery + Momentum Rider."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -27,9 +27,10 @@ input int    InpHttpTimeoutMs   = 3000;                        // Timeout HTTP W
 
 //--- 2. Pengaturan Umum & Risiko (juga dipakai untuk Strategy Tester)
 input group "=== 2. PENGATURAN UMUM & PROTEKSI ==="
-input long                  InpMagicNumber        = 202607;               // Magic Number EA
+input long                  InpMagicNumber        = 202607;               // Magic Number EA (otomatis terpisah per Symbol)
 input ENUM_ZSX_MODULE       InpInitialModule      = MOD_GRID_LIMIT;       // Modul Awal
-input double                InpMaxSpreadPoints    = 400.0;                // Max Spread Global (points - Exness 3 digit: 400)
+input bool                  InpAutoBtcPreset      = true;                 // Auto-Preset BTCUSD (1p=1 USD) saat offline/Tester
+input double                InpMaxSpreadPoints    = 400.0;                // Max Spread Global (XAU: 400 | BTC otomatis 6000)
 input int                   InpSlippagePoints     = 30;                   // Max Slippage (points)
 input bool                  InpDailyTargetEnabled = true;                 // Aktifkan Target Profit Harian (Auto Close All)
 input double                InpDailyTargetUSC     = 1000.0;               // Target Profit Harian (USC)
@@ -262,6 +263,45 @@ void LoadDefaultConfigFromInputs()
    g_cfg.gilingRec.velocityPips10s      = InpGrVelPips10s;
    g_cfg.gilingRec.reversalSnapPips     = InpGrRevSnapPips;
 
+   // Pengaman otomatis saat dipasang di chart BTCUSD (Strategy Tester / sebelum sync Web Dashboard):
+   // Skala 1 Pip BTC = 1.00 USD agar tidak memakai jarak Gold 0.55 USD atau max spread 400 pts!
+   if(InpAutoBtcPreset && ZSX_IsBtcSymbol(_Symbol))
+   {
+      g_cfg.targetModule              = MOD_GILINGAN_RECOVERY;
+      g_cfg.maxSpreadPoints           = 6000.0;
+
+      g_cfg.ema.baseLot               = 0.01;
+      g_cfg.ema.timeframeMinutes      = 5;
+      g_cfg.ema.tpPips                = 50.0;
+      g_cfg.ema.layer3TpPips          = 120.0;
+      g_cfg.ema.layerStepPips         = 120.0;
+      g_cfg.ema.maxOpenPerSide        = 8;
+
+      g_cfg.gridLimit.baseLot         = 0.01;
+      g_cfg.gridLimit.gridStepUSD     = 100.0;
+      g_cfg.gridLimit.takeProfitUSD   = 100.0;
+      g_cfg.gridLimit.stopLossUSD     = 2500.0;
+      g_cfg.gridLimit.pendingLevels   = 5;
+      g_cfg.gridLimit.maxOpenPerSide  = 12;
+
+      g_cfg.psarTrend.baseLot         = 0.01;
+      g_cfg.psarTrend.psarBufferPips  = 30.0;
+      g_cfg.psarTrend.tpPips          = 300.0;
+      g_cfg.psarTrend.slPips          = 200.0;
+      g_cfg.psarTrend.beTriggerPips   = 80.0;
+
+      g_cfg.gilingRec.baseLot             = 0.01;
+      g_cfg.gilingRec.layerStepUSD        = 60.0;
+      g_cfg.gilingRec.cutLossStepUSD      = 120.0;
+      g_cfg.gilingRec.recoveryTriggerPips = 60.0;
+      g_cfg.gilingRec.tpPips              = 120.0;
+      g_cfg.gilingRec.slPlusLockPips      = 25.0;
+      g_cfg.gilingRec.slPlusTrailPips     = 45.0;
+      g_cfg.gilingRec.recoveryStepUSD     = 120.0;
+      g_cfg.gilingRec.velocityPips10s     = 45.0;
+      g_cfg.gilingRec.reversalSnapPips    = 30.0;
+   }
+
    g_cfg.pendingCommandId   = 0;
    g_cfg.pendingCommandType = "";
 }
@@ -395,8 +435,9 @@ void CleanupLegacyChartObjects()
 //+------------------------------------------------------------------+
 int OnInit()
 {
+   int devPts = ZSX_IsBtcSymbol(_Symbol) ? MathMax(InpSlippagePoints, 300) : InpSlippagePoints;
    g_trade.SetExpertMagicNumber(InpMagicNumber);
-   g_trade.SetDeviationInPoints(InpSlippagePoints);
+   g_trade.SetDeviationInPoints(devPts);
    g_trade.SetTypeFillingBySymbol(_Symbol);
 
    LoadDefaultConfigFromInputs();
@@ -409,7 +450,7 @@ int OnInit()
    g_gvTargetDayKey  = gvPrefix + "_TGTDAY";
    g_gvTargetValKey  = gvPrefix + "_TGTVAL";
 
-   // Pulihkan modul terakhir (fallback ke InpInitialModule jika sebelumnya di modul yang sudah dihapus)
+   // Pulihkan modul terakhir (fallback ke g_cfg.targetModule jika belum tersimpan / modul lama dihapus)
    if(!MQLInfoInteger(MQL_TESTER) && GlobalVariableCheck(g_gvModuleKey))
    {
       int savedMod = (int)GlobalVariableGet(g_gvModuleKey);
@@ -423,14 +464,13 @@ int OnInit()
       }
       else
       {
-         g_activeModule     = InpInitialModule;
-         g_cfg.targetModule = InpInitialModule;
+         g_activeModule = g_cfg.targetModule;
          GlobalVariableSet(g_gvModuleKey, (double)g_activeModule);
       }
    }
    else
    {
-      g_activeModule = InpInitialModule;
+      g_activeModule = g_cfg.targetModule;
    }
 
    // Pulihkan latch target harian jika MT5 restart di hari yang sama
@@ -467,8 +507,8 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v3.70 (4 Modul Fokus) aktif pada %s | Modul: %s | Magic: %I64d",
-               _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
+   PrintFormat("[ZS-X] Master EA v4.00 (Multi-Pair) aktif pada %s (1p=%.2f) | Modul: %s | Magic: %I64d",
+               _Symbol, ZSX_PipSize(_Symbol), ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
 

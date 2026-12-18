@@ -168,13 +168,21 @@ const server = http.createServer(async (req, res) => {
   const method = req.method.toUpperCase();
 
   try {
-    // 1. Health check
+    // 1. Health check (multi-pair summary + backward-compat eaOnline)
     if (method === 'GET' && pathname === '/api/health') {
-      const pub = store.getPublicState();
-      return sendJson(res, 200, { ok: true, eaOnline: pub.eaOnline, eaLastSeenSec: pub.eaLastSeenSec });
+      const pairParam = parsedUrl.searchParams.get('pair');
+      const pairs = store.getPairsSummary();
+      const pub = store.getPublicState(pairParam || 'XAUUSD');
+      const anyOnline = pairs.some((p) => p.online);
+      return sendJson(res, 200, {
+        ok: true,
+        eaOnline: pairParam ? pub.eaOnline : anyOnline,
+        eaLastSeenSec: pub.eaLastSeenSec,
+        pairs: pairs.map((p) => ({ id: p.id, symbol: p.symbol, online: p.online, lastSeenSec: p.lastSeenSec }))
+      });
     }
 
-    // 2. EA MT5 Sync Endpoint (X-API-Key auth)
+    // 2. EA MT5 Sync Endpoint (X-API-Key auth, auto-routing berdasarkan symbol XAUUSD / BTCUSD)
     if (method === 'POST' && pathname === '/api/ea/sync') {
       const incomingKey = req.headers['x-api-key'] || '';
       if (!safeEqual(incomingKey, EA_API_KEY)) {
@@ -208,17 +216,19 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { authenticated: isDashboardAuthed(req) });
     }
 
-    // 6. Dashboard Protected Endpoints
+    // 6. Dashboard Protected Endpoints (mendukung ?pair=XAUUSD | ?pair=BTCUSD)
     if (pathname.startsWith('/api/')) {
       if (!isDashboardAuthed(req)) {
         return sendJson(res, 401, { ok: false, error: 'Silakan login terlebih dahulu.' });
       }
 
+      const queryPair = parsedUrl.searchParams.get('pair');
+
       if (method === 'GET' && pathname === '/api/state') {
         const host = req.headers.host || `127.0.0.1:${PORT}`;
         const proto = req.headers['x-forwarded-proto'] || 'http';
         return sendJson(res, 200, {
-          ...store.getPublicState(),
+          ...store.getPublicState(queryPair || 'XAUUSD'),
           connectionInfo: {
             serverUrl: `${proto}://${host}`,
             maskedApiKey: maskKey(EA_API_KEY)
@@ -228,13 +238,15 @@ const server = http.createServer(async (req, res) => {
 
       if (method === 'PATCH' && pathname === '/api/config') {
         const patch = await readJsonBody(req);
-        const updated = store.updateConfig(patch);
+        const pairId = queryPair || patch.pairId || 'XAUUSD';
+        const updated = store.updateConfig(pairId, patch);
         return sendJson(res, 200, { ok: true, ...updated });
       }
 
       if (method === 'POST' && pathname === '/api/command') {
         const body = await readJsonBody(req);
-        const updated = store.queueCommand(body.type);
+        const pairId = queryPair || body.pairId || 'XAUUSD';
+        const updated = store.queueCommand(pairId, body.type);
         return sendJson(res, 200, { ok: true, ...updated });
       }
 

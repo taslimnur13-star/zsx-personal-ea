@@ -1125,3 +1125,124 @@ html, body {
   letter-spacing: 0.08em;
   cursor: pointer;
 }
+
+/* Multi-Pair Switcher (XAUUSD / BTCUSD) */
+.pair-switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.pair-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 11px 13px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 0.18s, background 0.18s, transform 0.12s, box-shadow 0.18s;
+}
+
+.pair-tab:hover {
+  border-color: var(--border-hover);
+  background: var(--bg-card-elev);
+}
+
+.pair-tab:active {
+  transform: scale(0.985);
+}
+
+.pair-tab.active.gold {
+  border-color: rgba(234, 179, 8, 0.65);
+  background: linear-gradient(155deg, rgba(234, 179, 8, 0.14) 0%, rgba(12, 16, 23, 0.96) 72%);
+  box-shadow: 0 0 18px rgba(234, 179, 8, 0.14);
+  color: var(--text-main);
+}
+
+.pair-tab.active.btc {
+  border-color: rgba(249, 115, 22, 0.72);
+  background: linear-gradient(155deg, rgba(249, 115, 22, 0.16) 0%, rgba(12, 16, 23, 0.96) 72%);
+  box-shadow: 0 0 18px rgba(249, 115, 22, 0.16);
+  color: var(--text-main);
+}
+
+.pair-tab-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.pair-tab-name {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-main);
+}
+
+.pair-tab-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+
+.pair-tab-status.online {
+  color: var(--emerald);
+}
+
+.pair-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.pair-tab-status.online .pair-tab-dot {
+  background: var(--emerald);
+  box-shadow: 0 0 7px var(--emerald);
+}
+
+.pair-tab-sub {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pair-tab-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  margin-top: 2px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.pair-tab-pl.positive { color: var(--emerald); }
+.pair-tab-pl.negative { color: var(--red); }
+
+.pair-scale-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(34, 211, 238, 0.12);
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  color: var(--cyan);
+}
+
