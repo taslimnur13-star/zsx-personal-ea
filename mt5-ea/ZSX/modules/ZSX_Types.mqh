@@ -1,15 +1,15 @@
 //+------------------------------------------------------------------+
 //|                                                    ZSX_Types.mqh |
-//|           ZS-X Personal MT5 Master EA v5.00 - Shared Types       |
-//|              Single-Engine Focus: GILINGAN RECOVERY              |
+//|           ZS-X Personal MT5 Master EA v5.10 - Shared Types       |
+//|         Pure Baseline: GILINGAN RECOVERY (17 Core Params)        |
 //+------------------------------------------------------------------+
 #ifndef __ZSX_TYPES_MQH__
 #define __ZSX_TYPES_MQH__
 
-// Nilai integer 11 dipertahankan agar kompatibel 100% dengan state lama
+// Nilai integer 11 dipertahankan agar kompatibel dengan state lama
 enum ENUM_ZSX_MODULE
 {
-   MOD_GILINGAN_RECOVERY = 11  // Fokus Tunggal: ZS-X Gilingan Recovery (8 Pengaman + Anti-MC)
+   MOD_GILINGAN_RECOVERY = 11  // Fokus Tunggal: ZS-X Gilingan Recovery (Mode Awal Murni)
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -26,8 +26,7 @@ enum ENUM_ZSX_STATE
    STATE_STANDBY         = 4,
    STATE_TARGET_HIT      = 5,
    STATE_SCHEDULE_PAUSE  = 6,
-   STATE_EQUITY_GUARD    = 7,
-   STATE_DAILY_LOSS      = 8
+   STATE_EQUITY_GUARD    = 7
 };
 
 enum ENUM_ZSX_GUARD_ACTION
@@ -36,50 +35,27 @@ enum ENUM_ZSX_GUARD_ACTION
    GUARD_HARD_LOCK_ONLY = 1  // Hapus pending & kunci tanpa close posisi
 };
 
-// Engine Utama: Gilingan Recovery (RSI + Layer Menggiling + Cut Loss Reopen + 8 Lapis Pengaman Anti-MC)
+// Engine Utama Mode Awal Murni (17 Parameter Inti):
+// RSI 3 [49/51] + Layer 0.55 USD + Cut Loss Langsung Reopen Lot Sama + Recovery dulu baru muncul TP & SL+ Trailing
 struct ZSXGilingRecParams
 {
-   double baseLot;             // Lot awal layer 1 (default 0.02 XAU / 0.01 BTC)
-   int    timeframeMinutes;    // Timeframe evaluasi RSI: 1=M1, 5=M5, 15=M15, dst.
+   double baseLot;             // Lot awal normal Layer 1 (default 0.02 XAU / 0.01 BTC)
+   int    timeframeMinutes;    // Timeframe RSI (default 1 = M1, bisa M5/M15)
    int    rsiPeriod;           // Periode RSI (default 3)
-   double rsiBuyLevel;         // Entry BUY saat RSI >= nilai ini (default 51.0)
-   double rsiSellLevel;        // Entry SELL saat RSI <= nilai ini (default 49.0)
-   double layerStepUSD;        // Jarak tambah layer (XAU 0.55 USD | BTC 60.0 USD)
-   double lotMultiplier;       // Pengali lot antar layer (1.0 = lot sama; >1.0 = martingale)
-   int    maxLayers;           // Maksimal layer menggiling sebelum Cut Loss (default 5)
-   double maxLot;              // Batas aman maksimal lot per tiket (termasuk lot reopen!)
-   double cutLossStepUSD;      // Cut Loss jarak setelah maxLayers tercapai (USD, 0 = OFF)
-   double cutLossMoney;        // Cut Loss uang jika total floating sisi <= -X (0 = OFF)
-   bool   reopenSameTotalLot;  // ON = Reopen lot = JUMLAH total lot layer Cut Loss | OFF = lot layer terakhir
-   double recoveryTriggerPips; // Jarak profit di atas BEP+Hutang agar TP & SL+ muncul (pips)
-   double tpPips;              // Target TP bersih di atas BEP Recovery (pips, 0 = full trail SL+)
-   double slPlusLockPips;      // Kunci SL+ minimal di atas BEP Recovery saat recovery lulus (pips)
-   double slPlusTrailPips;     // Jarak trailing SL+ mengikuti harga (pips, 0 = OFF)
-   int    cooldownSec;         // Jeda detik setelah tutup profit
-   bool   useRecoveryEmaFilter;// ON = Pengaman #1: Filter tren EMA khusus saat recovery
-   int    recoveryEmaPeriod;   // Periode EMA khusus filter recovery (default 21)
-   bool   useRecoveryStep;     // ON = Pengaman #2: Jarak layer otomatis melebar saat recovery
-   double recoveryStepUSD;     // Jarak layer khusus fase recovery (USD)
-   bool   useRsiZoneCap;       // ON = Pengaman #3: Batas jenuh Anti-Pucuk / Anti-Dasar
-   double rsiBuyMax;           // Batas atas BUY Anti-Pucuk (default 85.0)
-   double rsiSellMin;          // Batas bawah SELL Anti-Dasar (default 15.0)
-   double basketTpMoney;       // Opsional Basket TP Uang di atas hutang (0 = OFF)
-   bool   useMomentumRide;     // ON = Booster #4: Tahan TP saat candle ngebut -> Snap-TP saat balik
-   double velocityPips10s;     // Ambang kecepatan candle ngebut (pips per 10 detik)
-   double reversalSnapPips;    // Jarak pantulan balik dari puncak untuk Snap-TP instan (pips)
-   bool   usePartialRecLock;   // ON = Pengaman #5: Kunci SL+ & Trailing begitu profit >= X% hutang
-   double partialRecTriggerPct;// Persentase hutang untuk mulai Kunci Cicil SL+ (default 50.0%)
-   double partialRecLockPct;   // Persentase minimal hutang yang dikunci SL+ saat cicil (default 35.0%)
-   bool   useRecoveryLayerCap; // ON = Pengaman #6: Batasi Max Layer recovery + auto-kecilkan lot saat cicil
-   int    maxRecoveryLayers;   // Maksimal layer khusus fase recovery (default 2 layer)
-   bool   useAntiPingPong;     // ON = Pengaman #7: Jeda wajib stlh Cut Loss + Pause badai ping-pong
-   int    cutLossCooldownSec;  // Jeda detik wajib setelah Cut Loss sebelum reopen (default 90 dtk)
-   int    maxConsecCutLoss;    // Maksimal Cut Loss beruntun sebelum Pause panjang (default 2 kali)
-   int    whipsawPauseMin;     // Durasi Pause panjang saat badai ping-pong (menit, default 15 mnt)
-   bool   usePipsPartialLock;  // ON = Pengaman #8A: Cicil SL+ berbasis pips pasti saat recovery (anti MFE hangus!)
-   double pipsPartialTrigger;  // Trigger profit pips di atas BEP posisi saat recovery (XAU 15p | BTC 120p)
-   bool   useDebtResetGuard;   // ON = Pengaman #8B: Stop Balas Dendam (reset hutang & kembali ke baseLot)
-   int    maxRecoveryCutCycles;// Maksimal total Cut Loss dlm 1 siklus hutang sebelum reset (default 4 kali)
+   double rsiBuyLevel;         // Level RSI BUY (default 51.0 -> RSI >= 51 BUY)
+   double rsiSellLevel;        // Level RSI SELL (default 49.0 -> RSI <= 49 SELL)
+   double layerStepUSD;        // Jarak antar layer (XAU 0.55 USD | BTC 60.0 USD)
+   double lotMultiplier;       // Pengali lot layer (1.0 = Lot Tetap rata, >1.0 = Martingale)
+   int    maxLayers;           // Maksimal layer menggiling sebelum zona Cut Loss (default 5)
+   double maxLot;              // Batas aman maksimal lot per entry (termasuk lot ulang Cut Loss)
+   double cutLossStepUSD;      // Cut Loss otomatis jika sudah Max Layer & lawan arah X USD (0 = OFF)
+   double cutLossMoney;        // Cut Loss otomatis jika floating sisi <= -X uang akun (0 = OFF)
+   bool   reopenSameTotalLot;  // ON = Reopen pakai TOTAL lot yg di-cut loss | OFF = pakai lot layer terakhir
+   double recoveryTriggerPips; // Pemicu muncul TP & SL+ di atas BEP+Hutang (pips)
+   double tpPips;              // Target TP bersih di atas BEP Recovery (pips, 0 = Full Trail SL+)
+   double slPlusLockPips;      // Kunci SL+ minimal di atas BEP Recovery (pips)
+   double slPlusTrailPips;     // Jarak Trailing SL+ mengikuti harga (pips, 0 = OFF)
+   int    cooldownSec;         // Jeda detik setelah tutup profit (setelah Cut Loss langsung reopen instan!)
 };
 
 struct ZSXScheduleConfig
@@ -103,9 +79,6 @@ struct ZSXRemoteConfig
    bool                  equityGuardEnabled;
    double                equityGuardMaxDDPct;
    ENUM_ZSX_GUARD_ACTION equityGuardAction;
-   bool                  dailyLossEnabled;     // ON = Batas Rugi Harian (Realized + Floating) -> Auto Close All & Stop Besok
-   double                dailyLossPct;         // Persentase maksimal rugi harian dari saldo awal hari (default 8.0%)
-   bool                  usePeakEquityDD;      // ON = Equity Guard hitung DD dari Puncak Equity pair (tangkap Realized Loss!)
    ZSXScheduleConfig     schedule;
    ZSXGilingRecParams    gilingRec;
    long                  pendingCommandId;
@@ -167,7 +140,6 @@ string StateToId(ENUM_ZSX_STATE st)
       case STATE_TARGET_HIT:     return "TARGET_HIT";
       case STATE_SCHEDULE_PAUSE: return "SCHEDULE_PAUSE";
       case STATE_EQUITY_GUARD:   return "EQUITY_GUARD";
-      case STATE_DAILY_LOSS:     return "DAILY_LOSS";
    }
    return "UNKNOWN";
 }
@@ -183,7 +155,6 @@ string StateToLabel(ENUM_ZSX_STATE st)
       case STATE_TARGET_HIT:     return "TARGET HARIAN TERCAPAI (CLOSE ALL)";
       case STATE_SCHEDULE_PAUSE: return "DI LUAR JADWAL";
       case STATE_EQUITY_GUARD:   return "EQUITY GUARD AKTIF";
-      case STATE_DAILY_LOSS:     return "BATAS RUGI HARIAN TERCAPAI (STOP BESOK)";
    }
    return "UNKNOWN";
 }

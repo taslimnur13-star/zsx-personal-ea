@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //|                                                  ZSX_ApiSync.mqh |
 //|           HTTP WebRequest Sync Client for ZS-X Web Dashboard     |
-//|              v5.00 Single-Engine: GILINGAN RECOVERY              |
+//|         v5.10 Pure Baseline: GILINGAN RECOVERY (17 Params)       |
 //+------------------------------------------------------------------+
 #ifndef __ZSX_APISYNC_MQH__
 #define __ZSX_APISYNC_MQH__
@@ -74,7 +74,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       cfg.dailyTargetUSC     = ZSX_JsonGetDouble(dailyObj, "targetUSC", cfg.dailyTargetUSC);
    }
 
-   // Equity Guard + Daily Loss Limit + Peak-Equity DD
+   // Equity Guard
    string guardObj = ZSX_JsonGetObject(cfgObj, "equityGuard");
    if(guardObj != "")
    {
@@ -83,9 +83,6 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       string actionStr        = ZSX_JsonGetString(guardObj, "action", "");
       if(actionStr == "HARD_LOCK_ONLY")      cfg.equityGuardAction = GUARD_HARD_LOCK_ONLY;
       else if(actionStr == "CLOSE_AND_LOCK") cfg.equityGuardAction = GUARD_CLOSE_AND_LOCK;
-      cfg.dailyLossEnabled    = ZSX_JsonGetBool(guardObj, "dailyLossEnabled", cfg.dailyLossEnabled);
-      cfg.dailyLossPct        = ZSX_JsonGetDouble(guardObj, "dailyLossPct", cfg.dailyLossPct);
-      cfg.usePeakEquityDD     = ZSX_JsonGetBool(guardObj, "usePeakEquityDD", cfg.usePeakEquityDD);
    }
 
    // Schedule
@@ -100,54 +97,30 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(endStr != "")   ZSX_ParseHHMM(endStr, cfg.schedule.endHour, cfg.schedule.endMinute);
    }
 
-   // Engine Tunggal: Gilingan Recovery (41 parameter)
+   // Engine Tunggal Mode Awal Murni: Gilingan Recovery (17 parameter inti)
    string paramsObj = ZSX_JsonGetObject(cfgObj, "params");
    if(paramsObj != "")
    {
       string grObj = ZSX_JsonGetObject(paramsObj, "MOD_GILINGAN_RECOVERY");
       if(grObj != "")
       {
-         cfg.gilingRec.baseLot              = ZSX_JsonGetDouble(grObj, "baseLot", cfg.gilingRec.baseLot);
-         cfg.gilingRec.timeframeMinutes     = ZSX_JsonGetInt(grObj, "timeframeMinutes", cfg.gilingRec.timeframeMinutes);
-         cfg.gilingRec.rsiPeriod            = ZSX_JsonGetInt(grObj, "rsiPeriod", cfg.gilingRec.rsiPeriod);
-         cfg.gilingRec.rsiBuyLevel          = ZSX_JsonGetDouble(grObj, "rsiBuyLevel", cfg.gilingRec.rsiBuyLevel);
-         cfg.gilingRec.rsiSellLevel         = ZSX_JsonGetDouble(grObj, "rsiSellLevel", cfg.gilingRec.rsiSellLevel);
-         cfg.gilingRec.layerStepUSD         = ZSX_JsonGetDouble(grObj, "layerStepUSD", cfg.gilingRec.layerStepUSD);
-         cfg.gilingRec.lotMultiplier        = ZSX_JsonGetDouble(grObj, "lotMultiplier", cfg.gilingRec.lotMultiplier);
-         cfg.gilingRec.maxLayers            = ZSX_JsonGetInt(grObj, "maxLayers", cfg.gilingRec.maxLayers);
-         cfg.gilingRec.maxLot               = ZSX_JsonGetDouble(grObj, "maxLot", cfg.gilingRec.maxLot);
-         cfg.gilingRec.cutLossStepUSD       = ZSX_JsonGetDouble(grObj, "cutLossStepUSD", cfg.gilingRec.cutLossStepUSD);
-         cfg.gilingRec.cutLossMoney         = ZSX_JsonGetDouble(grObj, "cutLossMoney", cfg.gilingRec.cutLossMoney);
-         cfg.gilingRec.reopenSameTotalLot   = ZSX_JsonGetBool(grObj, "reopenSameTotalLot", cfg.gilingRec.reopenSameTotalLot);
-         cfg.gilingRec.recoveryTriggerPips  = ZSX_JsonGetDouble(grObj, "recoveryTriggerPips", cfg.gilingRec.recoveryTriggerPips);
-         cfg.gilingRec.tpPips               = ZSX_JsonGetDouble(grObj, "tpPips", cfg.gilingRec.tpPips);
-         cfg.gilingRec.slPlusLockPips       = ZSX_JsonGetDouble(grObj, "slPlusLockPips", cfg.gilingRec.slPlusLockPips);
-         cfg.gilingRec.slPlusTrailPips      = ZSX_JsonGetDouble(grObj, "slPlusTrailPips", cfg.gilingRec.slPlusTrailPips);
-         cfg.gilingRec.cooldownSec          = ZSX_JsonGetInt(grObj, "cooldownSec", cfg.gilingRec.cooldownSec);
-         cfg.gilingRec.useRecoveryEmaFilter = ZSX_JsonGetBool(grObj, "useRecoveryEmaFilter", cfg.gilingRec.useRecoveryEmaFilter);
-         cfg.gilingRec.recoveryEmaPeriod    = ZSX_JsonGetInt(grObj, "recoveryEmaPeriod", cfg.gilingRec.recoveryEmaPeriod);
-         cfg.gilingRec.useRecoveryStep      = ZSX_JsonGetBool(grObj, "useRecoveryStep", cfg.gilingRec.useRecoveryStep);
-         cfg.gilingRec.recoveryStepUSD      = ZSX_JsonGetDouble(grObj, "recoveryStepUSD", cfg.gilingRec.recoveryStepUSD);
-         cfg.gilingRec.useRsiZoneCap        = ZSX_JsonGetBool(grObj, "useRsiZoneCap", cfg.gilingRec.useRsiZoneCap);
-         cfg.gilingRec.rsiBuyMax            = ZSX_JsonGetDouble(grObj, "rsiBuyMax", cfg.gilingRec.rsiBuyMax);
-         cfg.gilingRec.rsiSellMin           = ZSX_JsonGetDouble(grObj, "rsiSellMin", cfg.gilingRec.rsiSellMin);
-         cfg.gilingRec.basketTpMoney        = ZSX_JsonGetDouble(grObj, "basketTpMoney", cfg.gilingRec.basketTpMoney);
-         cfg.gilingRec.useMomentumRide      = ZSX_JsonGetBool(grObj, "useMomentumRide", cfg.gilingRec.useMomentumRide);
-         cfg.gilingRec.velocityPips10s      = ZSX_JsonGetDouble(grObj, "velocityPips10s", cfg.gilingRec.velocityPips10s);
-         cfg.gilingRec.reversalSnapPips     = ZSX_JsonGetDouble(grObj, "reversalSnapPips", cfg.gilingRec.reversalSnapPips);
-         cfg.gilingRec.usePartialRecLock    = ZSX_JsonGetBool(grObj, "usePartialRecLock", cfg.gilingRec.usePartialRecLock);
-         cfg.gilingRec.partialRecTriggerPct = ZSX_JsonGetDouble(grObj, "partialRecTriggerPct", cfg.gilingRec.partialRecTriggerPct);
-         cfg.gilingRec.partialRecLockPct    = ZSX_JsonGetDouble(grObj, "partialRecLockPct", cfg.gilingRec.partialRecLockPct);
-         cfg.gilingRec.useRecoveryLayerCap  = ZSX_JsonGetBool(grObj, "useRecoveryLayerCap", cfg.gilingRec.useRecoveryLayerCap);
-         cfg.gilingRec.maxRecoveryLayers    = ZSX_JsonGetInt(grObj, "maxRecoveryLayers", cfg.gilingRec.maxRecoveryLayers);
-         cfg.gilingRec.useAntiPingPong      = ZSX_JsonGetBool(grObj, "useAntiPingPong", cfg.gilingRec.useAntiPingPong);
-         cfg.gilingRec.cutLossCooldownSec   = ZSX_JsonGetInt(grObj, "cutLossCooldownSec", cfg.gilingRec.cutLossCooldownSec);
-         cfg.gilingRec.maxConsecCutLoss     = ZSX_JsonGetInt(grObj, "maxConsecCutLoss", cfg.gilingRec.maxConsecCutLoss);
-         cfg.gilingRec.whipsawPauseMin      = ZSX_JsonGetInt(grObj, "whipsawPauseMin", cfg.gilingRec.whipsawPauseMin);
-         cfg.gilingRec.usePipsPartialLock   = ZSX_JsonGetBool(grObj, "usePipsPartialLock", cfg.gilingRec.usePipsPartialLock);
-         cfg.gilingRec.pipsPartialTrigger   = ZSX_JsonGetDouble(grObj, "pipsPartialTrigger", cfg.gilingRec.pipsPartialTrigger);
-         cfg.gilingRec.useDebtResetGuard    = ZSX_JsonGetBool(grObj, "useDebtResetGuard", cfg.gilingRec.useDebtResetGuard);
-         cfg.gilingRec.maxRecoveryCutCycles = ZSX_JsonGetInt(grObj, "maxRecoveryCutCycles", cfg.gilingRec.maxRecoveryCutCycles);
+         cfg.gilingRec.baseLot             = ZSX_JsonGetDouble(grObj, "baseLot", cfg.gilingRec.baseLot);
+         cfg.gilingRec.timeframeMinutes    = ZSX_JsonGetInt(grObj, "timeframeMinutes", cfg.gilingRec.timeframeMinutes);
+         cfg.gilingRec.rsiPeriod           = ZSX_JsonGetInt(grObj, "rsiPeriod", cfg.gilingRec.rsiPeriod);
+         cfg.gilingRec.rsiBuyLevel         = ZSX_JsonGetDouble(grObj, "rsiBuyLevel", cfg.gilingRec.rsiBuyLevel);
+         cfg.gilingRec.rsiSellLevel        = ZSX_JsonGetDouble(grObj, "rsiSellLevel", cfg.gilingRec.rsiSellLevel);
+         cfg.gilingRec.layerStepUSD        = ZSX_JsonGetDouble(grObj, "layerStepUSD", cfg.gilingRec.layerStepUSD);
+         cfg.gilingRec.lotMultiplier       = ZSX_JsonGetDouble(grObj, "lotMultiplier", cfg.gilingRec.lotMultiplier);
+         cfg.gilingRec.maxLayers           = ZSX_JsonGetInt(grObj, "maxLayers", cfg.gilingRec.maxLayers);
+         cfg.gilingRec.maxLot              = ZSX_JsonGetDouble(grObj, "maxLot", cfg.gilingRec.maxLot);
+         cfg.gilingRec.cutLossStepUSD      = ZSX_JsonGetDouble(grObj, "cutLossStepUSD", cfg.gilingRec.cutLossStepUSD);
+         cfg.gilingRec.cutLossMoney        = ZSX_JsonGetDouble(grObj, "cutLossMoney", cfg.gilingRec.cutLossMoney);
+         cfg.gilingRec.reopenSameTotalLot  = ZSX_JsonGetBool(grObj, "reopenSameTotalLot", cfg.gilingRec.reopenSameTotalLot);
+         cfg.gilingRec.recoveryTriggerPips = ZSX_JsonGetDouble(grObj, "recoveryTriggerPips", cfg.gilingRec.recoveryTriggerPips);
+         cfg.gilingRec.tpPips              = ZSX_JsonGetDouble(grObj, "tpPips", cfg.gilingRec.tpPips);
+         cfg.gilingRec.slPlusLockPips      = ZSX_JsonGetDouble(grObj, "slPlusLockPips", cfg.gilingRec.slPlusLockPips);
+         cfg.gilingRec.slPlusTrailPips     = ZSX_JsonGetDouble(grObj, "slPlusTrailPips", cfg.gilingRec.slPlusTrailPips);
+         cfg.gilingRec.cooldownSec         = ZSX_JsonGetInt(grObj, "cooldownSec", cfg.gilingRec.cooldownSec);
       }
    }
 
