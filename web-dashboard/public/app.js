@@ -320,7 +320,7 @@ function renderDashboard(data) {
   toggleBtn.setAttribute('aria-checked', String(cfg.power));
 
   coreCard.classList.remove('online', 'safe-mode', 'locked-mode');
-  if (guardTriggered || (!cfg.power && cfg.stopMode === 'HARD_LOCK')) {
+  if (guardTriggered || tel?.state === 'DAILY_LOSS' || (!cfg.power && cfg.stopMode === 'HARD_LOCK')) {
     coreCard.classList.add('locked-mode');
   } else if (!cfg.power || tel?.state === 'TARGET_HIT' || tel?.state === 'SCHEDULE_PAUSE' || tel?.state === 'SAFE_STOP') {
     coreCard.classList.add('safe-mode');
@@ -331,6 +331,9 @@ function renderDashboard(data) {
   if (guardTriggered) {
     $('core-status-title').textContent = 'LOCKED (GUARD)';
     $('core-status-sub').textContent = tel?.stateReason || 'Equity Guard aktif';
+  } else if (tel?.state === 'DAILY_LOSS') {
+    $('core-status-title').textContent = 'BATAS RUGI HARIAN';
+    $('core-status-sub').textContent = tel.stateReason || 'Auto Close All & Stop sampai besok';
   } else if (!cfg.power) {
     $('core-status-title').textContent = cfg.stopMode === 'HARD_LOCK' ? 'KUNCI PENUH' : 'MODE AMAN';
     $('core-status-sub').textContent = cfg.stopMode === 'HARD_LOCK'
@@ -359,8 +362,14 @@ function renderDashboard(data) {
     ? `AKTIF • ${fmtNum(cfg.dailyTarget.targetUSC, 0)} ${currency} / HARI`
     : 'NONAKTIF';
 
-  $('guard-summary').textContent = cfg.equityGuard.enabled
-    ? `AKTIF • MAX ${cfg.equityGuard.maxDDPct}% (${cfg.equityGuard.action === 'CLOSE_AND_LOCK' ? 'CLOSE & LOCK' : 'LOCK SAJA'})`
+  const ddTxt = cfg.equityGuard.enabled
+    ? `DD ${cfg.equityGuard.maxDDPct}% (${cfg.equityGuard.usePeakEquityDD ? 'PeakEq' : 'Float'})`
+    : 'DD OFF';
+  const dlTxt = cfg.equityGuard.dailyLossEnabled
+    ? `Rugi/Hari -${cfg.equityGuard.dailyLossPct}%`
+    : 'Rugi/Hari OFF';
+  $('guard-summary').textContent = (cfg.equityGuard.enabled || cfg.equityGuard.dailyLossEnabled)
+    ? `AKTIF • ${ddTxt} • ${dlTxt}`
     : 'NONAKTIF (TIDAK DISARANKAN)';
 
   // 7. Activity Log
@@ -751,6 +760,14 @@ function openTuneModal() {
             <input type="number" step="1" min="1" max="240" class="input-dark" name="whipsawPauseMin" value="${gr.whipsawPauseMin}" required />
           </div>
           <div>
+            <label class="field-label">CICIL PIPS PASTI RECOVERY (PIPS)</label>
+            <input type="number" step="any" min="1" max="10000" class="input-dark" name="pipsPartialTrigger" value="${gr.pipsPartialTrigger}" required />
+          </div>
+          <div>
+            <label class="field-label">MAX CUT LOSS -&gt; RESET HUTANG (KALI)</label>
+            <input type="number" step="1" min="1" max="20" class="input-dark" name="maxRecoveryCutCycles" value="${gr.maxRecoveryCutCycles}" required />
+          </div>
+          <div>
             <label class="field-label">JEDA SETELAH PROFIT (DTK)</label>
             <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${gr.cooldownSec}" required />
           </div>
@@ -791,9 +808,17 @@ function openTuneModal() {
           <span>Pengaman #7 — Anti-Ping-Pong (Jeda ${gr.cutLossCooldownSec} dtk stlh Cut Loss + ${gr.maxConsecCutLoss}x Cut Beruntun &rarr; Pause ${gr.whipsawPauseMin} mnt!)</span>
           <input type="checkbox" name="useAntiPingPong" ${gr.useAntiPingPong ? 'checked' : ''} />
         </label>
+        <label class="toggle-row">
+          <span>Pengaman #8A — Cicil SL+ Pips Pasti Saat Recovery (Profit &ge; +${gr.pipsPartialTrigger}p &rarr; Kunci SL+ &amp; Trail, Anti MFE Hangus!)</span>
+          <input type="checkbox" name="usePipsPartialLock" ${gr.usePipsPartialLock ? 'checked' : ''} />
+        </label>
+        <label class="toggle-row">
+          <span>Pengaman #8B — Stop Balas Dendam (Setelah ${gr.maxRecoveryCutCycles}x Cut Loss dlm 1 Siklus &rarr; Reset Hutang &amp; Kembali Base Lot!)</span>
+          <input type="checkbox" name="useDebtResetGuard" ${gr.useDebtResetGuard ? 'checked' : ''} />
+        </label>
         <p class="helper-note">
           <strong>[${pairId} • ${pipHint}]</strong><br/>
-          Saat Cut Loss, <strong>Pengaman #7</strong> menahan reopen <strong>${gr.cutLossCooldownSec} dtk</strong> (anti nabrak pucuk spike!) dan otomatis <strong>Pause ${gr.whipsawPauseMin} mnt</strong> jika kena <strong>${gr.maxConsecCutLoss}x Cut Loss beruntun</strong>. Saat profit recovery capai <strong>${gr.partialRecTriggerPct}%</strong> hutang, <strong>Pengaman #5</strong> kunci SL+ &ge;${gr.partialRecLockPct}% &amp; <strong>Pengaman #6</strong> otomatis perkecil lot!
+          <strong>Pengaman #8A</strong> langsung mengunci SL+ begitu profit recovery menyentuh <strong>+${gr.pipsPartialTrigger} pips</strong> tanpa menunggu 50% hutang (anti profit MFE hangus!). Jika badai ekstrem tembus <strong>${gr.maxRecoveryCutCycles}x Cut Loss</strong> dalam 1 siklus, <strong>Pengaman #8B</strong> otomatis <strong>Reset Hutang</strong> &amp; kembali ke Base Lot (anti 68x loss beruntun!).
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -845,7 +870,11 @@ function openTuneModal() {
               useAntiPingPong: Boolean(f.get('useAntiPingPong')),
               cutLossCooldownSec: Number(f.get('cutLossCooldownSec')),
               maxConsecCutLoss: Number(f.get('maxConsecCutLoss')),
-              whipsawPauseMin: Number(f.get('whipsawPauseMin'))
+              whipsawPauseMin: Number(f.get('whipsawPauseMin')),
+              usePipsPartialLock: Boolean(f.get('usePipsPartialLock')),
+              pipsPartialTrigger: Number(f.get('pipsPartialTrigger')),
+              useDebtResetGuard: Boolean(f.get('useDebtResetGuard')),
+              maxRecoveryCutCycles: Number(f.get('maxRecoveryCutCycles'))
             }
           }
         }, `[${pairId}] Parameter ZS-X GILINGAN RECOVERY diperbarui!`);
@@ -1052,24 +1081,42 @@ function openGuardModal() {
   if (!currentState) return;
   const pairId = currentState.pairId || activePairId;
   const eq = currentState.config.equityGuard;
-  openModal(`EQUITY GUARD [${pairId}]`, `
+  openModal(`EQUITY GUARD & DAILY LOSS [${pairId}]`, `
     <form id="guard-form" class="modal-body">
       <label class="toggle-row">
-        <span>Aktifkan Equity Guard (${pairId})</span>
+        <span>Aktifkan Equity Guard Max DD (${pairId})</span>
         <input type="checkbox" name="enabled" ${eq.enabled ? 'checked' : ''} />
       </label>
-      <div>
-        <label class="field-label">BATAS MAX DRAWDOWN (%)</label>
-        <input type="number" step="1" min="5" max="90" class="input-dark" name="maxDDPct" value="${eq.maxDDPct}" required />
+      <label class="toggle-row">
+        <span>Hitung DD dari Puncak Equity / Peak-Equity (Tangkap Realized Loss Beruntun!)</span>
+        <input type="checkbox" name="usePeakEquityDD" ${eq.usePeakEquityDD ? 'checked' : ''} />
+      </label>
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label">BATAS MAX DRAWDOWN (%)</label>
+          <input type="number" step="any" min="1" max="95" class="input-dark" name="maxDDPct" value="${eq.maxDDPct}" required />
+        </div>
+        <div>
+          <label class="field-label">MAX RUGI HARIAN (%)</label>
+          <input type="number" step="any" min="1" max="90" class="input-dark" name="dailyLossPct" value="${eq.dailyLossPct ?? 8}" required />
+        </div>
       </div>
+      <label class="toggle-row">
+        <span>Aktifkan Batas Rugi Harian (Auto Close All, Reset Hutang &amp; Stop Besok!)</span>
+        <input type="checkbox" name="dailyLossEnabled" ${eq.dailyLossEnabled !== false ? 'checked' : ''} />
+      </label>
       <div>
-        <label class="field-label">AKSI SAAT DRAWDOWN TERCAPAI</label>
+        <label class="field-label">AKSI SAAT MAX DRAWDOWN TERCAPAI</label>
         <select class="select-dark" name="action">
           <option value="CLOSE_AND_LOCK" ${eq.action === 'CLOSE_AND_LOCK' ? 'selected' : ''}>Tutup Semua Posisi ${pairId} &amp; Kunci (Paling Aman)</option>
           <option value="HARD_LOCK_ONLY" ${eq.action === 'HARD_LOCK_ONLY' ? 'selected' : ''}>Hapus Pending &amp; Kunci ${pairId} (Tanpa Close)</option>
         </select>
       </div>
-      <p class="helper-note">Proteksi drawdown dihitung terpisah per pair. Jika floating <strong>${pairId}</strong> melewati batas Max DD, hanya posisi <strong>${pairId}</strong> yang dikunci/ditutup.</p>
+      <p class="helper-note">
+        <strong>Proteksi Ganda Anti-MC (${pairId}):</strong><br/>
+        &bull; <strong>Batas Rugi Harian (-${eq.dailyLossPct ?? 8}%):</strong> Jika total rugi hari ini (Realized + Floating) menyentuh batas, EA langsung tutup posisi <strong>${pairId}</strong>, <strong>reset hutang ke 0</strong>, lalu berhenti sampai besok.<br/>
+        &bull; <strong>Peak-Equity DD:</strong> Dihitung khusus dari performa <strong>${pairId}</strong> sendiri (tidak ikut terganggu floating pair lain!), menangkap pendarahan cut-loss beruntun.
+      </p>
       <div class="modal-actions">
         <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
         <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN PROTEKSI</button>
@@ -1084,9 +1131,12 @@ function openGuardModal() {
         equityGuard: {
           enabled: Boolean(f.get('enabled')),
           maxDDPct: Number(f.get('maxDDPct')),
-          action: String(f.get('action'))
+          action: String(f.get('action')),
+          dailyLossEnabled: Boolean(f.get('dailyLossEnabled')),
+          dailyLossPct: Number(f.get('dailyLossPct')),
+          usePeakEquityDD: Boolean(f.get('usePeakEquityDD'))
         }
-      }, `[${pairId}] Pengaturan Equity Guard disimpan!`);
+      }, `[${pairId}] Pengaturan Equity Guard & Daily Loss disimpan!`);
       closeModal();
     };
   });

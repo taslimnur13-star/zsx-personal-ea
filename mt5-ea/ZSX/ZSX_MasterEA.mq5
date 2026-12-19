@@ -4,8 +4,8 @@
 //| 01 EMA | 02 Grid Limit | 03 PSAR Trend | 04 Gilingan Recovery    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "4.20"
-#property description "Master EA Multi-Pair (XAUUSD & BTCUSD) 4-Modul Fokus: 01 EMA, 02 Grid Limit, 03 PSAR Trend, 04 Gilingan Recovery + Cicil 50% SL+, Anti-Ledakan Lot & Anti-Ping-Pong."
+#property version   "4.30"
+#property description "Master EA Multi-Pair (XAUUSD & BTCUSD) 4-Modul Fokus + Max Daily Loss, Peak-Equity Guard, Cicil Pips Pasti & Stop Balas Dendam."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -37,6 +37,9 @@ input double                InpDailyTargetUSC     = 1000.0;               // Tar
 input bool                  InpEquityGuardEnabled = true;                 // Aktifkan Equity Guard (Max DD)
 input double                InpEquityGuardMaxDD   = 25.0;                 // Max Drawdown (%)
 input ENUM_ZSX_GUARD_ACTION InpEquityGuardAction  = GUARD_CLOSE_AND_LOCK; // Aksi saat Equity Guard aktif
+input bool                  InpDailyLossEnabled   = true;                 // Aktifkan Batas Rugi Harian (Stop sampai besok)
+input double                InpDailyLossPct       = 8.0;                  // Max Rugi Harian (% saldo awal hari, Realized+Floating)
+input bool                  InpUsePeakEquityDD    = true;                 // Equity Guard hitung DD dari Puncak Equity (tangkap Realized Loss!)
 input bool                  InpScheduleEnabled    = false;                // Aktifkan Jadwal ON/OFF
 input int                   InpUtcOffsetHours     = 7;                    // Zona Waktu Jadwal (7 = WIB, 8 = WITA)
 input string                InpScheduleStart      = "07:00";              // Jam Mulai (HH:MM)
@@ -135,6 +138,10 @@ input bool   InpGrUseAntiPingPong   = true;  // Pengaman #7: Anti-Ping-Pong (Jed
 input int    InpGrCutCooldownSec    = 90;    // Jeda Detik Wajib Setelah Cut Loss Sebelum Reopen (default 90 dtk)
 input int    InpGrMaxConsecCut      = 2;     // Maksimal Cut Loss Beruntun Sebelum Pause Panjang (default 2 kali)
 input int    InpGrWhipsawPauseMin   = 15;    // Durasi Pause Panjang Saat Badai Ping-Pong (menit, default 15 mnt)
+input bool   InpGrUsePipsPartial    = true;  // Pengaman #8A: Cicil SL+ Berbasis Pips Pasti saat Recovery (Anti MFE Hangus)
+input double InpGrPipsPartialTrig   = 15.0;  // Trigger Profit Pips di Atas BEP Posisi saat Recovery (XAU: 15p | BTC: 120p)
+input bool   InpGrUseDebtReset      = true;  // Pengaman #8B: Stop Balas Dendam (Reset Hutang & Kembali ke Base Lot)
+input int    InpGrMaxRecCutCycles   = 4;     // Maksimal Total Cut Loss dlm 1 Siklus Hutang Sebelum Reset (default 4 kali)
 
 //--- Global Objects & State
 CTrade                g_trade;
@@ -155,8 +162,42 @@ double           g_trimProfitPool        = 0.0;
 string           g_gvModuleKey           = "";
 string           g_gvTargetDayKey        = "";
 string           g_gvTargetValKey        = "";
+string           g_gvLossDayKey          = "";
+string           g_gvLossPctKey          = "";
+string           g_gvSymBaseKey          = "";
+string           g_gvSymCumKey           = "";
+string           g_gvSymPeakKey          = "";
 int              g_dailyTargetReachedDay = 0;   // YYYYMMDD lokal saat target harian tercapai
 double           g_dailyTargetHitAmount  = 0.0; // Nilai target saat tercapai (reset jika user menaikkan target)
+int              g_dailyLossReachedDay   = 0;   // YYYYMMDD lokal saat batas rugi harian tercapai
+double           g_dailyLossHitPct       = 0.0; // Persentase batas rugi saat tercapai
+double           g_symBaseBalance        = 0.0; // Saldo dasar per-pair untuk hitung Peak-Equity DD terisolasi
+double           g_symCumRealized        = 0.0; // Akumulasi realized P/L pair ini (tangkap death spiral realized!)
+double           g_symPeakNetEq          = 0.0; // Puncak equity virtual pair ini
+double           g_lastSavedSymPeak      = 0.0;
+
+//+------------------------------------------------------------------+
+//| Simpan & Reset pelacak Peak-Equity per pair                      |
+//+------------------------------------------------------------------+
+void PersistSymbolPeakTracking()
+{
+   if(MQLInfoInteger(MQL_TESTER))
+      return;
+   if(g_gvSymBaseKey != "") GlobalVariableSet(g_gvSymBaseKey, g_symBaseBalance);
+   if(g_gvSymCumKey  != "") GlobalVariableSet(g_gvSymCumKey,  g_symCumRealized);
+   if(g_gvSymPeakKey != "") GlobalVariableSet(g_gvSymPeakKey, g_symPeakNetEq);
+   g_lastSavedSymPeak = g_symPeakNetEq;
+}
+
+void ResetSymbolPeakTracking()
+{
+   double bal = AccountInfoDouble(ACCOUNT_BALANCE);
+   g_symBaseBalance   = (bal > 0.0) ? bal : 0.0;
+   g_symCumRealized   = 0.0;
+   g_symPeakNetEq     = g_symBaseBalance;
+   g_lastSavedSymPeak = g_symPeakNetEq;
+   PersistSymbolPeakTracking();
+}
 
 //+------------------------------------------------------------------+
 //| Hitung kode tanggal lokal (YYYYMMDD) sesuai zona waktu user      |
@@ -185,6 +226,9 @@ void LoadDefaultConfigFromInputs()
    g_cfg.equityGuardEnabled  = InpEquityGuardEnabled;
    g_cfg.equityGuardMaxDDPct = InpEquityGuardMaxDD;
    g_cfg.equityGuardAction   = InpEquityGuardAction;
+   g_cfg.dailyLossEnabled    = InpDailyLossEnabled;
+   g_cfg.dailyLossPct        = InpDailyLossPct;
+   g_cfg.usePeakEquityDD     = InpUsePeakEquityDD;
 
    g_cfg.schedule.enabled        = InpScheduleEnabled;
    g_cfg.schedule.utcOffsetHours = InpUtcOffsetHours;
@@ -280,6 +324,10 @@ void LoadDefaultConfigFromInputs()
    g_cfg.gilingRec.cutLossCooldownSec   = InpGrCutCooldownSec;
    g_cfg.gilingRec.maxConsecCutLoss     = InpGrMaxConsecCut;
    g_cfg.gilingRec.whipsawPauseMin      = InpGrWhipsawPauseMin;
+   g_cfg.gilingRec.usePipsPartialLock   = InpGrUsePipsPartial;
+   g_cfg.gilingRec.pipsPartialTrigger   = InpGrPipsPartialTrig;
+   g_cfg.gilingRec.useDebtResetGuard    = InpGrUseDebtReset;
+   g_cfg.gilingRec.maxRecoveryCutCycles = InpGrMaxRecCutCycles;
 
    // Pengaman otomatis saat dipasang di chart BTCUSD (Strategy Tester / sebelum sync Web Dashboard):
    // Skala 1 Pip BTC = 1.00 USD agar tidak memakai jarak Gold 0.55 USD atau max spread 400 pts!
@@ -318,6 +366,7 @@ void LoadDefaultConfigFromInputs()
       g_cfg.gilingRec.recoveryStepUSD     = 120.0;
       g_cfg.gilingRec.velocityPips10s     = 45.0;
       g_cfg.gilingRec.reversalSnapPips    = 30.0;
+      g_cfg.gilingRec.pipsPartialTrigger  = 120.0;
    }
 
    g_cfg.pendingCommandId   = 0;
@@ -338,7 +387,27 @@ void RefreshTelemetry()
 
    double bal = AccountInfoDouble(ACCOUNT_BALANCE);
    double eq  = AccountInfoDouble(ACCOUNT_EQUITY);
-   double dd  = (bal > 0.0 && fltPL < 0.0) ? (-fltPL / bal * 100.0) : 0.0;
+
+   if(g_symBaseBalance <= 0.0 && bal > 0.0)
+   {
+      g_symBaseBalance   = bal;
+      g_symPeakNetEq     = bal;
+      g_lastSavedSymPeak = bal;
+   }
+
+   double symVirtEq = g_symBaseBalance + g_symCumRealized + fltPL;
+   if(symVirtEq > g_symPeakNetEq)
+   {
+      g_symPeakNetEq = symVirtEq;
+      if(!MQLInfoInteger(MQL_TESTER) && g_symPeakNetEq >= g_lastSavedSymPeak + 1.0)
+         PersistSymbolPeakTracking();
+   }
+
+   double floatDD = (bal > 0.0 && fltPL < 0.0) ? (-fltPL / bal * 100.0) : 0.0;
+   double peakDD  = (g_symPeakNetEq > 0.0 && symVirtEq < g_symPeakNetEq)
+                    ? ((g_symPeakNetEq - symVirtEq) / g_symPeakNetEq * 100.0)
+                    : 0.0;
+   double dd      = g_cfg.usePeakEquityDD ? MathMax(floatDD, peakDD) : floatDD;
 
    g_tel.accountNumber        = AccountInfoInteger(ACCOUNT_LOGIN);
    g_tel.accountCurrency      = AccountInfoString(ACCOUNT_CURRENCY);
@@ -389,9 +458,17 @@ void ProcessPendingCommand()
    else if(g_cfg.pendingCommandType == "RESET_GUARD")
    {
       g_equityGuardTriggered = false;
+      g_dailyLossReachedDay  = 0;
+      g_dailyLossHitPct      = 0.0;
+      if(!MQLInfoInteger(MQL_TESTER))
+      {
+         GlobalVariableDel(g_gvLossDayKey);
+         GlobalVariableDel(g_gvLossPctKey);
+      }
+      ResetSymbolPeakTracking();
       g_modGilingRec.ResetRecoveryState();
-      g_stateReason          = "Equity Guard & Recovery di-reset oleh user";
-      Print("[ZS-X CMD] Equity Guard & Recovery State di-reset dari Dashboard.");
+      g_stateReason          = "Equity Guard, Peak DD, Daily Loss & Recovery di-reset";
+      Print("[ZS-X CMD] Equity Guard, Peak DD, Daily Loss & Recovery State di-reset dari Dashboard.");
    }
 
    g_lastAckCommandId = g_cfg.pendingCommandId;
@@ -467,6 +544,11 @@ int OnInit()
                                     AccountInfoInteger(ACCOUNT_LOGIN), _Symbol, InpMagicNumber);
    g_gvTargetDayKey  = gvPrefix + "_TGTDAY";
    g_gvTargetValKey  = gvPrefix + "_TGTVAL";
+   g_gvLossDayKey    = gvPrefix + "_LOSSDAY";
+   g_gvLossPctKey    = gvPrefix + "_LOSSPCT";
+   g_gvSymBaseKey    = gvPrefix + "_SYMBASE";
+   g_gvSymCumKey     = gvPrefix + "_SYMCUM";
+   g_gvSymPeakKey    = gvPrefix + "_SYMPEAK";
 
    // Pulihkan modul terakhir (fallback ke g_cfg.targetModule jika belum tersimpan / modul lama dihapus)
    if(!MQLInfoInteger(MQL_TESTER) && GlobalVariableCheck(g_gvModuleKey))
@@ -491,14 +573,42 @@ int OnInit()
       g_activeModule = g_cfg.targetModule;
    }
 
-   // Pulihkan latch target harian jika MT5 restart di hari yang sama
+   // Pulihkan latch target harian & batas rugi harian jika MT5 restart di hari yang sama
    g_dailyTargetReachedDay = 0;
    g_dailyTargetHitAmount  = 0.0;
-   if(!MQLInfoInteger(MQL_TESTER) && GlobalVariableCheck(g_gvTargetDayKey))
+   g_dailyLossReachedDay   = 0;
+   g_dailyLossHitPct       = 0.0;
+   double initBal          = AccountInfoDouble(ACCOUNT_BALANCE);
+   g_symBaseBalance        = (initBal > 0.0) ? initBal : 0.0;
+   g_symCumRealized        = 0.0;
+   g_symPeakNetEq          = g_symBaseBalance;
+   g_lastSavedSymPeak      = g_symPeakNetEq;
+
+   if(!MQLInfoInteger(MQL_TESTER))
    {
-      g_dailyTargetReachedDay = (int)GlobalVariableGet(g_gvTargetDayKey);
-      if(GlobalVariableCheck(g_gvTargetValKey))
-         g_dailyTargetHitAmount = GlobalVariableGet(g_gvTargetValKey);
+      if(GlobalVariableCheck(g_gvTargetDayKey))
+      {
+         g_dailyTargetReachedDay = (int)GlobalVariableGet(g_gvTargetDayKey);
+         if(GlobalVariableCheck(g_gvTargetValKey))
+            g_dailyTargetHitAmount = GlobalVariableGet(g_gvTargetValKey);
+      }
+      if(GlobalVariableCheck(g_gvLossDayKey))
+      {
+         g_dailyLossReachedDay = (int)GlobalVariableGet(g_gvLossDayKey);
+         if(GlobalVariableCheck(g_gvLossPctKey))
+            g_dailyLossHitPct = GlobalVariableGet(g_gvLossPctKey);
+      }
+      if(GlobalVariableCheck(g_gvSymBaseKey) && GlobalVariableGet(g_gvSymBaseKey) > 0.0)
+      {
+         g_symBaseBalance = GlobalVariableGet(g_gvSymBaseKey);
+         if(GlobalVariableCheck(g_gvSymCumKey))  g_symCumRealized = GlobalVariableGet(g_gvSymCumKey);
+         if(GlobalVariableCheck(g_gvSymPeakKey)) g_symPeakNetEq   = MathMax(g_symBaseBalance, GlobalVariableGet(g_gvSymPeakKey));
+         g_lastSavedSymPeak = g_symPeakNetEq;
+      }
+      else if(g_symBaseBalance > 0.0)
+      {
+         PersistSymbolPeakTracking();
+      }
    }
 
    g_modEma.Init(_Symbol, InpMagicNumber);
@@ -525,7 +635,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v4.20 (Multi-Pair) aktif pada %s (1p=%.2f) | Modul: %s | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v4.30 (Multi-Pair Anti-MC) aktif pada %s (1p=%.2f) | Modul: %s | Magic: %I64d",
                _Symbol, ZSX_PipSize(_Symbol), ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -586,6 +696,13 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    double dealVol   = HistoryDealGetDouble(trans.deal, DEAL_VOLUME);
    int    remOpen   = ZSX_CountTotalPositions(_Symbol, InpMagicNumber);
 
+   // Akumulasi Realized P/L khusus pair ini agar Peak-Equity DD menangkap death spiral realized loss!
+   g_symCumRealized += netProfit;
+   double symEqNow = g_symBaseBalance + g_symCumRealized;
+   if(symEqNow > g_symPeakNetEq)
+      g_symPeakNetEq = symEqNow;
+   PersistSymbolPeakTracking();
+
    if(g_activeModule == MOD_GRID_LIMIT && g_cfg.gridLimit.autoTrimEnabled)
    {
       if(netProfit > 0.0 && remOpen > 0)
@@ -595,7 +712,8 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    {
       bool locked = (!g_cfg.power && g_cfg.stopMode == STOP_HARD_LOCK) ||
                     g_equityGuardTriggered ||
-                    (g_state == STATE_TARGET_HIT);
+                    (g_state == STATE_TARGET_HIT) ||
+                    (g_state == STATE_DAILY_LOSS);
       g_modGilingRec.OnDealClosed(netProfit, dealVol, remOpen, g_cfg.gilingRec, !locked);
    }
 }
@@ -609,11 +727,12 @@ void OnTick()
    int  openPos  = g_tel.openBuyCount + g_tel.openSellCount;
    bool spreadOk = (g_cfg.maxSpreadPoints <= 0.0 || g_tel.spreadPoints <= g_cfg.maxSpreadPoints);
 
-   // 1. PRIORITAS TERTINGGI: Equity Guard (Max Drawdown Protection)
+   // 1. PRIORITAS TERTINGGI: Equity Guard (Max Drawdown Protection — Float / Peak-Equity)
    if(g_cfg.equityGuardEnabled && !g_equityGuardTriggered &&
       g_cfg.equityGuardMaxDDPct > 0.0 && g_tel.drawdownPct >= g_cfg.equityGuardMaxDDPct)
    {
       g_equityGuardTriggered = true;
+      g_state                = STATE_EQUITY_GUARD;
       ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
 
       if(g_cfg.equityGuardAction == GUARD_CLOSE_AND_LOCK)
@@ -621,11 +740,13 @@ void OnTick()
          ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
          g_trimProfitPool = 0.0;
          g_modGilingRec.ResetRecoveryState();
-         g_stateReason = StringFormat("Max DD %.2f%% tercapai -> Close All & Lock", g_tel.drawdownPct);
+         g_stateReason = StringFormat("Max DD %.2f%% (%s) tercapai -> Close All & Lock",
+                                      g_tel.drawdownPct, g_cfg.usePeakEquityDD ? "PeakEq" : "Float");
       }
       else
       {
-         g_stateReason = StringFormat("Max DD %.2f%% tercapai -> Kunci Penuh", g_tel.drawdownPct);
+         g_stateReason = StringFormat("Max DD %.2f%% (%s) tercapai -> Kunci Penuh",
+                                      g_tel.drawdownPct, g_cfg.usePeakEquityDD ? "PeakEq" : "Float");
       }
 
       Print("[ZS-X EQUITY GUARD] ", g_stateReason);
@@ -640,9 +761,73 @@ void OnTick()
       return;
    }
 
-   // 2. TARGET PROFIT HARIAN -> OTOMATIS CLOSE SEMUA LAYER & PENDING (BERAPAPUN HASIL AKHIRNYA)
    int todayKey = GetLocalDayKey(g_cfg.schedule.utcOffsetHours);
 
+   // 1.5. BATAS RUGI HARIAN (MAX DAILY LOSS: REALIZED + FLOATING) -> STOP & RESET HUTANG SAMPAI BESOK!
+   if(!g_cfg.dailyLossEnabled || g_cfg.dailyLossPct <= 0.0)
+   {
+      if(g_dailyLossReachedDay != 0)
+      {
+         g_dailyLossReachedDay = 0;
+         g_dailyLossHitPct     = 0.0;
+         if(!MQLInfoInteger(MQL_TESTER)) { GlobalVariableDel(g_gvLossDayKey); GlobalVariableDel(g_gvLossPctKey); }
+      }
+   }
+   else
+   {
+      // Reset otomatis saat berganti hari atau jika user sengaja melonggarkan batas rugi hari ini
+      if(g_dailyLossReachedDay != 0 && g_dailyLossReachedDay != todayKey)
+      {
+         g_dailyLossReachedDay = 0;
+         g_dailyLossHitPct     = 0.0;
+         if(!MQLInfoInteger(MQL_TESTER)) { GlobalVariableDel(g_gvLossDayKey); GlobalVariableDel(g_gvLossPctKey); }
+      }
+      if(g_dailyLossReachedDay == todayKey && g_cfg.dailyLossPct > g_dailyLossHitPct + 1e-6)
+      {
+         g_dailyLossReachedDay = 0;
+         g_dailyLossHitPct     = 0.0;
+         if(!MQLInfoInteger(MQL_TESTER)) { GlobalVariableDel(g_gvLossDayKey); GlobalVariableDel(g_gvLossPctKey); }
+      }
+
+      double dayStartBal = MathMax(1.0, g_tel.balance - g_tel.todayProfit);
+      double lossLimit   = dayStartBal * (g_cfg.dailyLossPct / 100.0);
+      double todayNetPL  = g_tel.todayProfit + g_tel.floatingPL;
+
+      if(todayNetPL <= -lossLimit && g_dailyLossReachedDay != todayKey)
+      {
+         g_dailyLossReachedDay = todayKey;
+         g_dailyLossHitPct     = g_cfg.dailyLossPct;
+         g_trimProfitPool      = 0.0;
+         g_modGilingRec.ResetRecoveryState();
+         if(!MQLInfoInteger(MQL_TESTER))
+         {
+            GlobalVariableSet(g_gvLossDayKey, (double)g_dailyLossReachedDay);
+            GlobalVariableSet(g_gvLossPctKey, g_dailyLossHitPct);
+         }
+         PrintFormat("[ZS-X DAILY LOSS GUARD] Rugi hari ini %.2f <= -%.1f%% (-%.2f dari saldo awal %.2f) -> Close All, Reset Hutang & Stop sampai besok!",
+                     todayNetPL, g_cfg.dailyLossPct, lossLimit, dayStartBal);
+      }
+
+      if(g_dailyLossReachedDay == todayKey)
+      {
+         g_state = STATE_DAILY_LOSS;
+         if(g_tel.pendingCount > 0)
+            ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
+         if(openPos > 0)
+         {
+            ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
+            g_trimProfitPool = 0.0;
+            g_modGilingRec.ResetRecoveryState();
+            RefreshTelemetry();
+         }
+         g_stateReason = StringFormat("Batas Rugi Harian -%.1f%% tercapai -> Stop besok (Net %.2f)",
+                                      g_cfg.dailyLossPct, g_tel.todayProfit);
+         RenderHud();
+         return;
+      }
+   }
+
+   // 2. TARGET PROFIT HARIAN -> OTOMATIS CLOSE SEMUA LAYER & PENDING (BERAPAPUN HASIL AKHIRNYA)
    if(!g_cfg.dailyTargetEnabled || g_cfg.dailyTargetUSC <= 0.0)
    {
       if(g_dailyTargetReachedDay != 0)
@@ -687,6 +872,7 @@ void OnTick()
 
       if(g_dailyTargetReachedDay == todayKey)
       {
+         g_state = STATE_TARGET_HIT;
          if(g_tel.pendingCount > 0)
             ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
          if(openPos > 0)
@@ -697,7 +883,6 @@ void OnTick()
             RefreshTelemetry();
          }
 
-         g_state       = STATE_TARGET_HIT;
          g_stateReason = StringFormat("Target %.0f tercapai -> Semua layer ditutup (Net %.2f)",
                                       g_cfg.dailyTargetUSC, g_tel.todayProfit);
          RenderHud();

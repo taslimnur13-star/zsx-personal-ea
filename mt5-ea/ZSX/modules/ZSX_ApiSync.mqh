@@ -77,7 +77,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       cfg.dailyTargetUSC     = ZSX_JsonGetDouble(dailyObj, "targetUSC", cfg.dailyTargetUSC);
    }
 
-   // Equity Guard
+   // Equity Guard + Daily Loss Limit + Peak-Equity DD
    string guardObj = ZSX_JsonGetObject(cfgObj, "equityGuard");
    if(guardObj != "")
    {
@@ -86,6 +86,9 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       string actionStr        = ZSX_JsonGetString(guardObj, "action", "");
       if(actionStr == "HARD_LOCK_ONLY")      cfg.equityGuardAction = GUARD_HARD_LOCK_ONLY;
       else if(actionStr == "CLOSE_AND_LOCK") cfg.equityGuardAction = GUARD_CLOSE_AND_LOCK;
+      cfg.dailyLossEnabled    = ZSX_JsonGetBool(guardObj, "dailyLossEnabled", cfg.dailyLossEnabled);
+      cfg.dailyLossPct        = ZSX_JsonGetDouble(guardObj, "dailyLossPct", cfg.dailyLossPct);
+      cfg.usePeakEquityDD     = ZSX_JsonGetBool(guardObj, "usePeakEquityDD", cfg.usePeakEquityDD);
    }
 
    // Schedule
@@ -204,6 +207,10 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gilingRec.cutLossCooldownSec   = ZSX_JsonGetInt(grObj, "cutLossCooldownSec", cfg.gilingRec.cutLossCooldownSec);
          cfg.gilingRec.maxConsecCutLoss     = ZSX_JsonGetInt(grObj, "maxConsecCutLoss", cfg.gilingRec.maxConsecCutLoss);
          cfg.gilingRec.whipsawPauseMin      = ZSX_JsonGetInt(grObj, "whipsawPauseMin", cfg.gilingRec.whipsawPauseMin);
+         cfg.gilingRec.usePipsPartialLock   = ZSX_JsonGetBool(grObj, "usePipsPartialLock", cfg.gilingRec.usePipsPartialLock);
+         cfg.gilingRec.pipsPartialTrigger   = ZSX_JsonGetDouble(grObj, "pipsPartialTrigger", cfg.gilingRec.pipsPartialTrigger);
+         cfg.gilingRec.useDebtResetGuard    = ZSX_JsonGetBool(grObj, "useDebtResetGuard", cfg.gilingRec.useDebtResetGuard);
+         cfg.gilingRec.maxRecoveryCutCycles = ZSX_JsonGetInt(grObj, "maxRecoveryCutCycles", cfg.gilingRec.maxRecoveryCutCycles);
       }
    }
 

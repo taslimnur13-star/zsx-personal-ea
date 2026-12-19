@@ -29,7 +29,8 @@ enum ENUM_ZSX_STATE
    STATE_STANDBY         = 4,
    STATE_TARGET_HIT      = 5,
    STATE_SCHEDULE_PAUSE  = 6,
-   STATE_EQUITY_GUARD    = 7
+   STATE_EQUITY_GUARD    = 7,
+   STATE_DAILY_LOSS      = 8
 };
 
 enum ENUM_ZSX_GUARD_ACTION
@@ -138,6 +139,10 @@ struct ZSXGilingRecParams
    int    cutLossCooldownSec;  // Jeda detik wajib setelah Cut Loss sebelum reopen recovery (default 90 dtk)
    int    maxConsecCutLoss;    // Maksimal Cut Loss beruntun sebelum masuk Pause panjang (default 2 kali)
    int    whipsawPauseMin;     // Durasi Pause panjang saat badai ping-pong (menit, default 15 menit)
+   bool   usePipsPartialLock;  // ON = Pengaman #8A: Cicil SL+ berbasis pips pasti saat recovery (anti profit MFE hangus!)
+   double pipsPartialTrigger;  // Trigger profit pips di atas BEP posisi saat recovery untuk kunci SL+ (XAU 15p | BTC 120p)
+   bool   useDebtResetGuard;   // ON = Pengaman #8B: Stop Balas Dendam (reset hutang & kembali ke baseLot setelah Xx Cut Loss)
+   int    maxRecoveryCutCycles;// Maksimal total Cut Loss dalam 1 siklus hutang sebelum reset ke baseLot (default 4 kali)
 };
 
 struct ZSXScheduleConfig
@@ -161,6 +166,9 @@ struct ZSXRemoteConfig
    bool                  equityGuardEnabled;
    double                equityGuardMaxDDPct;
    ENUM_ZSX_GUARD_ACTION equityGuardAction;
+   bool                  dailyLossEnabled;     // ON = Batas Rugi Harian (Realized + Floating) -> Auto Close All & Stop Besok
+   double                dailyLossPct;         // Persentase maksimal rugi harian dari saldo awal hari (default 8.0%)
+   bool                  usePeakEquityDD;      // ON = Equity Guard hitung DD dari Puncak Equity pair (tangkap Realized Loss!)
    ZSXScheduleConfig     schedule;
    ZSXEmaScalpParams     ema;
    ZSXGridLimitParams    gridLimit;
@@ -237,6 +245,7 @@ string StateToId(ENUM_ZSX_STATE st)
       case STATE_TARGET_HIT:     return "TARGET_HIT";
       case STATE_SCHEDULE_PAUSE: return "SCHEDULE_PAUSE";
       case STATE_EQUITY_GUARD:   return "EQUITY_GUARD";
+      case STATE_DAILY_LOSS:     return "DAILY_LOSS";
    }
    return "UNKNOWN";
 }
@@ -253,6 +262,7 @@ string StateToLabel(ENUM_ZSX_STATE st)
       case STATE_TARGET_HIT:     return "TARGET HARIAN TERCAPAI (CLOSE ALL)";
       case STATE_SCHEDULE_PAUSE: return "DI LUAR JADWAL";
       case STATE_EQUITY_GUARD:   return "EQUITY GUARD AKTIF";
+      case STATE_DAILY_LOSS:     return "BATAS RUGI HARIAN TERCAPAI (STOP BESOK)";
    }
    return "UNKNOWN";
 }

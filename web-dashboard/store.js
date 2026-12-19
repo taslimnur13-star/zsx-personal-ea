@@ -88,7 +88,10 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
       equityGuard: {
         enabled: true,
         maxDDPct: 25,
-        action: 'CLOSE_AND_LOCK'
+        action: 'CLOSE_AND_LOCK',
+        dailyLossEnabled: true,
+        dailyLossPct: 8.0,
+        usePeakEquityDD: true
       },
       schedule: {
         enabled: false,
@@ -185,7 +188,11 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
           useAntiPingPong: true,
           cutLossCooldownSec: 90,
           maxConsecCutLoss: 2,
-          whipsawPauseMin: 15
+          whipsawPauseMin: 15,
+          usePipsPartialLock: true,
+          pipsPartialTrigger: 120.0,
+          useDebtResetGuard: true,
+          maxRecoveryCutCycles: 4
         }
       }
     };
@@ -204,7 +211,10 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
     equityGuard: {
       enabled: true,
       maxDDPct: 25,
-      action: 'CLOSE_AND_LOCK' // 'CLOSE_AND_LOCK' | 'HARD_LOCK_ONLY'
+      action: 'CLOSE_AND_LOCK', // 'CLOSE_AND_LOCK' | 'HARD_LOCK_ONLY'
+      dailyLossEnabled: true,
+      dailyLossPct: 8.0,
+      usePeakEquityDD: true
     },
     schedule: {
       enabled: false,
@@ -301,7 +311,11 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         useAntiPingPong: true,
         cutLossCooldownSec: 90,
         maxConsecCutLoss: 2,
-        whipsawPauseMin: 15
+        whipsawPauseMin: 15,
+        usePipsPartialLock: true,
+        pipsPartialTrigger: 15.0,
+        useDebtResetGuard: true,
+        maxRecoveryCutCycles: 4
       }
     }
   };
@@ -320,7 +334,7 @@ function createDefaultPairSlot(pairId) {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: `Slot ${label} v4.20 siap (Multi-Pair + Kunci Cicil 50% SL+, Anti-Ledakan Lot & Anti-Ping-Pong).`
+        message: `Slot ${label} v4.30 siap (Anti-MC: Max Daily Loss, Peak-Equity Guard, Cicil Pips Pasti & Stop Balas Dendam).`
       }
     ]
   };
@@ -570,7 +584,18 @@ class StateStore {
       if (patch.equityGuard.action === 'CLOSE_AND_LOCK' || patch.equityGuard.action === 'HARD_LOCK_ONLY') {
         cfg.equityGuard.action = patch.equityGuard.action;
       }
-      changes.push(`[${pairId}] Equity Guard: ${cfg.equityGuard.enabled ? `ON (Max DD ${cfg.equityGuard.maxDDPct}%)` : 'NONAKTIF'}`);
+      if (typeof patch.equityGuard.dailyLossEnabled === 'boolean') {
+        cfg.equityGuard.dailyLossEnabled = patch.equityGuard.dailyLossEnabled;
+      }
+      if (patch.equityGuard.dailyLossPct !== undefined) {
+        cfg.equityGuard.dailyLossPct = clampNum(patch.equityGuard.dailyLossPct, 1, 90, cfg.equityGuard.dailyLossPct);
+      }
+      if (typeof patch.equityGuard.usePeakEquityDD === 'boolean') {
+        cfg.equityGuard.usePeakEquityDD = patch.equityGuard.usePeakEquityDD;
+      }
+      const ddTxt = cfg.equityGuard.enabled ? `MaxDD ${cfg.equityGuard.maxDDPct}% (${cfg.equityGuard.usePeakEquityDD ? 'PeakEq' : 'Float'})` : 'DD OFF';
+      const dlTxt = cfg.equityGuard.dailyLossEnabled ? `DailyLoss -${cfg.equityGuard.dailyLossPct}%` : 'DailyLoss OFF';
+      changes.push(`[${pairId}] Proteksi Equity Guard: ${ddTxt} | ${dlTxt}`);
     }
 
     if (patch.schedule && typeof patch.schedule === 'object') {
@@ -712,6 +737,10 @@ class StateStore {
         gr.cutLossCooldownSec = clampInt(inc.cutLossCooldownSec, 0, 3600, gr.cutLossCooldownSec);
         gr.maxConsecCutLoss = clampInt(inc.maxConsecCutLoss, 1, 10, gr.maxConsecCutLoss);
         gr.whipsawPauseMin = clampInt(inc.whipsawPauseMin, 1, 240, gr.whipsawPauseMin);
+        if (typeof inc.usePipsPartialLock === 'boolean') gr.usePipsPartialLock = inc.usePipsPartialLock;
+        gr.pipsPartialTrigger = clampNum(inc.pipsPartialTrigger, 1.0, 10000.0, gr.pipsPartialTrigger);
+        if (typeof inc.useDebtResetGuard === 'boolean') gr.useDebtResetGuard = inc.useDebtResetGuard;
+        gr.maxRecoveryCutCycles = clampInt(inc.maxRecoveryCutCycles, 1, 20, gr.maxRecoveryCutCycles);
         const emaRecTxt = gr.useRecoveryEmaFilter ? `RecEMA(${gr.recoveryEmaPeriod}) ON` : 'RecEMA OFF';
         const stepRecTxt = gr.useRecoveryStep ? `RecStep ${gr.recoveryStepUSD}` : 'RecStep OFF';
         const zoneTxt = gr.useRsiZoneCap ? `Zona ${gr.rsiSellMin}–${gr.rsiBuyMax}` : 'Zona OFF';
@@ -719,7 +748,9 @@ class StateStore {
         const cicilTxt = gr.usePartialRecLock ? `Cicil ${gr.partialRecTriggerPct}%->${gr.partialRecLockPct}%` : 'Cicil OFF';
         const capTxt = gr.useRecoveryLayerCap ? `MaxRecL ${gr.maxRecoveryLayers}` : 'MaxRecL OFF';
         const antiPpTxt = gr.useAntiPingPong ? `AntiPP ${gr.cutLossCooldownSec}s/${gr.maxConsecCutLoss}x->${gr.whipsawPauseMin}m` : 'AntiPP OFF';
-        changes.push(`[${pairId}] TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}), Step ${gr.layerStepUSD}, ${zoneTxt}, ${emaRecTxt}, ${stepRecTxt}, ${momTxt}, ${cicilTxt}, ${capTxt}, ${antiPpTxt})`);
+        const pipsLockTxt = gr.usePipsPartialLock ? `PipsLock +${gr.pipsPartialTrigger}p` : 'PipsLock OFF';
+        const resetTxt = gr.useDebtResetGuard ? `ResetHutang ${gr.maxRecoveryCutCycles}x` : 'ResetHutang OFF';
+        changes.push(`[${pairId}] TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}), Step ${gr.layerStepUSD}, ${zoneTxt}, ${emaRecTxt}, ${stepRecTxt}, ${momTxt}, ${cicilTxt}, ${capTxt}, ${antiPpTxt}, ${pipsLockTxt}, ${resetTxt})`);
       }
     }
 
