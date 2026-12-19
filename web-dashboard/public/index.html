@@ -91,15 +91,6 @@
         <button type="button" class="btn-alert-action" id="btn-reset-guard">RESET GUARD</button>
       </section>
 
-      <!-- Graceful Switch Progress Banner -->
-      <section id="switch-banner" class="alert-banner cyan hidden">
-        <div class="alert-content">
-          <strong class="alert-title">GRACEFUL SWITCH BERJALAN</strong>
-          <p id="switch-banner-desc" class="alert-desc">Mengawal posisi tersisa hingga 0 sebelum berpindah modul...</p>
-        </div>
-        <span class="pulse-badge">KAWAL</span>
-      </section>
-
       <!-- Live Telemetry Summary -->
       <section class="panel-card telemetry-card">
         <div class="telemetry-head">
@@ -145,7 +136,7 @@
         </div>
       </section>
 
-      <!-- Active Algorithm & Module Switcher (Mirip Screenshot 1) -->
+      <!-- Single-Engine Active Algorithm (Fokus Tunggal Gilingan Recovery v5.00) -->
       <section class="panel-card algo-panel">
         <div class="active-algo-row">
           <div class="active-accent-bar"></div>
@@ -157,11 +148,11 @@
           </div>
           <div class="active-algo-info">
             <div class="active-algo-meta">
-              <span class="meta-cyan">ALGORITMA AKTIF</span>
+              <span class="meta-cyan">ENGINE FOKUS v5.00</span>
               <span class="installed-tag"><span class="dot-sm"></span>TERPASANG</span>
             </div>
-            <h2 id="active-mod-name" class="active-mod-name">ZS-X GRID LIMIT SCALPER</h2>
-            <p id="active-mod-summary" class="active-mod-summary">Lot 0.03 • Step 1.0 • TP 1.0 • SL 25 • CutSisi -500 • Bsk +10</p>
+            <h2 id="active-mod-name" class="active-mod-name">ZS-X GILINGAN RECOVERY</h2>
+            <p id="active-mod-summary" class="active-mod-summary">Lot 0.02 • Step 0.55 • RSI(3) • PipsLock +15p • ResetHutang 4x</p>
           </div>
           <button type="button" class="btn-tune" id="btn-open-tune">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -171,23 +162,12 @@
           </button>
         </div>
 
-        <div class="divider-line"></div>
-
-        <div class="modules-header">
-          <span>DAFTAR MODUL LAINNYA</span>
-          <span id="modules-ready-count" class="muted-right">2 MODUL SIAP GANTI</span>
-        </div>
-
-        <div id="module-list" class="module-list">
-          <!-- Rendered by app.js -->
-        </div>
-
-        <div class="graceful-footer">
+        <div class="graceful-footer" style="margin-top:12px;">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
-          <p><strong>Graceful Switch</strong> — kawal floating EA lama hingga 0 posisi sebelum ganti.</p>
+          <p><strong>Fokus Tunggal Anti-MC</strong> — 8 Lapis Pengaman + Rem Rugi Harian + Peak-Equity Guard.</p>
         </div>
       </section>
 

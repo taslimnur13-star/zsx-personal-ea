@@ -41,37 +41,15 @@ function resolvePairId(input) {
 
 const MODULE_META = [
   {
-    id: 'MOD_EMA_SCALPER',
-    code: '01',
-    name: 'ZS-X EMA SCALPER',
-    shortTag: 'EMA • L3 TP • +10K/-1K',
-    description: 'Entry BUY di atas EMA & SELL di bawah EMA (TP normal & TP khusus saat 3 layer terbuka), otomatis tutup saat profit +10.000 / rugi -1.000, serta Cut Sisi jika entry terjauh minus.'
-  },
-  {
-    id: 'MOD_GRID_LIMIT',
-    code: '02',
-    name: 'ZS-X GRID LIMIT SCALPER',
-    shortTag: 'LIMIT • TRIM • SL/BASKET',
-    description: 'Dual-Side Pending Limit Grid (BUY/SELL LIMIT) + Auto-Trim + Hard SL per tiket + Cut Loss Per Sisi (tutup sisi minus saja) + Basket TP Per Sisi.'
-  },
-  {
-    id: 'MOD_PSAR_TREND',
-    code: '03',
-    name: 'ZS-X PSAR TREND PRO',
-    shortTag: 'PSAR • FLIP/RE-ENTRY • HTF • EMA/VOL',
-    description: 'Buy & Sell searah Parabolic SAR dengan gabungan semua opsi di TUNE: Fresh Flip / Re-Entry, Multi-Timeframe HTF PSAR, Filter EMA 21, Filter Volume, SL/Trailing otomatis ikut titik PSAR + Breakeven.'
-  },
-  {
     id: 'MOD_GILINGAN_RECOVERY',
-    code: '04',
+    code: '01',
     name: 'ZS-X GILINGAN RECOVERY',
-    shortTag: 'RSI 3 (49/51) • GILING • CUT REOPEN • MOM RIDER',
-    description: 'Entry RSI Periode 3 (BUY 51–85, SELL 15–49), menggiling layer otomatis, langsung reopen jumlah total lot setelah Cut Loss, muncul TP & SL+ setelah recovery lunas, plus Booster Momentum Rider (tahan TP saat candle ngebut lalu Snap-TP saat balik arah).'
+    shortTag: 'RSI • GILING • CICIL PIPS • ANTI-MC v5.00',
+    description: 'Engine Fokus Tunggal: Entry RSI + Layer Menggiling + Cut Loss Reopen + 8 Lapis Pengaman Anti-MC (EMA, RecStep, Zona RSI, Momentum Rider, Cicil % & Pips Pasti, MaxRecLayer, Anti-Ping-Pong & Stop Balas Dendam).'
   }
 ];
 
-const VALID_MODULE_IDS = new Set(MODULE_META.map((m) => m.id));
-const DEFAULT_MODULE_ID = 'MOD_GRID_LIMIT';
+const DEFAULT_MODULE_ID = 'MOD_GILINGAN_RECOVERY';
 
 function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
   const isBtc = resolvePairId(pairId) === 'BTCUSD';
@@ -79,7 +57,7 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
     return {
       power: true,
       stopMode: 'SAFE',
-      targetModule: 'MOD_GILINGAN_RECOVERY',
+      targetModule: DEFAULT_MODULE_ID,
       maxSpreadPoints: 6000,
       dailyTarget: {
         enabled: true,
@@ -100,57 +78,6 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         endTime: '19:00'
       },
       params: {
-        MOD_EMA_SCALPER: {
-          baseLot: 0.01,
-          timeframeMinutes: 5,
-          emaPeriod: 50,
-          tpPips: 50.0,
-          layer3TpPips: 120.0,
-          layerStepPips: 120.0,
-          maxOpenPerSide: 8,
-          maxSingleLoss: 100.0,
-          maxFloatingProfit: 10000.0,
-          maxFloatingLoss: 1000.0,
-          basketExitEnabled: true,
-          basketProfitUSC: 0.5,
-          cooldownSec: 5
-        },
-        MOD_GRID_LIMIT: {
-          baseLot: 0.01,
-          gridStepUSD: 100.0,
-          takeProfitUSD: 100.0,
-          stopLossUSD: 2500.0,
-          pendingLevels: 5,
-          maxOpenPerSide: 12,
-          autoTrimEnabled: true,
-          autoTrimMinLayers: 6,
-          autoTrimBufferUSC: 1.0,
-          sideCutLossUSC: 500.0,
-          sideBasketTpUSC: 10.0,
-          cutCooldownSec: 15
-        },
-        MOD_PSAR_TREND: {
-          baseLot: 0.01,
-          timeframeMinutes: 5,
-          psarStep: 0.02,
-          psarMax: 0.2,
-          freshFlipOnly: true,
-          useHtfPsar: false,
-          htfMinutes: 15,
-          useEmaFilter: true,
-          emaPeriod: 21,
-          useVolFilter: false,
-          volMultiplier: 1.0,
-          usePsarTrail: true,
-          psarBufferPips: 30.0,
-          tpPips: 300.0,
-          slPips: 200.0,
-          beTriggerPips: 80.0,
-          closeOnPsarFlip: true,
-          maxDistFromEmaPips: 0.0,
-          maxOpenPerSide: 1,
-          cooldownSec: 10
-        },
         MOD_GILINGAN_RECOVERY: {
           baseLot: 0.01,
           timeframeMinutes: 1,
@@ -223,57 +150,6 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
       endTime: '19:00'
     },
     params: {
-      MOD_EMA_SCALPER: {
-        baseLot: 0.03,
-        timeframeMinutes: 1,
-        emaPeriod: 50,
-        tpPips: 2.0,
-        layer3TpPips: 10.0,
-        layerStepPips: 10.0,
-        maxOpenPerSide: 10,
-        maxSingleLoss: 100.0,
-        maxFloatingProfit: 10000.0,
-        maxFloatingLoss: 1000.0,
-        basketExitEnabled: true,
-        basketProfitUSC: 0.5,
-        cooldownSec: 5
-      },
-      MOD_GRID_LIMIT: {
-        baseLot: 0.03,
-        gridStepUSD: 1.0,
-        takeProfitUSD: 1.0,
-        stopLossUSD: 25.0,
-        pendingLevels: 6,
-        maxOpenPerSide: 14,
-        autoTrimEnabled: true,
-        autoTrimMinLayers: 6,
-        autoTrimBufferUSC: 1.0,
-        sideCutLossUSC: 500.0,
-        sideBasketTpUSC: 10.0,
-        cutCooldownSec: 15
-      },
-      MOD_PSAR_TREND: {
-        baseLot: 0.02,
-        timeframeMinutes: 5,
-        psarStep: 0.02,
-        psarMax: 0.2,
-        freshFlipOnly: true,
-        useHtfPsar: false,
-        htfMinutes: 15,
-        useEmaFilter: true,
-        emaPeriod: 21,
-        useVolFilter: false,
-        volMultiplier: 1.0,
-        usePsarTrail: true,
-        psarBufferPips: 3.0,
-        tpPips: 30.0,
-        slPips: 20.0,
-        beTriggerPips: 8.0,
-        closeOnPsarFlip: true,
-        maxDistFromEmaPips: 0.0,
-        maxOpenPerSide: 1,
-        cooldownSec: 10
-      },
       MOD_GILINGAN_RECOVERY: {
         baseLot: 0.02,
         timeframeMinutes: 1,
@@ -334,7 +210,7 @@ function createDefaultPairSlot(pairId) {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: `Slot ${label} v4.30 siap (Anti-MC: Max Daily Loss, Peak-Equity Guard, Cicil Pips Pasti & Stop Balas Dendam).`
+        message: `Slot ${label} v5.00 siap (Fokus Tunggal: ZS-X Gilingan Recovery + 8 Pengaman Anti-MC).`
       }
     ]
   };
@@ -342,7 +218,7 @@ function createDefaultPairSlot(pairId) {
 
 function createDefaultState() {
   return {
-    schemaVersion: 4,
+    schemaVersion: 5,
     pairs: {
       XAUUSD: createDefaultPairSlot('XAUUSD'),
       BTCUSD: createDefaultPairSlot('BTCUSD')
@@ -373,18 +249,12 @@ function sanitizeSlot(pairId, rawSlot) {
   if (!rawSlot || typeof rawSlot !== 'object') return defSlot;
 
   const cfg = deepMergeDefaults(defSlot.config, rawSlot.config);
-  if (cfg.targetModule === 'MOD_VOLUME_TREND') {
-    cfg.targetModule = 'MOD_PSAR_TREND';
-  } else if (!VALID_MODULE_IDS.has(cfg.targetModule)) {
-    cfg.targetModule = defSlot.config.targetModule;
-  }
+  cfg.targetModule = DEFAULT_MODULE_ID;
 
   let tel = rawSlot.telemetry || null;
   if (tel && typeof tel === 'object') {
-    if (tel.activeModule === 'MOD_VOLUME_TREND') tel.activeModule = 'MOD_PSAR_TREND';
-    else if (!VALID_MODULE_IDS.has(tel.activeModule)) tel.activeModule = defSlot.config.targetModule;
-    if (tel.targetModule === 'MOD_VOLUME_TREND') tel.targetModule = 'MOD_PSAR_TREND';
-    else if (!VALID_MODULE_IDS.has(tel.targetModule)) tel.targetModule = defSlot.config.targetModule;
+    tel.activeModule = DEFAULT_MODULE_ID;
+    tel.targetModule = DEFAULT_MODULE_ID;
   } else {
     tel = null;
   }
@@ -412,11 +282,11 @@ class StateStore {
       }
       const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
 
-      // Auto-migrasi mulus dari state.json v3.x (single-pair) -> v4.00 (Multi-Pair XAUUSD + BTCUSD)
+      // Auto-migrasi mulus dari state.json lama -> v5.00 (Fokus Tunggal Gilingan Recovery)
       let loaded;
       if (raw && raw.pairs && typeof raw.pairs === 'object') {
         loaded = {
-          schemaVersion: 4,
+          schemaVersion: 5,
           pairs: {
             XAUUSD: sanitizeSlot('XAUUSD', raw.pairs.XAUUSD),
             BTCUSD: sanitizeSlot('BTCUSD', raw.pairs.BTCUSD)
@@ -425,18 +295,12 @@ class StateStore {
       } else {
         const legacyPairId = resolvePairId(raw?.telemetry?.symbol || DEFAULT_PAIR_ID);
         loaded = {
-          schemaVersion: 4,
+          schemaVersion: 5,
           pairs: {
             XAUUSD: legacyPairId === 'XAUUSD' ? sanitizeSlot('XAUUSD', raw) : createDefaultPairSlot('XAUUSD'),
             BTCUSD: legacyPairId === 'BTCUSD' ? sanitizeSlot('BTCUSD', raw) : createDefaultPairSlot('BTCUSD')
           }
         };
-        loaded.pairs[legacyPairId].activityLog.unshift({
-          id: Date.now(),
-          time: new Date().toISOString(),
-          level: 'info',
-          message: 'Upgrade otomatis ke v4.00 Multi-Pair selesai! Setting lama aman tersimpan + slot BTCUSD aktif.'
-        });
       }
 
       this._saveRaw(loaded);
@@ -497,7 +361,7 @@ class StateStore {
         lastSeenSec,
         symbol: tel?.symbol || pm.defaultSymbol,
         power: slot.config.power,
-        activeModule: tel?.activeModule || slot.config.targetModule,
+        activeModule: DEFAULT_MODULE_ID,
         openCount: tel ? (tel.openBuyCount + tel.openSellCount) : 0,
         floatingPL: tel ? tel.floatingPL : 0,
         accountCurrency: tel?.accountCurrency || 'USC'
@@ -527,7 +391,6 @@ class StateStore {
   }
 
   updateConfig(requestedPairId, patch) {
-    // Mendukung panggilan lama updateConfig(patch) maupun updateConfig(pairId, patch)
     if (requestedPairId && typeof requestedPairId === 'object' && patch === undefined) {
       patch = requestedPairId;
       requestedPairId = patch.pairId || DEFAULT_PAIR_ID;
@@ -548,13 +411,7 @@ class StateStore {
       }
     }
 
-    if (VALID_MODULE_IDS.has(patch.targetModule)) {
-      if (patch.targetModule !== cfg.targetModule) {
-        cfg.targetModule = patch.targetModule;
-        const meta = MODULE_META.find((m) => m.id === cfg.targetModule);
-        changes.push(`[${pairId}] Graceful Switch diminta -> ${meta ? meta.name : cfg.targetModule}`);
-      }
-    }
+    cfg.targetModule = DEFAULT_MODULE_ID;
 
     if (patch.maxSpreadPoints !== undefined) {
       const v = clampNum(patch.maxSpreadPoints, 0, 50000, cfg.maxSpreadPoints);
@@ -615,80 +472,6 @@ class StateStore {
     }
 
     if (patch.params && typeof patch.params === 'object') {
-      if (patch.params.MOD_EMA_SCALPER && typeof patch.params.MOD_EMA_SCALPER === 'object') {
-        const e = cfg.params.MOD_EMA_SCALPER;
-        const inc = patch.params.MOD_EMA_SCALPER;
-        e.baseLot = clampNum(inc.baseLot, 0.01, 50, e.baseLot);
-        if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
-          e.timeframeMinutes = Number(inc.timeframeMinutes);
-        }
-        e.emaPeriod = clampInt(inc.emaPeriod, 2, 500, e.emaPeriod);
-        e.tpPips = clampNum(inc.tpPips, 0.5, 10000.0, e.tpPips);
-        e.layer3TpPips = clampNum(inc.layer3TpPips, 0.0, 10000.0, e.layer3TpPips);
-        e.layerStepPips = clampNum(inc.layerStepPips, 1.0, 10000.0, e.layerStepPips);
-        e.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 50, e.maxOpenPerSide);
-        e.maxSingleLoss = clampNum(inc.maxSingleLoss, 0.0, 100000000, e.maxSingleLoss);
-        e.maxFloatingProfit = clampNum(inc.maxFloatingProfit, 0.0, 100000000, e.maxFloatingProfit);
-        e.maxFloatingLoss = clampNum(inc.maxFloatingLoss, 0.0, 100000000, e.maxFloatingLoss);
-        if (typeof inc.basketExitEnabled === 'boolean') e.basketExitEnabled = inc.basketExitEnabled;
-        e.basketProfitUSC = clampNum(inc.basketProfitUSC, 0.05, 100000, e.basketProfitUSC);
-        e.cooldownSec = clampInt(inc.cooldownSec, 1, 300, e.cooldownSec);
-        changes.push(`[${pairId}] TUNE EMA Scalper disimpan (Lot ${e.baseLot}, M${e.timeframeMinutes} EMA${e.emaPeriod}, TP ${e.tpPips}p, L3 TP ${e.layer3TpPips}p, +${e.maxFloatingProfit}/-${e.maxFloatingLoss})`);
-      }
-
-      if (patch.params.MOD_GRID_LIMIT && typeof patch.params.MOD_GRID_LIMIT === 'object') {
-        const gl = cfg.params.MOD_GRID_LIMIT;
-        const inc = patch.params.MOD_GRID_LIMIT;
-        gl.baseLot = clampNum(inc.baseLot, 0.01, 50, gl.baseLot);
-        gl.gridStepUSD = clampNum(inc.gridStepUSD, 0.1, 10000.0, gl.gridStepUSD);
-        gl.takeProfitUSD = clampNum(inc.takeProfitUSD, 0.1, 10000.0, gl.takeProfitUSD);
-        gl.stopLossUSD = clampNum(inc.stopLossUSD, 0.0, 50000.0, gl.stopLossUSD);
-        gl.pendingLevels = clampInt(inc.pendingLevels, 1, 25, gl.pendingLevels);
-        gl.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 100, gl.maxOpenPerSide);
-        if (typeof inc.autoTrimEnabled === 'boolean') gl.autoTrimEnabled = inc.autoTrimEnabled;
-        gl.autoTrimMinLayers = clampInt(inc.autoTrimMinLayers, 2, 50, gl.autoTrimMinLayers);
-        gl.autoTrimBufferUSC = clampNum(inc.autoTrimBufferUSC, 0, 100000, gl.autoTrimBufferUSC);
-        gl.sideCutLossUSC = clampNum(inc.sideCutLossUSC, 0, 100000000, gl.sideCutLossUSC);
-        gl.sideBasketTpUSC = clampNum(inc.sideBasketTpUSC, 0, 100000000, gl.sideBasketTpUSC);
-        gl.cutCooldownSec = clampInt(inc.cutCooldownSec, 0, 300, gl.cutCooldownSec);
-        changes.push(`[${pairId}] TUNE Grid Limit disimpan (Lot ${gl.baseLot}, Step ${gl.gridStepUSD}, TP ${gl.takeProfitUSD}, SL ${gl.stopLossUSD}, CutSisi -${gl.sideCutLossUSC}, BskTP +${gl.sideBasketTpUSC})`);
-      }
-
-      if (patch.params.MOD_PSAR_TREND && typeof patch.params.MOD_PSAR_TREND === 'object') {
-        const ps = cfg.params.MOD_PSAR_TREND;
-        const inc = patch.params.MOD_PSAR_TREND;
-        ps.baseLot = clampNum(inc.baseLot, 0.01, 50.0, ps.baseLot);
-        if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
-          ps.timeframeMinutes = Number(inc.timeframeMinutes);
-        }
-        ps.psarStep = clampNum(inc.psarStep, 0.001, 0.5, ps.psarStep);
-        ps.psarMax = clampNum(inc.psarMax, 0.05, 1.0, ps.psarMax);
-        if (ps.psarMax < ps.psarStep) ps.psarMax = ps.psarStep;
-        if (typeof inc.freshFlipOnly === 'boolean') ps.freshFlipOnly = inc.freshFlipOnly;
-        if (typeof inc.useHtfPsar === 'boolean') ps.useHtfPsar = inc.useHtfPsar;
-        if ([5, 15, 30, 60, 240].includes(Number(inc.htfMinutes))) {
-          ps.htfMinutes = Number(inc.htfMinutes);
-        }
-        if (typeof inc.useEmaFilter === 'boolean') ps.useEmaFilter = inc.useEmaFilter;
-        ps.emaPeriod = clampInt(inc.emaPeriod, 2, 500, ps.emaPeriod);
-        if (typeof inc.useVolFilter === 'boolean') ps.useVolFilter = inc.useVolFilter;
-        ps.volMultiplier = clampNum(inc.volMultiplier, 0.0, 5.0, ps.volMultiplier);
-        if (typeof inc.usePsarTrail === 'boolean') ps.usePsarTrail = inc.usePsarTrail;
-        ps.psarBufferPips = clampNum(inc.psarBufferPips, 0.0, 5000.0, ps.psarBufferPips);
-        ps.tpPips = clampNum(inc.tpPips, 0.0, 10000.0, ps.tpPips);
-        ps.slPips = clampNum(inc.slPips, 0.0, 10000.0, ps.slPips);
-        ps.beTriggerPips = clampNum(inc.beTriggerPips, 0.0, 10000.0, ps.beTriggerPips);
-        if (typeof inc.closeOnPsarFlip === 'boolean') ps.closeOnPsarFlip = inc.closeOnPsarFlip;
-        ps.maxDistFromEmaPips = clampNum(inc.maxDistFromEmaPips, 0.0, 10000.0, ps.maxDistFromEmaPips);
-        ps.maxOpenPerSide = clampInt(inc.maxOpenPerSide, 1, 5, ps.maxOpenPerSide);
-        ps.cooldownSec = clampInt(inc.cooldownSec, 0, 300, ps.cooldownSec);
-        const modeTxt = ps.freshFlipOnly ? 'FreshFlip' : 'ReEntry';
-        const htfTxt = ps.useHtfPsar ? `HTF M${ps.htfMinutes}` : 'HTF OFF';
-        const emaTxt = ps.useEmaFilter ? `EMA${ps.emaPeriod} ON` : 'EMA OFF';
-        const volTxt = ps.useVolFilter ? `Vol ${ps.volMultiplier}x` : 'Vol OFF';
-        changes.push(`[${pairId}] TUNE PSAR Trend Pro disimpan (Lot ${ps.baseLot}, M${ps.timeframeMinutes}, PSAR ${ps.psarStep}/${ps.psarMax}, ${modeTxt}, ${htfTxt}, ${emaTxt}, ${volTxt}, TP ${ps.tpPips}p, SL ${ps.slPips}p)`);
-      }
-
       if (patch.params.MOD_GILINGAN_RECOVERY && typeof patch.params.MOD_GILINGAN_RECOVERY === 'object') {
         const gr = cfg.params.MOD_GILINGAN_RECOVERY;
         const inc = patch.params.MOD_GILINGAN_RECOVERY;
@@ -762,7 +545,6 @@ class StateStore {
   }
 
   queueCommand(requestedPairId, type) {
-    // Mendukung panggilan lama queueCommand(type) maupun queueCommand(pairId, type)
     if (type === undefined && (requestedPairId === 'CLOSE_ALL' || requestedPairId === 'RESET_GUARD')) {
       type = requestedPairId;
       requestedPairId = DEFAULT_PAIR_ID;
@@ -794,10 +576,6 @@ class StateStore {
     const { pairId, slot } = this._getSlot(payload?.pairId || payload?.symbol);
     const prev = slot.telemetry;
     const now = Date.now();
-    const defMod = slot.config.targetModule || DEFAULT_MODULE_ID;
-
-    const activeMod = VALID_MODULE_IDS.has(payload.activeModule) ? payload.activeModule : defMod;
-    const targetMod = VALID_MODULE_IDS.has(payload.targetModule) ? payload.targetModule : defMod;
 
     const clean = {
       pairId,
@@ -818,9 +596,8 @@ class StateStore {
       pendingCount: Number(payload.pendingCount) || 0,
       openBuyLots: Number(payload.openBuyLots) || 0,
       openSellLots: Number(payload.openSellLots) || 0,
-      trimProfitPool: Number(payload.trimProfitPool) || 0,
-      activeModule: activeMod,
-      targetModule: targetMod,
+      activeModule: DEFAULT_MODULE_ID,
+      targetModule: DEFAULT_MODULE_ID,
       state: String(payload.state || 'RUNNING').slice(0, 32),
       stateLabel: String(payload.stateLabel || 'ONLINE').slice(0, 64),
       stateReason: String(payload.stateReason || '').slice(0, 160),
@@ -832,12 +609,11 @@ class StateStore {
     if (!prev) {
       this.addLog(pairId, 'success', `[${pairId}] MT5 terhubung: Akun #${clean.accountNumber} (${clean.symbol}, Balance ${clean.balance.toFixed(2)} ${clean.accountCurrency}).`);
     } else {
-      if (prev.activeModule !== clean.activeModule) {
-        const meta = MODULE_META.find((m) => m.id === clean.activeModule);
-        this.addLog(pairId, 'success', `[${pairId}] Graceful Switch selesai! Modul aktif: ${meta ? meta.name : clean.activeModule}.`);
-      }
       if (!prev.equityGuardTriggered && clean.equityGuardTriggered) {
         this.addLog(pairId, 'danger', `[${pairId}] EQUITY GUARD AKTIF! ${clean.stateReason || 'Batas Max Drawdown tersentuh.'}`);
+      }
+      if (prev.state !== 'DAILY_LOSS' && clean.state === 'DAILY_LOSS') {
+        this.addLog(pairId, 'danger', `[${pairId}] BATAS RUGI HARIAN TERCAPAI! ${clean.stateReason || 'Close All & Stop sampai besok.'}`);
       }
       if (prev.state !== 'TARGET_HIT' && clean.state === 'TARGET_HIT') {
         this.addLog(pairId, 'success', `[${pairId}] Target profit harian tercapai! Semua layer ${clean.symbol} ditutup (Net ${clean.todayProfit.toFixed(2)} ${clean.accountCurrency}).`);

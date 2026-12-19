@@ -1,6 +1,7 @@
 //+------------------------------------------------------------------+
 //|                                                  ZSX_ApiSync.mqh |
 //|           HTTP WebRequest Sync Client for ZS-X Web Dashboard     |
+//|              v5.00 Single-Engine: GILINGAN RECOVERY              |
 //+------------------------------------------------------------------+
 #ifndef __ZSX_APISYNC_MQH__
 #define __ZSX_APISYNC_MQH__
@@ -28,7 +29,6 @@ string ZSX_BuildTelemetryJson(const ZSXTelemetry &t)
    j += "\"pendingCount\":" + IntegerToString(t.pendingCount) + ",";
    j += "\"openBuyLots\":" + DoubleToString(t.openBuyLots, 2) + ",";
    j += "\"openSellLots\":" + DoubleToString(t.openSellLots, 2) + ",";
-   j += "\"trimProfitPool\":" + DoubleToString(t.trimProfitPool, 2) + ",";
    j += "\"activeModule\":\"" + ModuleToId(t.activeModule) + "\",";
    j += "\"targetModule\":\"" + ModuleToId(t.targetModule) + "\",";
    j += "\"state\":\"" + StateToId(t.state) + "\",";
@@ -63,10 +63,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
    if(stopModeStr == "HARD_LOCK") cfg.stopMode = STOP_HARD_LOCK;
    else if(stopModeStr == "SAFE") cfg.stopMode = STOP_SAFE;
 
-   string targetModStr = ZSX_JsonGetString(cfgObj, "targetModule", "");
-   if(targetModStr != "")
-      cfg.targetModule = IdToModule(targetModStr, cfg.targetModule);
-
+   cfg.targetModule    = MOD_GILINGAN_RECOVERY;
    cfg.maxSpreadPoints = ZSX_JsonGetDouble(cfgObj, "maxSpreadPoints", cfg.maxSpreadPoints);
 
    // Daily target
@@ -103,87 +100,27 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(endStr != "")   ZSX_ParseHHMM(endStr, cfg.schedule.endHour, cfg.schedule.endMinute);
    }
 
-   // Module params (3 Modul Fokus: 01 EMA Scalper, 02 Grid Limit, 03 PSAR Trend Pro)
+   // Engine Tunggal: Gilingan Recovery (41 parameter)
    string paramsObj = ZSX_JsonGetObject(cfgObj, "params");
    if(paramsObj != "")
    {
-      string emaObj = ZSX_JsonGetObject(paramsObj, "MOD_EMA_SCALPER");
-      if(emaObj != "")
-      {
-         cfg.ema.baseLot           = ZSX_JsonGetDouble(emaObj, "baseLot", cfg.ema.baseLot);
-         cfg.ema.timeframeMinutes  = ZSX_JsonGetInt(emaObj, "timeframeMinutes", cfg.ema.timeframeMinutes);
-         cfg.ema.emaPeriod         = ZSX_JsonGetInt(emaObj, "emaPeriod", cfg.ema.emaPeriod);
-         cfg.ema.tpPips            = ZSX_JsonGetDouble(emaObj, "tpPips", cfg.ema.tpPips);
-         cfg.ema.layer3TpPips      = ZSX_JsonGetDouble(emaObj, "layer3TpPips", cfg.ema.layer3TpPips);
-         cfg.ema.layerStepPips     = ZSX_JsonGetDouble(emaObj, "layerStepPips", cfg.ema.layerStepPips);
-         cfg.ema.maxOpenPerSide    = ZSX_JsonGetInt(emaObj, "maxOpenPerSide", cfg.ema.maxOpenPerSide);
-         cfg.ema.maxSingleLoss     = ZSX_JsonGetDouble(emaObj, "maxSingleLoss", cfg.ema.maxSingleLoss);
-         cfg.ema.maxFloatingProfit = ZSX_JsonGetDouble(emaObj, "maxFloatingProfit", cfg.ema.maxFloatingProfit);
-         cfg.ema.maxFloatingLoss   = ZSX_JsonGetDouble(emaObj, "maxFloatingLoss", cfg.ema.maxFloatingLoss);
-         cfg.ema.basketExitEnabled = ZSX_JsonGetBool(emaObj, "basketExitEnabled", cfg.ema.basketExitEnabled);
-         cfg.ema.basketProfitUSC   = ZSX_JsonGetDouble(emaObj, "basketProfitUSC", cfg.ema.basketProfitUSC);
-         cfg.ema.cooldownSec       = ZSX_JsonGetInt(emaObj, "cooldownSec", cfg.ema.cooldownSec);
-      }
-
-      string glObj = ZSX_JsonGetObject(paramsObj, "MOD_GRID_LIMIT");
-      if(glObj != "")
-      {
-         cfg.gridLimit.baseLot           = ZSX_JsonGetDouble(glObj, "baseLot", cfg.gridLimit.baseLot);
-         cfg.gridLimit.gridStepUSD       = ZSX_JsonGetDouble(glObj, "gridStepUSD", cfg.gridLimit.gridStepUSD);
-         cfg.gridLimit.takeProfitUSD     = ZSX_JsonGetDouble(glObj, "takeProfitUSD", cfg.gridLimit.takeProfitUSD);
-         cfg.gridLimit.stopLossUSD       = ZSX_JsonGetDouble(glObj, "stopLossUSD", cfg.gridLimit.stopLossUSD);
-         cfg.gridLimit.pendingLevels     = ZSX_JsonGetInt(glObj, "pendingLevels", cfg.gridLimit.pendingLevels);
-         cfg.gridLimit.maxOpenPerSide    = ZSX_JsonGetInt(glObj, "maxOpenPerSide", cfg.gridLimit.maxOpenPerSide);
-         cfg.gridLimit.autoTrimEnabled   = ZSX_JsonGetBool(glObj, "autoTrimEnabled", cfg.gridLimit.autoTrimEnabled);
-         cfg.gridLimit.autoTrimMinLayers = ZSX_JsonGetInt(glObj, "autoTrimMinLayers", cfg.gridLimit.autoTrimMinLayers);
-         cfg.gridLimit.autoTrimBufferUSC = ZSX_JsonGetDouble(glObj, "autoTrimBufferUSC", cfg.gridLimit.autoTrimBufferUSC);
-         cfg.gridLimit.sideCutLossUSC    = ZSX_JsonGetDouble(glObj, "sideCutLossUSC", cfg.gridLimit.sideCutLossUSC);
-         cfg.gridLimit.sideBasketTpUSC   = ZSX_JsonGetDouble(glObj, "sideBasketTpUSC", cfg.gridLimit.sideBasketTpUSC);
-         cfg.gridLimit.cutCooldownSec    = ZSX_JsonGetInt(glObj, "cutCooldownSec", cfg.gridLimit.cutCooldownSec);
-      }
-
-      string psObj = ZSX_JsonGetObject(paramsObj, "MOD_PSAR_TREND");
-      if(psObj != "")
-      {
-         cfg.psarTrend.baseLot            = ZSX_JsonGetDouble(psObj, "baseLot", cfg.psarTrend.baseLot);
-         cfg.psarTrend.timeframeMinutes   = ZSX_JsonGetInt(psObj, "timeframeMinutes", cfg.psarTrend.timeframeMinutes);
-         cfg.psarTrend.psarStep           = ZSX_JsonGetDouble(psObj, "psarStep", cfg.psarTrend.psarStep);
-         cfg.psarTrend.psarMax            = ZSX_JsonGetDouble(psObj, "psarMax", cfg.psarTrend.psarMax);
-         cfg.psarTrend.freshFlipOnly      = ZSX_JsonGetBool(psObj, "freshFlipOnly", cfg.psarTrend.freshFlipOnly);
-         cfg.psarTrend.useHtfPsar         = ZSX_JsonGetBool(psObj, "useHtfPsar", cfg.psarTrend.useHtfPsar);
-         cfg.psarTrend.htfMinutes         = ZSX_JsonGetInt(psObj, "htfMinutes", cfg.psarTrend.htfMinutes);
-         cfg.psarTrend.useEmaFilter       = ZSX_JsonGetBool(psObj, "useEmaFilter", cfg.psarTrend.useEmaFilter);
-         cfg.psarTrend.emaPeriod          = ZSX_JsonGetInt(psObj, "emaPeriod", cfg.psarTrend.emaPeriod);
-         cfg.psarTrend.useVolFilter       = ZSX_JsonGetBool(psObj, "useVolFilter", cfg.psarTrend.useVolFilter);
-         cfg.psarTrend.volMultiplier      = ZSX_JsonGetDouble(psObj, "volMultiplier", cfg.psarTrend.volMultiplier);
-         cfg.psarTrend.usePsarTrail       = ZSX_JsonGetBool(psObj, "usePsarTrail", cfg.psarTrend.usePsarTrail);
-         cfg.psarTrend.psarBufferPips     = ZSX_JsonGetDouble(psObj, "psarBufferPips", cfg.psarTrend.psarBufferPips);
-         cfg.psarTrend.tpPips             = ZSX_JsonGetDouble(psObj, "tpPips", cfg.psarTrend.tpPips);
-         cfg.psarTrend.slPips             = ZSX_JsonGetDouble(psObj, "slPips", cfg.psarTrend.slPips);
-         cfg.psarTrend.beTriggerPips      = ZSX_JsonGetDouble(psObj, "beTriggerPips", cfg.psarTrend.beTriggerPips);
-         cfg.psarTrend.closeOnPsarFlip    = ZSX_JsonGetBool(psObj, "closeOnPsarFlip", cfg.psarTrend.closeOnPsarFlip);
-         cfg.psarTrend.maxDistFromEmaPips = ZSX_JsonGetDouble(psObj, "maxDistFromEmaPips", cfg.psarTrend.maxDistFromEmaPips);
-         cfg.psarTrend.maxOpenPerSide     = ZSX_JsonGetInt(psObj, "maxOpenPerSide", cfg.psarTrend.maxOpenPerSide);
-         cfg.psarTrend.cooldownSec        = ZSX_JsonGetInt(psObj, "cooldownSec", cfg.psarTrend.cooldownSec);
-      }
-
       string grObj = ZSX_JsonGetObject(paramsObj, "MOD_GILINGAN_RECOVERY");
       if(grObj != "")
       {
-         cfg.gilingRec.baseLot             = ZSX_JsonGetDouble(grObj, "baseLot", cfg.gilingRec.baseLot);
-         cfg.gilingRec.timeframeMinutes    = ZSX_JsonGetInt(grObj, "timeframeMinutes", cfg.gilingRec.timeframeMinutes);
-         cfg.gilingRec.rsiPeriod           = ZSX_JsonGetInt(grObj, "rsiPeriod", cfg.gilingRec.rsiPeriod);
-         cfg.gilingRec.rsiBuyLevel         = ZSX_JsonGetDouble(grObj, "rsiBuyLevel", cfg.gilingRec.rsiBuyLevel);
-         cfg.gilingRec.rsiSellLevel        = ZSX_JsonGetDouble(grObj, "rsiSellLevel", cfg.gilingRec.rsiSellLevel);
-         cfg.gilingRec.layerStepUSD        = ZSX_JsonGetDouble(grObj, "layerStepUSD", cfg.gilingRec.layerStepUSD);
-         cfg.gilingRec.lotMultiplier       = ZSX_JsonGetDouble(grObj, "lotMultiplier", cfg.gilingRec.lotMultiplier);
-         cfg.gilingRec.maxLayers           = ZSX_JsonGetInt(grObj, "maxLayers", cfg.gilingRec.maxLayers);
-         cfg.gilingRec.maxLot              = ZSX_JsonGetDouble(grObj, "maxLot", cfg.gilingRec.maxLot);
-         cfg.gilingRec.cutLossStepUSD      = ZSX_JsonGetDouble(grObj, "cutLossStepUSD", cfg.gilingRec.cutLossStepUSD);
-         cfg.gilingRec.cutLossMoney        = ZSX_JsonGetDouble(grObj, "cutLossMoney", cfg.gilingRec.cutLossMoney);
-         cfg.gilingRec.reopenSameTotalLot  = ZSX_JsonGetBool(grObj, "reopenSameTotalLot", cfg.gilingRec.reopenSameTotalLot);
-         cfg.gilingRec.recoveryTriggerPips = ZSX_JsonGetDouble(grObj, "recoveryTriggerPips", cfg.gilingRec.recoveryTriggerPips);
-         cfg.gilingRec.tpPips              = ZSX_JsonGetDouble(grObj, "tpPips", cfg.gilingRec.tpPips);
+         cfg.gilingRec.baseLot              = ZSX_JsonGetDouble(grObj, "baseLot", cfg.gilingRec.baseLot);
+         cfg.gilingRec.timeframeMinutes     = ZSX_JsonGetInt(grObj, "timeframeMinutes", cfg.gilingRec.timeframeMinutes);
+         cfg.gilingRec.rsiPeriod            = ZSX_JsonGetInt(grObj, "rsiPeriod", cfg.gilingRec.rsiPeriod);
+         cfg.gilingRec.rsiBuyLevel          = ZSX_JsonGetDouble(grObj, "rsiBuyLevel", cfg.gilingRec.rsiBuyLevel);
+         cfg.gilingRec.rsiSellLevel         = ZSX_JsonGetDouble(grObj, "rsiSellLevel", cfg.gilingRec.rsiSellLevel);
+         cfg.gilingRec.layerStepUSD         = ZSX_JsonGetDouble(grObj, "layerStepUSD", cfg.gilingRec.layerStepUSD);
+         cfg.gilingRec.lotMultiplier        = ZSX_JsonGetDouble(grObj, "lotMultiplier", cfg.gilingRec.lotMultiplier);
+         cfg.gilingRec.maxLayers            = ZSX_JsonGetInt(grObj, "maxLayers", cfg.gilingRec.maxLayers);
+         cfg.gilingRec.maxLot               = ZSX_JsonGetDouble(grObj, "maxLot", cfg.gilingRec.maxLot);
+         cfg.gilingRec.cutLossStepUSD       = ZSX_JsonGetDouble(grObj, "cutLossStepUSD", cfg.gilingRec.cutLossStepUSD);
+         cfg.gilingRec.cutLossMoney         = ZSX_JsonGetDouble(grObj, "cutLossMoney", cfg.gilingRec.cutLossMoney);
+         cfg.gilingRec.reopenSameTotalLot   = ZSX_JsonGetBool(grObj, "reopenSameTotalLot", cfg.gilingRec.reopenSameTotalLot);
+         cfg.gilingRec.recoveryTriggerPips  = ZSX_JsonGetDouble(grObj, "recoveryTriggerPips", cfg.gilingRec.recoveryTriggerPips);
+         cfg.gilingRec.tpPips               = ZSX_JsonGetDouble(grObj, "tpPips", cfg.gilingRec.tpPips);
          cfg.gilingRec.slPlusLockPips       = ZSX_JsonGetDouble(grObj, "slPlusLockPips", cfg.gilingRec.slPlusLockPips);
          cfg.gilingRec.slPlusTrailPips      = ZSX_JsonGetDouble(grObj, "slPlusTrailPips", cfg.gilingRec.slPlusTrailPips);
          cfg.gilingRec.cooldownSec          = ZSX_JsonGetInt(grObj, "cooldownSec", cfg.gilingRec.cooldownSec);
@@ -267,33 +204,32 @@ bool ZSX_SyncWithServer(const string baseUrl,
    string resultHeaders = "";
 
    ResetLastError();
-   int httpCode = WebRequest("POST", url, headers, timeoutMs, postData, result, resultHeaders);
-
+   int httpCode = WebRequest("POST", url, headers, MathMax(1000, timeoutMs), postData, result, resultHeaders);
    if(httpCode == -1)
    {
       int err = GetLastError();
       if(err == 4014)
-         statusOut = "ERR 4014: Tambahkan URL ke Allow WebRequest di MT5 Options!";
+         statusOut = "ERR 4014: Tambahkan URL ke Options->Expert Advisors!";
       else
-         statusOut = "HTTP ERR #" + IntegerToString(err);
+         statusOut = "OFFLINE (WebRequest err " + IntegerToString(err) + ")";
       return false;
    }
 
+   string respText = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
    if(httpCode != 200)
    {
-      statusOut = "HTTP " + IntegerToString(httpCode);
+      statusOut = "HTTP " + IntegerToString(httpCode) + " (cek API Key / server)";
       return false;
    }
 
-   string responseText = CharArrayToString(result, 0, WHOLE_ARRAY, CP_UTF8);
-   if(ZSX_ApplyConfigJson(responseText, cfg))
+   if(!ZSX_ApplyConfigJson(respText, cfg))
    {
-      statusOut = "SYNC OK";
-      return true;
+      statusOut = "SYNC PARSE ERROR";
+      return false;
    }
 
-   statusOut = "PARSE ERR";
-   return false;
+   statusOut = "SYNC OK";
+   return true;
 }
 
 #endif
