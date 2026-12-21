@@ -228,16 +228,18 @@ private:
          {
             if(candSL > 0.0 && candSL <= bid - minDist && (currSL == 0.0 || candSL > currSL + 2.0 * pt))
                newSL = candSL;
+            if(targetTP > 0.0 && targetTP >= bid + minDist && (currTP == 0.0 || targetTP > currTP + 2.0 * pt))
+               newTP = targetTP;
          }
          else
          {
             if(candSL > 0.0 && candSL >= ask + minDist && (currSL == 0.0 || candSL < currSL - 2.0 * pt))
                newSL = candSL;
+            if(targetTP > 0.0 && targetTP <= ask - minDist && (currTP == 0.0 || targetTP < currTP - 2.0 * pt))
+               newTP = targetTP;
          }
 
-         if(targetTP > 0.0 && MathAbs(targetTP - currTP) > 2.0 * pt)
-            newTP = targetTP;
-         else if(targetTP == 0.0 && currTP != 0.0)
+         if(targetTP == 0.0 && currTP != 0.0)
             newTP = 0.0;
 
          if(newSL != currSL || newTP != currTP)
@@ -259,7 +261,8 @@ private:
       return closed;
    }
 
-   // Murni mode awal: recovery lunas dulu (BEP + Hutang + Trigger) -> baru muncul TP & SL+ Trailing!
+   // Recovery lunas dulu (BEP + Hutang + Trigger) -> baru muncul TP Trailing & SL+ Trailing!
+   // Saat profit lanjut: BUY -> TP & SL+ terus geser ke ATAS | SELL -> TP & SL+ terus geser ke BAWAH
    bool ManageRecoveryTpAndSlPlus(CTrade &trade,
                                   const ZSXGilingRecParams &p,
                                   const ENUM_POSITION_TYPE side,
@@ -308,9 +311,9 @@ private:
          return false;
       }
 
-      // Sudah menyentuh target TP bersih di atas BEP Recovery -> panen serentak!
+      // Close instan hanya jika Trailing SL+ dimatikan (slPlusTrailPips == 0)
       datetime now = TimeCurrent();
-      if(tpDist > 0.0 && gainAboveRec >= tpDist && s.totalPL > debtNeed)
+      if(trailDist <= 0.0 && tpDist > 0.0 && gainAboveRec >= tpDist && s.totalPL > debtNeed)
       {
          m_tpSlActive   = false;
          m_eaTpPending  = true;
@@ -332,9 +335,11 @@ private:
          return true;
       }
 
-      // FASE RECOVERY LULUS -> MUNCULKAN TP & SL PLUS (TRAILING)!
+      // FASE RECOVERY LULUS -> TP & SL+ IKUT BERGERAK SEARAH PROFIT!
+      // BUY  -> TP geser ke ATAS mengikuti Bid | SL+ ikut naik mengunci profit
+      // SELL -> TP geser ke BAWAH mengikuti Ask | SL+ ikut turun mengunci profit
       m_tpSlActive = true;
-      m_hudPhase   = "TP & SL+ AKTIF (LOCK PROFIT)";
+      m_hudPhase   = (side == POSITION_TYPE_BUY) ? "TRAIL TP & SL+ NAIK (BUY)" : "TRAIL TP & SL+ TURUN (SELL)";
 
       double targetTP = 0.0;
       double candSL   = 0.0;
@@ -354,7 +359,9 @@ private:
 
          if(tpDist > 0.0)
          {
-            targetTP = recBepPx + tpDist;
+            double baseTP = recBepPx + tpDist;
+            double dynTP  = bid + tpDist;
+            targetTP = (trailDist > 0.0) ? MathMax(baseTP, dynTP) : baseTP;
             if(targetTP < bid + minDist) targetTP = bid + minDist;
             targetTP = ZSX_NormalizePrice(m_symbol, targetTP);
          }
@@ -374,7 +381,9 @@ private:
 
          if(tpDist > 0.0)
          {
-            targetTP = recBepPx - tpDist;
+            double baseTP = recBepPx - tpDist;
+            double dynTP  = ask - tpDist;
+            targetTP = (trailDist > 0.0) ? MathMin(baseTP, dynTP) : baseTP;
             if(targetTP > ask - minDist) targetTP = ask - minDist;
             targetTP = ZSX_NormalizePrice(m_symbol, targetTP);
          }
