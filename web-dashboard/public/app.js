@@ -265,7 +265,9 @@ function renderDashboard(data) {
       diagTxt.textContent = 'MT5 MASIH EA LAMA — UPDATE & F7 COMPILE V6.00';
     } else if (cfg.targetModule !== activeMod) {
       diagEl.className = 'diag-banner';
-      diagTxt.textContent = `MENUNGGU PINDAH KE ${cfg.targetModule === 'MOD_STOP_BREAKOUT' ? 'BUY/SELL STOP' : 'GILINGAN RECOVERY'}`;
+      const targetName = cfg.targetModule === 'MOD_STOP_BREAKOUT' ? 'BUY/SELL STOP'
+        : (cfg.targetModule === 'MOD_LIMIT_BOUNCE' ? 'BUY/SELL LIMIT' : 'GILINGAN RECOVERY');
+      diagTxt.textContent = `MENUNGGU PINDAH KE ${targetName}`;
     } else {
       diagEl.className = 'diag-banner hidden';
     }
@@ -300,7 +302,9 @@ function renderDashboard(data) {
   renderDdBars(dd, maxDD, egOn);
   const lotLabel = activeMod === 'MOD_STOP_BREAKOUT'
     ? `Tetap · ${fmt(cfg.params.MOD_STOP_BREAKOUT.lotSize, 2)} lot`
-    : `Bagi · ${fmt(cfg.params.MOD_GILINGAN_RECOVERY.baseLot, 2)} lot`;
+    : (activeMod === 'MOD_LIMIT_BOUNCE'
+      ? `Limit · ${fmt(cfg.params.MOD_LIMIT_BOUNCE.lotSize, 2)} lot`
+      : `Bagi · ${fmt(cfg.params.MOD_GILINGAN_RECOVERY.baseLot, 2)} lot`);
   $('val-risk-trade').textContent = lotLabel;
 
   // Total Profit
@@ -322,17 +326,22 @@ function renderDashboard(data) {
 
   // Mesin Order
   const isStopMod = activeMod === 'MOD_STOP_BREAKOUT';
-  $('engine-title').textContent = isStopMod ? 'MESIN ORDER · BUY/SELL STOP' : 'MESIN ORDER · GILINGAN SPLIT';
-  $('pending-grid').classList.toggle('hidden', !isStopMod);
-  if (isStopMod) {
-    const bs = Number(tel?.buyStopPrice || 0);
-    const ss = Number(tel?.sellStopPrice || 0);
+  const isLimitMod = activeMod === 'MOD_LIMIT_BOUNCE';
+  $('engine-title').textContent = isStopMod
+    ? 'MESIN ORDER · BUY/SELL STOP'
+    : (isLimitMod ? 'MESIN ORDER · BUY/SELL LIMIT' : 'MESIN ORDER · GILINGAN SPLIT');
+  $('pending-grid').classList.toggle('hidden', !isStopMod && !isLimitMod);
+  if (isStopMod || isLimitMod) {
+    if ($('lbl-pending-buy')) $('lbl-pending-buy').textContent = isLimitMod ? 'BUY LIMIT' : 'BUY STOP';
+    if ($('lbl-pending-sell')) $('lbl-pending-sell').textContent = isLimitMod ? 'SELL LIMIT' : 'SELL STOP';
+    const bp = Number(isLimitMod ? (tel?.buyLimitPrice || 0) : (tel?.buyStopPrice || 0));
+    const sp = Number(isLimitMod ? (tel?.sellLimitPrice || 0) : (tel?.sellStopPrice || 0));
     const bsEl = $('val-buy-stop');
     const ssEl = $('val-sell-stop');
-    bsEl.textContent = bs > 0 ? fmt(bs, 2) : '-';
-    bsEl.className = `pending-price ${bs > 0 ? 'armed' : ''}`;
-    ssEl.textContent = ss > 0 ? fmt(ss, 2) : '-';
-    ssEl.className = `pending-price ${ss > 0 ? 'armed' : ''}`;
+    bsEl.textContent = bp > 0 ? fmt(bp, 2) : '-';
+    bsEl.className = `pending-price ${bp > 0 ? 'armed' : ''}`;
+    ssEl.textContent = sp > 0 ? fmt(sp, 2) : '-';
+    ssEl.className = `pending-price ${sp > 0 ? 'armed' : ''}`;
   }
 
   const posWrap = $('active-pos-list');
@@ -378,15 +387,17 @@ function openSettingsModal(initialTab = 'engine') {
   const pairId = currentState.pairId || activePairId;
   const cfg = currentState.config;
   const sb = cfg.params.MOD_STOP_BREAKOUT;
+  const lb = cfg.params.MOD_LIMIT_BOUNCE;
   const gr = cfg.params.MOD_GILINGAN_RECOVERY;
   const cur = getCurrencyInfo(currentState.telemetry?.accountCurrency);
 
   const renderTab = (tab) => {
     const tabsHtml = `
       <div class="modal-tabs">
-        <button type="button" class="m-tab ${tab === 'engine' ? 'active' : ''}" data-t="engine">STOP ORDER</button>
-        <button type="button" class="m-tab ${tab === 'giling' ? 'active' : ''}" data-t="giling">RECOVERY</button>
-        <button type="button" class="m-tab ${tab === 'guard' ? 'active' : ''}" data-t="guard">RISIKO/JAM</button>
+        <button type="button" class="m-tab ${tab === 'engine' ? 'active' : ''}" data-t="engine">STOP</button>
+        <button type="button" class="m-tab ${tab === 'limit' ? 'active' : ''}" data-t="limit">LIMIT</button>
+        <button type="button" class="m-tab ${tab === 'giling' ? 'active' : ''}" data-t="giling">REC</button>
+        <button type="button" class="m-tab ${tab === 'guard' ? 'active' : ''}" data-t="guard">RISIKO</button>
       </div>
     `;
 
@@ -412,6 +423,33 @@ function openSettingsModal(initialTab = 'engine') {
           </div>
           <label class="toggle-row"><span>OCO (Hapus Pending Lawan Otomatis)</span><input type="checkbox" name="ocoEnabled" ${sb.ocoEnabled ? 'checked' : ''} /></label>
           <label class="toggle-row"><span>Pending Ikuti Harga Otomatis</span><input type="checkbox" name="followPrice" ${sb.followPrice ? 'checked' : ''} /></label>
+          <div class="modal-actions">
+            <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
+            <button type="submit" class="btn-hud primary">SIMPAN</button>
+          </div>
+        </form>
+      `;
+    } else if (tab === 'limit') {
+      bodyHtml = `
+        <form id="f-limit" class="modal-body" style="padding:0">
+          <label class="toggle-row">
+            <span>Jadikan BUY/SELL LIMIT Mesin Utama</span>
+            <input type="checkbox" name="useLimit" ${cfg.targetModule === 'MOD_LIMIT_BOUNCE' ? 'checked' : ''} />
+          </label>
+          <div class="form-grid-2">
+            <div><label class="field-label">LOT TETAP</label><input type="number" step="any" min="0.01" class="input-hud" name="lotSize" value="${lb.lotSize}" required /></div>
+            <div><label class="field-label">JARAK ORDER (PIPS)</label><input type="number" step="any" min="1" class="input-hud" name="entryOffsetPips" value="${lb.entryOffsetPips}" required /></div>
+            <div><label class="field-label">STOP LOSS (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="stopLossPips" value="${lb.stopLossPips}" required /></div>
+            <div><label class="field-label">TAKE PROFIT (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="takeProfitPips" value="${lb.takeProfitPips}" required /></div>
+            <div><label class="field-label">MULAI TRAIL (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="trailStartPips" value="${lb.trailStartPips}" required /></div>
+            <div><label class="field-label">KUNCI BE (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="beLockPips" value="${lb.beLockPips}" required /></div>
+            <div><label class="field-label">JARAK TRAIL (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="trailStepPips" value="${lb.trailStepPips}" required /></div>
+            <div><label class="field-label">JEDA ORDER (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="cooldownSec" value="${lb.cooldownSec}" required /></div>
+            <div><label class="field-label">MAKS ORDER/HARI (0=∞)</label><input type="number" step="1" min="0" class="input-hud" name="maxTradesPerDay" value="${lb.maxTradesPerDay}" required /></div>
+            <div><label class="field-label">EXPIRE PENDING (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="maxPendingAgeSec" value="${lb.maxPendingAgeSec}" required /></div>
+          </div>
+          <label class="toggle-row"><span>OCO (Hapus Pending Lawan Otomatis)</span><input type="checkbox" name="ocoEnabled" ${lb.ocoEnabled ? 'checked' : ''} /></label>
+          <label class="toggle-row"><span>Pending Ikuti Harga Otomatis</span><input type="checkbox" name="followPrice" ${lb.followPrice ? 'checked' : ''} /></label>
           <div class="modal-actions">
             <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
             <button type="submit" class="btn-hud primary">SIMPAN</button>
@@ -504,6 +542,35 @@ function openSettingsModal(initialTab = 'engine') {
         };
       }
 
+      const fl = body.querySelector('#f-limit');
+      if (fl) {
+        fl.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const f = new FormData(fl);
+          const patch = {
+            params: {
+              MOD_LIMIT_BOUNCE: {
+                lotSize: parseNum(f.get('lotSize'), lb.lotSize),
+                entryOffsetPips: parseNum(f.get('entryOffsetPips'), lb.entryOffsetPips),
+                stopLossPips: parseNum(f.get('stopLossPips'), lb.stopLossPips),
+                takeProfitPips: parseNum(f.get('takeProfitPips'), lb.takeProfitPips),
+                trailStartPips: parseNum(f.get('trailStartPips'), lb.trailStartPips),
+                beLockPips: parseNum(f.get('beLockPips'), lb.beLockPips),
+                trailStepPips: parseNum(f.get('trailStepPips'), lb.trailStepPips),
+                cooldownSec: Math.round(parseNum(f.get('cooldownSec'), lb.cooldownSec)),
+                maxTradesPerDay: Math.round(parseNum(f.get('maxTradesPerDay'), lb.maxTradesPerDay)),
+                maxPendingAgeSec: Math.round(parseNum(f.get('maxPendingAgeSec'), lb.maxPendingAgeSec)),
+                ocoEnabled: Boolean(f.get('ocoEnabled')),
+                followPrice: Boolean(f.get('followPrice'))
+              }
+            }
+          };
+          if (f.get('useLimit')) patch.targetModule = 'MOD_LIMIT_BOUNCE';
+          await patchConfig(patch, `[${pairId}] Pengaturan BUY/SELL LIMIT disimpan!`);
+          closeModal();
+        };
+      }
+
       const fg = body.querySelector('#f-giling');
       if (fg) {
         fg.onsubmit = async (ev) => {
@@ -561,7 +628,7 @@ function openConnectModal() {
   openModal('PENGATURAN SINKRON MT5', `
     <div><label class="field-label">InpServerUrl</label><div class="code-block">${info.serverUrl}</div></div>
     <div><label class="field-label">InpApiKey</label><div class="code-block">${info.maskedApiKey}</div></div>
-    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v6.00</strong>.</p>
+    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v6.10</strong>.</p>
     <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
   `, (b) => { b.querySelector('#m-cancel').onclick = closeModal; });
 }

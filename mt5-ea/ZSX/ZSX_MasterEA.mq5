@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
-//|     ZS-X MASTER EA v6.00 — Order Engine (Buy/Sell Stop) + HUD    |
-//|  Default: BUY/SELL STOP Straddle | Cadangan: Gilingan Recovery   |
+//|   ZS-X MASTER EA v6.10 — Stop + Limit + Gilingan Recovery HUD    |
+//|  1) BUY/SELL STOP  |  2) BUY/SELL LIMIT  |  3) GILINGAN SPLIT    |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "6.00"
-#property description "ZS-X v6.00: Order Engine (Buy Stop & Sell Stop Straddle + OCO + Smart Trail) & Gilingan Recovery (Split Layer) dengan telemetry lengkap untuk Web Dashboard Tactical HUD."
+#property version   "6.10"
+#property description "ZS-X v6.10: Order Engine Buy Stop/Sell Stop, Buy Limit/Sell Limit, dan Gilingan Recovery (Split Layer) dengan telemetry lengkap."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -13,6 +13,7 @@
 #include "modules/ZSX_TradeUtils.mqh"
 #include "modules/ZSX_ApiSync.mqh"
 #include "modules/ZSX_ModStopBreakout.mqh"
+#include "modules/ZSX_ModLimitGrid.mqh"
 #include "modules/ZSX_ModGilinganRecovery.mqh"
 #include "modules/ZSX_Hud.mqh"
 
@@ -25,7 +26,7 @@ input int    InpHttpTimeoutMs   = 3000;                        // Timeout HTTP W
 
 //--- 2. Pengaturan Umum & Proteksi Dasar
 input group "=== 2. PENGATURAN UMUM & PROTEKSI ==="
-input ENUM_ZSX_MODULE       InpDefaultModule      = MOD_STOP_BREAKOUT;    // Modul Utama (default: BUY/SELL STOP)
+input ENUM_ZSX_MODULE       InpDefaultModule      = MOD_STOP_BREAKOUT;    // Modul Utama (STOP / LIMIT / RECOVERY)
 input long                  InpMagicNumber        = 202607;               // Magic Number EA (otomatis terpisah per Symbol)
 input bool                  InpAutoBtcPreset      = true;                 // Auto-Preset BTCUSD (1p=1 USD)
 input double                InpMaxSpreadPoints    = 400.0;                // Max Spread Global (XAU: 400 | BTC otomatis 6000)
@@ -41,7 +42,7 @@ input int                   InpUtcOffsetHours     = 7;                    // Zon
 input string                InpScheduleStart      = "07:00";              // Jam Mulai (HH:MM)
 input string                InpScheduleEnd        = "19:00";              // Jam Selesai (HH:MM)
 
-//--- 3. Order Engine: BUY STOP & SELL STOP Straddle (DEFAULT v6.00)
+//--- 3. Order Engine: BUY STOP & SELL STOP Straddle
 input group "=== 3. ORDER ENGINE (BUY STOP & SELL STOP) ==="
 input double InpSbLotSize          = 0.01;  // Fixed Lot per order
 input double InpSbEntryOffsetPips  = 15.0;  // Jarak Buy/Sell Stop dari harga (XAU: 15p | BTC: 150p)
@@ -56,8 +57,23 @@ input int    InpSbCooldownSec      = 15;    // Cooldown detik setelah posisi clo
 input int    InpSbMaxTradesPerDay  = 0;     // Maksimal trade per hari (0 = unlimited)
 input int    InpSbMaxPendingAgeSec = 180;   // Auto-refresh pending jika diam X detik (0 = OFF)
 
-//--- 4. ZS-X Gilingan Recovery — Split Layer (Cadangan)
-input group "=== 4. ZS-X GILINGAN RECOVERY (SPLIT LAYER) ==="
+//--- 4. Order Engine: BUY LIMIT & SELL LIMIT Bounce
+input group "=== 4. ORDER ENGINE (BUY LIMIT & SELL LIMIT) ==="
+input double InpLbLotSize          = 0.01;  // Fixed Lot per order
+input double InpLbEntryOffsetPips  = 15.0;  // Jarak Buy/Sell Limit dari harga (XAU: 15p | BTC: 150p)
+input double InpLbStopLossPips     = 20.0;  // Hard Stop Loss wajib (XAU: 20p | BTC: 200p)
+input double InpLbTakeProfitPips   = 35.0;  // Take Profit target (XAU: 35p | BTC: 350p)
+input bool   InpLbOcoEnabled       = true;  // OCO: 1 sisi aktif, sisi lawan langsung hapus
+input bool   InpLbFollowPrice      = true;  // Smart Pending Trailing mengikuti harga
+input double InpLbTrailStartPips   = 12.0;  // Profit pemicu BE + Trailing SL+ (pips)
+input double InpLbBeLockPips       = 3.0;   // Kunci SL+ minimal di atas entry (pips)
+input double InpLbTrailStepPips    = 8.0;   // Jarak Trailing SL+ di belakang harga (pips)
+input int    InpLbCooldownSec      = 15;    // Cooldown detik setelah posisi close
+input int    InpLbMaxTradesPerDay  = 0;     // Maksimal trade per hari (0 = unlimited)
+input int    InpLbMaxPendingAgeSec = 180;   // Auto-refresh pending jika diam X detik (0 = OFF)
+
+//--- 5. ZS-X Gilingan Recovery — Split Layer (Cadangan)
+input group "=== 5. ZS-X GILINGAN RECOVERY (SPLIT LAYER) ==="
 input double InpGrBaseLot         = 0.01;  // Lot Awal Layer 1 (Normal)
 input int    InpGrTfMin           = 1;     // Timeframe RSI (1=M1, 5=M5, 15=M15)
 input int    InpGrRsiPeriod       = 3;     // Periode RSI (default 3)
@@ -77,6 +93,7 @@ input int    InpGrCooldownSec     = 3;     // Jeda Detik Setelah Profit
 //--- Global Objects & State
 CTrade                g_trade;
 CModStopBreakout      g_modStop;
+CModLimitGrid         g_modLimit;
 CModGilinganRecovery  g_modGilingRec;
 
 ZSXRemoteConfig  g_cfg;
@@ -95,9 +112,6 @@ double           g_dailyTargetHitAmount  = 0.0;
 double           g_startBalance          = 0.0;
 string           g_startDateStr          = "";
 
-//+------------------------------------------------------------------+
-//| Hitung kode tanggal lokal (YYYYMMDD) sesuai zona waktu user      |
-//+------------------------------------------------------------------+
 int GetLocalDayKey(int utcOffsetHours)
 {
    datetime localNow = TimeGMT() + utcOffsetHours * 3600;
@@ -106,9 +120,6 @@ int GetLocalDayKey(int utcOffsetHours)
    return dt.year * 10000 + dt.mon * 100 + dt.day;
 }
 
-//+------------------------------------------------------------------+
-//| Hitung statistik trade hari ini & all-time untuk dashboard       |
-//+------------------------------------------------------------------+
 void ComputeTradeStats(int &todayTrades, int &todayWins, double &todayProfit,
                        int &allTrades, int &allWins, double &allProfit)
 {
@@ -164,9 +175,6 @@ void ComputeTradeStats(int &todayTrades, int &todayWins, double &todayProfit,
    }
 }
 
-//+------------------------------------------------------------------+
-//| Bangun JSON ringkas daftar posisi aktif (maks 8) untuk Order UI  |
-//+------------------------------------------------------------------+
 string BuildActivePositionsJson()
 {
    int    digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
@@ -196,9 +204,6 @@ string BuildActivePositionsJson()
    return out;
 }
 
-//+------------------------------------------------------------------+
-//| Muat konfigurasi awal dari Input EA                              |
-//+------------------------------------------------------------------+
 void LoadDefaultConfigFromInputs()
 {
    g_cfg.power               = true;
@@ -235,6 +240,19 @@ void LoadDefaultConfigFromInputs()
    g_cfg.stopBreakout.maxTradesPerDay  = InpSbMaxTradesPerDay;
    g_cfg.stopBreakout.maxPendingAgeSec = InpSbMaxPendingAgeSec;
 
+   g_cfg.limitBounce.lotSize          = InpLbLotSize;
+   g_cfg.limitBounce.entryOffsetPips  = InpLbEntryOffsetPips;
+   g_cfg.limitBounce.stopLossPips     = InpLbStopLossPips;
+   g_cfg.limitBounce.takeProfitPips   = InpLbTakeProfitPips;
+   g_cfg.limitBounce.ocoEnabled       = InpLbOcoEnabled;
+   g_cfg.limitBounce.followPrice      = InpLbFollowPrice;
+   g_cfg.limitBounce.trailStartPips   = InpLbTrailStartPips;
+   g_cfg.limitBounce.beLockPips       = InpLbBeLockPips;
+   g_cfg.limitBounce.trailStepPips    = InpLbTrailStepPips;
+   g_cfg.limitBounce.cooldownSec      = InpLbCooldownSec;
+   g_cfg.limitBounce.maxTradesPerDay  = InpLbMaxTradesPerDay;
+   g_cfg.limitBounce.maxPendingAgeSec = InpLbMaxPendingAgeSec;
+
    g_cfg.gilingRec.baseLot              = InpGrBaseLot;
    g_cfg.gilingRec.timeframeMinutes     = InpGrTfMin;
    g_cfg.gilingRec.rsiPeriod            = InpGrRsiPeriod;
@@ -260,6 +278,12 @@ void LoadDefaultConfigFromInputs()
       g_cfg.stopBreakout.trailStartPips    = 120.0;
       g_cfg.stopBreakout.beLockPips        = 30.0;
       g_cfg.stopBreakout.trailStepPips     = 80.0;
+      g_cfg.limitBounce.entryOffsetPips    = 150.0;
+      g_cfg.limitBounce.stopLossPips       = 200.0;
+      g_cfg.limitBounce.takeProfitPips     = 350.0;
+      g_cfg.limitBounce.trailStartPips     = 120.0;
+      g_cfg.limitBounce.beLockPips         = 30.0;
+      g_cfg.limitBounce.trailStepPips      = 80.0;
       g_cfg.gilingRec.baseLot              = 0.01;
       g_cfg.gilingRec.layerStepUSD         = 60.0;
       g_cfg.gilingRec.recoveryLayerStepUSD = 120.0;
@@ -274,9 +298,6 @@ void LoadDefaultConfigFromInputs()
    g_cfg.pendingCommandType = "";
 }
 
-//+------------------------------------------------------------------+
-//| Perbarui snapshot telemetry akun, posisi, & order engine         |
-//+------------------------------------------------------------------+
 void RefreshTelemetry()
 {
    int    bCnt = 0, sCnt = 0, pCnt = 0;
@@ -312,7 +333,10 @@ void RefreshTelemetry()
    g_tel.startDate            = g_startDateStr;
    g_tel.buyStopPrice         = (g_activeModule == MOD_STOP_BREAKOUT) ? g_modStop.GetBuyStopPrice() : 0.0;
    g_tel.sellStopPrice        = (g_activeModule == MOD_STOP_BREAKOUT) ? g_modStop.GetSellStopPrice() : 0.0;
-   g_tel.cooldownLeftSec      = (g_activeModule == MOD_STOP_BREAKOUT) ? g_modStop.GetCooldownLeft() : 0;
+   g_tel.buyLimitPrice        = (g_activeModule == MOD_LIMIT_BOUNCE)  ? g_modLimit.GetBuyLimitPrice() : 0.0;
+   g_tel.sellLimitPrice       = (g_activeModule == MOD_LIMIT_BOUNCE)  ? g_modLimit.GetSellLimitPrice() : 0.0;
+   g_tel.cooldownLeftSec      = (g_activeModule == MOD_STOP_BREAKOUT) ? g_modStop.GetCooldownLeft()
+                              : (g_activeModule == MOD_LIMIT_BOUNCE)  ? g_modLimit.GetCooldownLeft() : 0;
    g_tel.activePositionsJson  = BuildActivePositionsJson();
    g_tel.openBuyCount         = bCnt;
    g_tel.openSellCount        = sCnt;
@@ -327,9 +351,6 @@ void RefreshTelemetry()
    g_tel.lastAckCommandId     = g_lastAckCommandId;
 }
 
-//+------------------------------------------------------------------+
-//| Jalankan perintah darurat sekali-jalan dari Dashboard            |
-//+------------------------------------------------------------------+
 void ProcessPendingCommand()
 {
    if(g_cfg.pendingCommandId <= 0 || g_cfg.pendingCommandId <= g_lastAckCommandId)
@@ -340,17 +361,19 @@ void ProcessPendingCommand()
       int delOrd = ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
       int clsPos = ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
       g_modStop.ResetState();
+      g_modLimit.ResetState();
       g_modGilingRec.ResetRecoveryState();
-      g_cfg.power   = false;
+      g_cfg.power    = false;
       g_cfg.stopMode = STOP_HARD_LOCK;
-      g_state       = STATE_HARD_LOCK;
-      g_stateReason = "Emergency Close All dari Dashboard";
+      g_state        = STATE_HARD_LOCK;
+      g_stateReason  = "Emergency Close All dari Dashboard";
       PrintFormat("[ZS-X CMD] CLOSE_ALL dieksekusi: %d pending dihapus, %d posisi ditutup.", delOrd, clsPos);
    }
    else if(g_cfg.pendingCommandType == "RESET_GUARD")
    {
       g_equityGuardTriggered = false;
       g_modStop.ResetState();
+      g_modLimit.ResetState();
       g_modGilingRec.ResetRecoveryState();
       g_stateReason = "Equity Guard di-reset oleh user";
       Print("[ZS-X CMD] Equity Guard di-reset dari Dashboard.");
@@ -359,9 +382,6 @@ void ProcessPendingCommand()
    g_lastAckCommandId = g_cfg.pendingCommandId;
 }
 
-//+------------------------------------------------------------------+
-//| Sinkronkan state terbaru ke HUD                                  |
-//+------------------------------------------------------------------+
 void RenderHud()
 {
    g_tel.activeModule         = g_activeModule;
@@ -372,13 +392,12 @@ void RenderHud()
    g_tel.lastAckCommandId     = g_lastAckCommandId;
    if(MQLInfoInteger(MQL_TESTER) && !MQLInfoInteger(MQL_VISUAL_MODE))
       return;
-   string modLine = (g_activeModule == MOD_STOP_BREAKOUT) ? g_modStop.GetHudLine() : g_modGilingRec.GetHudLine();
+   string modLine = (g_activeModule == MOD_STOP_BREAKOUT) ? g_modStop.GetHudLine()
+                  : (g_activeModule == MOD_LIMIT_BOUNCE)  ? g_modLimit.GetHudLine()
+                  : g_modGilingRec.GetHudLine();
    ZSX_UpdateHud(g_tel, g_cfg, modLine);
 }
 
-//+------------------------------------------------------------------+
-//| Inisialisasi EA                                                  |
-//+------------------------------------------------------------------+
 int OnInit()
 {
    int devPts = ZSX_IsBtcSymbol(_Symbol) ? MathMax(InpSlippagePoints, 300) : InpSlippagePoints;
@@ -421,6 +440,7 @@ int OnInit()
    }
 
    g_modStop.Init(_Symbol, InpMagicNumber);
+   g_modLimit.Init(_Symbol, InpMagicNumber);
    g_modGilingRec.Init(_Symbol, InpMagicNumber);
 
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
@@ -442,7 +462,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v6.00 aktif pada %s (Modul: %s) | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v6.10 aktif pada %s (Modul: %s) | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -489,6 +509,11 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
       g_modStop.OnDealClosed();
       return;
    }
+   if(g_activeModule == MOD_LIMIT_BOUNCE)
+   {
+      g_modLimit.OnDealClosed();
+      return;
+   }
 
    double netProfit = HistoryDealGetDouble(trans.deal, DEAL_PROFIT) +
                       HistoryDealGetDouble(trans.deal, DEAL_SWAP) +
@@ -513,11 +538,12 @@ void OnTick()
    {
       ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
       g_modStop.ResetState();
+      g_modLimit.ResetState();
       g_activeModule = g_cfg.targetModule;
       PrintFormat("[ZS-X] Modul aktif beralih ke: %s", ModuleToLabel(g_activeModule));
    }
 
-   // 1. PRIORITAS TERTINGGI: Equity Guard (Max Floating DD)
+   // 1. PRIORITAS TERTINGGI: Equity Guard
    if(g_cfg.equityGuardEnabled && !g_equityGuardTriggered &&
       g_cfg.equityGuardMaxDDPct > 0.0 && g_tel.drawdownPct >= g_cfg.equityGuardMaxDDPct)
    {
@@ -529,6 +555,7 @@ void OnTick()
       {
          ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
          g_modStop.ResetState();
+         g_modLimit.ResetState();
          g_modGilingRec.ResetRecoveryState();
          g_stateReason = StringFormat("Max DD %.2f%% tercapai -> Close All & Lock", g_tel.drawdownPct);
       }
@@ -583,6 +610,7 @@ void OnTick()
          g_dailyTargetReachedDay = todayKey;
          g_dailyTargetHitAmount  = g_cfg.dailyTargetUSC;
          g_modStop.ResetState();
+         g_modLimit.ResetState();
          g_modGilingRec.ResetRecoveryState();
          if(!MQLInfoInteger(MQL_TESTER))
          {
@@ -601,6 +629,7 @@ void OnTick()
          {
             ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
             g_modStop.ResetState();
+            g_modLimit.ResetState();
             g_modGilingRec.ResetRecoveryState();
             RefreshTelemetry();
          }
@@ -649,6 +678,8 @@ void OnTick()
       {
          if(g_activeModule == MOD_STOP_BREAKOUT)
             g_modStop.OnTick(g_trade, g_cfg.stopBreakout, true, spreadOk, g_tel.todayTrades);
+         else if(g_activeModule == MOD_LIMIT_BOUNCE)
+            g_modLimit.OnTick(g_trade, g_cfg.limitBounce, true, spreadOk, g_tel.todayTrades);
          else
             g_modGilingRec.OnTick(g_trade, g_cfg.gilingRec, true, spreadOk);
       }
@@ -660,6 +691,8 @@ void OnTick()
    g_state = STATE_RUNNING;
    if(g_activeModule == MOD_STOP_BREAKOUT)
       g_modStop.OnTick(g_trade, g_cfg.stopBreakout, false, spreadOk, g_tel.todayTrades);
+   else if(g_activeModule == MOD_LIMIT_BOUNCE)
+      g_modLimit.OnTick(g_trade, g_cfg.limitBounce, false, spreadOk, g_tel.todayTrades);
    else
       g_modGilingRec.OnTick(g_trade, g_cfg.gilingRec, false, spreadOk);
 

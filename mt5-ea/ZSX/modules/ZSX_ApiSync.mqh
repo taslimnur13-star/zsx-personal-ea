@@ -36,6 +36,8 @@ string ZSX_BuildTelemetryJson(const ZSXTelemetry &t)
    j += "\"startDate\":\"" + ZSX_JsonEscape(t.startDate) + "\",";
    j += "\"buyStopPrice\":" + DoubleToString(t.buyStopPrice, digits) + ",";
    j += "\"sellStopPrice\":" + DoubleToString(t.sellStopPrice, digits) + ",";
+   j += "\"buyLimitPrice\":" + DoubleToString(t.buyLimitPrice, digits) + ",";
+   j += "\"sellLimitPrice\":" + DoubleToString(t.sellLimitPrice, digits) + ",";
    j += "\"cooldownLeftSec\":" + IntegerToString(t.cooldownLeftSec) + ",";
    j += "\"activePositions\":" + posJson + ",";
    j += "\"openBuyCount\":" + IntegerToString(t.openBuyCount) + ",";
@@ -131,6 +133,23 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.stopBreakout.cooldownSec      = ZSX_JsonGetInt(sbObj, "cooldownSec", cfg.stopBreakout.cooldownSec);
          cfg.stopBreakout.maxTradesPerDay  = ZSX_JsonGetInt(sbObj, "maxTradesPerDay", cfg.stopBreakout.maxTradesPerDay);
          cfg.stopBreakout.maxPendingAgeSec = ZSX_JsonGetInt(sbObj, "maxPendingAgeSec", cfg.stopBreakout.maxPendingAgeSec);
+      }
+
+      string lbObj = ZSX_JsonGetObject(paramsObj, "MOD_LIMIT_BOUNCE");
+      if(lbObj != "")
+      {
+         cfg.limitBounce.lotSize          = ZSX_JsonGetDouble(lbObj, "lotSize", cfg.limitBounce.lotSize);
+         cfg.limitBounce.entryOffsetPips  = ZSX_JsonGetDouble(lbObj, "entryOffsetPips", cfg.limitBounce.entryOffsetPips);
+         cfg.limitBounce.stopLossPips     = ZSX_JsonGetDouble(lbObj, "stopLossPips", cfg.limitBounce.stopLossPips);
+         cfg.limitBounce.takeProfitPips   = ZSX_JsonGetDouble(lbObj, "takeProfitPips", cfg.limitBounce.takeProfitPips);
+         cfg.limitBounce.ocoEnabled       = ZSX_JsonGetBool(lbObj, "ocoEnabled", cfg.limitBounce.ocoEnabled);
+         cfg.limitBounce.followPrice      = ZSX_JsonGetBool(lbObj, "followPrice", cfg.limitBounce.followPrice);
+         cfg.limitBounce.trailStartPips   = ZSX_JsonGetDouble(lbObj, "trailStartPips", cfg.limitBounce.trailStartPips);
+         cfg.limitBounce.beLockPips       = ZSX_JsonGetDouble(lbObj, "beLockPips", cfg.limitBounce.beLockPips);
+         cfg.limitBounce.trailStepPips    = ZSX_JsonGetDouble(lbObj, "trailStepPips", cfg.limitBounce.trailStepPips);
+         cfg.limitBounce.cooldownSec      = ZSX_JsonGetInt(lbObj, "cooldownSec", cfg.limitBounce.cooldownSec);
+         cfg.limitBounce.maxTradesPerDay  = ZSX_JsonGetInt(lbObj, "maxTradesPerDay", cfg.limitBounce.maxTradesPerDay);
+         cfg.limitBounce.maxPendingAgeSec = ZSX_JsonGetInt(lbObj, "maxPendingAgeSec", cfg.limitBounce.maxPendingAgeSec);
       }
 
       string grObj = ZSX_JsonGetObject(paramsObj, "MOD_GILINGAN_RECOVERY");

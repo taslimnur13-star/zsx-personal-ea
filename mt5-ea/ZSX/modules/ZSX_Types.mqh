@@ -10,7 +10,8 @@
 enum ENUM_ZSX_MODULE
 {
    MOD_GILINGAN_RECOVERY = 11, // ZS-X Gilingan Recovery (Split Layer)
-   MOD_STOP_BREAKOUT     = 12  // Order Engine: BUY STOP & SELL STOP Straddle (DEFAULT v6.00)
+   MOD_STOP_BREAKOUT     = 12, // Order Engine: BUY STOP & SELL STOP Straddle
+   MOD_LIMIT_BOUNCE      = 13  // Order Engine: BUY LIMIT & SELL LIMIT Bounce
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -49,6 +50,23 @@ struct ZSXStopBreakoutParams
    double beLockPips;       // Kunci SL+ minimal di atas entry (pips)
    double trailStepPips;    // Jarak Trailing SL+ di belakang harga (pips)
    int    cooldownSec;      // Jeda detik setelah close sebelum pasang straddle baru
+   int    maxTradesPerDay;  // Batas maksimal trade harian (0 = tanpa batas)
+   int    maxPendingAgeSec; // Auto-refresh pending jika diam terlalu lama (detik, 0 = OFF)
+};
+
+// Engine v6.10: BUY LIMIT & SELL LIMIT Bounce
+struct ZSXLimitBounceParams
+{
+   double lotSize;          // Fixed lot per order (default 0.01)
+   double entryOffsetPips;  // Jarak Buy Limit / Sell Limit dari harga (XAU 15p | BTC 150p)
+   double stopLossPips;     // Hard Stop Loss wajib (XAU 20p | BTC 200p)
+   double takeProfitPips;   // Take Profit target (XAU 35p | BTC 350p)
+   bool   ocoEnabled;       // ON = 1 sisi terpicu, sisi lawan otomatis dihapus
+   bool   followPrice;      // ON = Pending bergeser mengikuti harga bila menjauh
+   double trailStartPips;   // Mulai aktifkan Breakeven + Trail SL+ saat profit X pips
+   double beLockPips;       // Kunci SL+ minimal di atas entry (pips)
+   double trailStepPips;    // Jarak Trailing SL+ di belakang harga (pips)
+   int    cooldownSec;      // Jeda detik setelah close sebelum pasang limit baru
    int    maxTradesPerDay;  // Batas maksimal trade harian (0 = tanpa batas)
    int    maxPendingAgeSec; // Auto-refresh pending jika diam terlalu lama (detik, 0 = OFF)
 };
@@ -96,6 +114,7 @@ struct ZSXRemoteConfig
    ENUM_ZSX_GUARD_ACTION equityGuardAction;
    ZSXScheduleConfig     schedule;
    ZSXStopBreakoutParams stopBreakout;
+   ZSXLimitBounceParams  limitBounce;
    ZSXGilingRecParams    gilingRec;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
@@ -124,6 +143,8 @@ struct ZSXTelemetry
    string          startDate;
    double          buyStopPrice;
    double          sellStopPrice;
+   double          buyLimitPrice;
+   double          sellLimitPrice;
    int             cooldownLeftSec;
    string          activePositionsJson;
    int             openBuyCount;
@@ -144,18 +165,21 @@ struct ZSXTelemetry
 string ModuleToId(ENUM_ZSX_MODULE m)
 {
    if(m == MOD_STOP_BREAKOUT) return "MOD_STOP_BREAKOUT";
+   if(m == MOD_LIMIT_BOUNCE)  return "MOD_LIMIT_BOUNCE";
    return "MOD_GILINGAN_RECOVERY";
 }
 
 string ModuleToLabel(ENUM_ZSX_MODULE m)
 {
    if(m == MOD_STOP_BREAKOUT) return "BUY/SELL STOP";
+   if(m == MOD_LIMIT_BOUNCE)  return "BUY/SELL LIMIT";
    return "GILINGAN RECOVERY";
 }
 
 ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
 {
    if(id == "MOD_STOP_BREAKOUT")     return MOD_STOP_BREAKOUT;
+   if(id == "MOD_LIMIT_BOUNCE")      return MOD_LIMIT_BOUNCE;
    if(id == "MOD_GILINGAN_RECOVERY") return MOD_GILINGAN_RECOVERY;
    return fallback;
 }

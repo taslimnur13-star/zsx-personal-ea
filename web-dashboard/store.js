@@ -48,8 +48,15 @@ const MODULE_META = [
     description: 'Pasang Buy Stop & Sell Stop otomatis mengapit harga, OCO hapus sisi lawan, BE + Trailing SL+, dan cooldown disiplin.'
   },
   {
-    id: 'MOD_GILINGAN_RECOVERY',
+    id: 'MOD_LIMIT_BOUNCE',
     code: '02',
+    name: 'BUY/SELL LIMIT',
+    shortTag: 'BOUNCE ENGINE • OCO • SMART TRAIL',
+    description: 'Pasang Buy Limit di bawah harga & Sell Limit di atas harga, OCO hapus sisi lawan, BE + Trailing SL+, dan cooldown disiplin.'
+  },
+  {
+    id: 'MOD_GILINGAN_RECOVERY',
+    code: '03',
     name: 'GILINGAN RECOVERY',
     shortTag: 'SPLIT LAYER • RSI 3 (49/51)',
     description: 'Cut Loss total lot dibagi rata per maxLayers saat Recovery dengan jarak layer lebih lebar.'
@@ -83,6 +90,20 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
     },
     params: {
       MOD_STOP_BREAKOUT: {
+        lotSize: 0.01,
+        entryOffsetPips: isBtc ? 150.0 : 15.0,
+        stopLossPips: isBtc ? 200.0 : 20.0,
+        takeProfitPips: isBtc ? 350.0 : 35.0,
+        ocoEnabled: true,
+        followPrice: true,
+        trailStartPips: isBtc ? 120.0 : 12.0,
+        beLockPips: isBtc ? 30.0 : 3.0,
+        trailStepPips: isBtc ? 80.0 : 8.0,
+        cooldownSec: 15,
+        maxTradesPerDay: 0,
+        maxPendingAgeSec: 180
+      },
+      MOD_LIMIT_BOUNCE: {
         lotSize: 0.01,
         entryOffsetPips: isBtc ? 150.0 : 15.0,
         stopLossPips: isBtc ? 200.0 : 20.0,
@@ -411,6 +432,24 @@ class StateStore {
         changes.push(`[${pairId}] BUY/SELL STOP disimpan (Lot ${sb.lotSize}, Offset ${sb.entryOffsetPips}p, SL ${sb.stopLossPips}p, TP ${sb.takeProfitPips}p)`);
       }
 
+      if (patch.params.MOD_LIMIT_BOUNCE && typeof patch.params.MOD_LIMIT_BOUNCE === 'object') {
+        const lb = cfg.params.MOD_LIMIT_BOUNCE;
+        const inc = patch.params.MOD_LIMIT_BOUNCE;
+        lb.lotSize = clampNum(inc.lotSize, 0.01, 50.0, lb.lotSize);
+        lb.entryOffsetPips = clampNum(inc.entryOffsetPips, 1.0, 5000.0, lb.entryOffsetPips);
+        lb.stopLossPips = clampNum(inc.stopLossPips, 0.0, 5000.0, lb.stopLossPips);
+        lb.takeProfitPips = clampNum(inc.takeProfitPips, 0.0, 10000.0, lb.takeProfitPips);
+        if (typeof inc.ocoEnabled === 'boolean') lb.ocoEnabled = inc.ocoEnabled;
+        if (typeof inc.followPrice === 'boolean') lb.followPrice = inc.followPrice;
+        lb.trailStartPips = clampNum(inc.trailStartPips, 0.0, 5000.0, lb.trailStartPips);
+        lb.beLockPips = clampNum(inc.beLockPips, 0.0, 5000.0, lb.beLockPips);
+        lb.trailStepPips = clampNum(inc.trailStepPips, 0.0, 5000.0, lb.trailStepPips);
+        lb.cooldownSec = clampInt(inc.cooldownSec, 0, 3600, lb.cooldownSec);
+        lb.maxTradesPerDay = clampInt(inc.maxTradesPerDay, 0, 500, lb.maxTradesPerDay);
+        lb.maxPendingAgeSec = clampInt(inc.maxPendingAgeSec, 0, 7200, lb.maxPendingAgeSec);
+        changes.push(`[${pairId}] BUY/SELL LIMIT disimpan (Lot ${lb.lotSize}, Offset ${lb.entryOffsetPips}p, SL ${lb.stopLossPips}p, TP ${lb.takeProfitPips}p)`);
+      }
+
       if (patch.params.MOD_GILINGAN_RECOVERY && typeof patch.params.MOD_GILINGAN_RECOVERY === 'object') {
         const gr = cfg.params.MOD_GILINGAN_RECOVERY;
         const inc = patch.params.MOD_GILINGAN_RECOVERY;
@@ -510,6 +549,8 @@ class StateStore {
       startDate: String(payload.startDate || '').slice(0, 24),
       buyStopPrice: Number(payload.buyStopPrice) || 0,
       sellStopPrice: Number(payload.sellStopPrice) || 0,
+      buyLimitPrice: Number(payload.buyLimitPrice) || 0,
+      sellLimitPrice: Number(payload.sellLimitPrice) || 0,
       cooldownLeftSec: Math.max(0, Math.round(Number(payload.cooldownLeftSec) || 0)),
       activePositions,
       openBuyCount: Number(payload.openBuyCount) || 0,
