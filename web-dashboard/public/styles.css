@@ -574,8 +574,8 @@ html, body {
 }
 .modal-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
 }
 .m-tab {
   padding: 8px 6px;

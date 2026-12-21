@@ -11,7 +11,8 @@ enum ENUM_ZSX_MODULE
 {
    MOD_GILINGAN_RECOVERY = 11, // ZS-X Gilingan Recovery (Split Layer)
    MOD_STOP_BREAKOUT     = 12, // Order Engine: BUY STOP & SELL STOP Straddle
-   MOD_LIMIT_BOUNCE      = 13  // Order Engine: BUY LIMIT & SELL LIMIT Bounce
+   MOD_LIMIT_BOUNCE      = 13, // Order Engine: BUY LIMIT & SELL LIMIT Bounce
+   MOD_RSI_99_9          = 14  // RSI 99-9: Entry+Limit di RSI 9/99, TP di sisi lawan
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -71,6 +72,19 @@ struct ZSXLimitBounceParams
    int    maxPendingAgeSec; // Auto-refresh pending jika diam terlalu lama (detik, 0 = OFF)
 };
 
+// Engine v6.30: RSI 99-9 (Minimal 8 Parameter)
+struct ZSXRsi999Params
+{
+   double baseLot;          // Lot per posisi (market + limit)
+   int    timeframeMinutes; // Timeframe RSI (default 1 = M1)
+   int    rsiPeriod;        // Periode RSI (default 3)
+   double rsiBuyLevel;      // Level RSI BUY & TP SELL (default 9.0)
+   double rsiSellLevel;     // Level RSI SELL & TP BUY (default 99.0)
+   int    limitLayers;      // Jumlah Buy Limit / Sell Limit (default 5)
+   double layerStepUSD;     // Jarak antar limit layer (XAU 0.55 USD | BTC 60.0 USD)
+   int    cooldownSec;      // Jeda detik setelah TP close (default 3)
+};
+
 // Engine Cadangan: Gilingan Recovery Split Layer (16 Parameter Inti)
 // Entry: RSI <= rsiBuyLevel (20) pasang BUY LIMIT + BUY STOP | RSI >= rsiSellLevel (75) pasang SELL LIMIT + SELL STOP
 struct ZSXGilingRecParams
@@ -117,6 +131,7 @@ struct ZSXRemoteConfig
    ZSXScheduleConfig     schedule;
    ZSXStopBreakoutParams stopBreakout;
    ZSXLimitBounceParams  limitBounce;
+   ZSXRsi999Params       rsi999;
    ZSXGilingRecParams    gilingRec;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
@@ -168,6 +183,7 @@ string ModuleToId(ENUM_ZSX_MODULE m)
 {
    if(m == MOD_STOP_BREAKOUT) return "MOD_STOP_BREAKOUT";
    if(m == MOD_LIMIT_BOUNCE)  return "MOD_LIMIT_BOUNCE";
+   if(m == MOD_RSI_99_9)      return "MOD_RSI_99_9";
    return "MOD_GILINGAN_RECOVERY";
 }
 
@@ -175,6 +191,7 @@ string ModuleToLabel(ENUM_ZSX_MODULE m)
 {
    if(m == MOD_STOP_BREAKOUT) return "BUY/SELL STOP";
    if(m == MOD_LIMIT_BOUNCE)  return "BUY/SELL LIMIT";
+   if(m == MOD_RSI_99_9)      return "RSI 99-9";
    return "GILINGAN RECOVERY";
 }
 
@@ -182,6 +199,7 @@ ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
 {
    if(id == "MOD_STOP_BREAKOUT")     return MOD_STOP_BREAKOUT;
    if(id == "MOD_LIMIT_BOUNCE")      return MOD_LIMIT_BOUNCE;
+   if(id == "MOD_RSI_99_9")          return MOD_RSI_99_9;
    if(id == "MOD_GILINGAN_RECOVERY") return MOD_GILINGAN_RECOVERY;
    return fallback;
 }

@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
-//|   ZS-X MASTER EA v6.10 — Stop + Limit + Gilingan Recovery HUD    |
-//|  1) BUY/SELL STOP  |  2) BUY/SELL LIMIT  |  3) GILINGAN SPLIT    |
+//|   ZS-X MASTER EA v6.30 — Stop + Limit + Gilingan + RSI 99-9      |
+//|  1) STOP | 2) LIMIT | 3) GILINGAN RECOVERY | 4) RSI 99-9         |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "6.10"
-#property description "ZS-X v6.10: Order Engine Buy Stop/Sell Stop, Buy Limit/Sell Limit, dan Gilingan Recovery (Split Layer) dengan telemetry lengkap."
+#property version   "6.30"
+#property description "ZS-X v6.30: Buy/Sell Stop, Buy/Sell Limit, Gilingan Recovery, dan RSI 99-9 (Entry+5 Limit di RSI 9/99, TP di sisi lawan)."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -15,6 +15,7 @@
 #include "modules/ZSX_ModStopBreakout.mqh"
 #include "modules/ZSX_ModLimitGrid.mqh"
 #include "modules/ZSX_ModGilinganRecovery.mqh"
+#include "modules/ZSX_ModRsi999.mqh"
 #include "modules/ZSX_Hud.mqh"
 
 //--- 1. Koneksi Web Dashboard
@@ -26,7 +27,7 @@ input int    InpHttpTimeoutMs   = 3000;                        // Timeout HTTP W
 
 //--- 2. Pengaturan Umum & Proteksi Dasar
 input group "=== 2. PENGATURAN UMUM & PROTEKSI ==="
-input ENUM_ZSX_MODULE       InpDefaultModule      = MOD_STOP_BREAKOUT;    // Modul Utama (STOP / LIMIT / RECOVERY)
+input ENUM_ZSX_MODULE       InpDefaultModule      = MOD_STOP_BREAKOUT;    // Modul Utama (STOP / LIMIT / RECOVERY / RSI 99-9)
 input long                  InpMagicNumber        = 202607;               // Magic Number EA (otomatis terpisah per Symbol)
 input bool                  InpAutoBtcPreset      = true;                 // Auto-Preset BTCUSD (1p=1 USD)
 input double                InpMaxSpreadPoints    = 400.0;                // Max Spread Global (XAU: 400 | BTC otomatis 6000)
@@ -91,11 +92,23 @@ input double InpGrSlPlusLockPips    = 2.0;   // Kunci SL+ Minimal di Atas BEP Re
 input double InpGrSlPlusTrailPips   = 4.0;   // Jarak Trailing SL+ Mengikuti Harga (Pips)
 input int    InpGrCooldownSec       = 3;     // Jeda Detik Setelah Profit
 
+//--- 6. RSI 99-9 (Minimal 8 Parameter)
+input group "=== 6. MODUL RSI 99-9 (LIMIT 5 LAYER) ==="
+input double InpR9BaseLot      = 0.01;  // Lot per posisi (market + limit)
+input int    InpR9TfMin        = 1;     // Timeframe RSI (1=M1, 5=M5, 15=M15)
+input int    InpR9RsiPeriod    = 3;     // Periode RSI (default 3)
+input double InpR9RsiBuyLevel  = 9.0;   // Entry BUY / TP SELL (default 9)
+input double InpR9RsiSellLevel = 99.0;  // Entry SELL / TP BUY (default 99)
+input int    InpR9LimitLayers  = 5;     // Jumlah Buy Limit / Sell Limit (default 5)
+input double InpR9LayerStepUSD = 0.55;  // Jarak antar limit layer (XAU: 0.55 | BTC: 60 USD)
+input int    InpR9CooldownSec  = 3;     // Jeda detik setelah TP
+
 //--- Global Objects & State
 CTrade                g_trade;
 CModStopBreakout      g_modStop;
 CModLimitGrid         g_modLimit;
 CModGilinganRecovery  g_modGilingRec;
+CModRsi999            g_modRsi999;
 
 ZSXRemoteConfig  g_cfg;
 ZSXTelemetry     g_tel;
@@ -254,6 +267,15 @@ void LoadDefaultConfigFromInputs()
    g_cfg.limitBounce.maxTradesPerDay  = InpLbMaxTradesPerDay;
    g_cfg.limitBounce.maxPendingAgeSec = InpLbMaxPendingAgeSec;
 
+   g_cfg.rsi999.baseLot          = InpR9BaseLot;
+   g_cfg.rsi999.timeframeMinutes = InpR9TfMin;
+   g_cfg.rsi999.rsiPeriod        = InpR9RsiPeriod;
+   g_cfg.rsi999.rsiBuyLevel      = InpR9RsiBuyLevel;
+   g_cfg.rsi999.rsiSellLevel     = InpR9RsiSellLevel;
+   g_cfg.rsi999.limitLayers      = InpR9LimitLayers;
+   g_cfg.rsi999.layerStepUSD     = InpR9LayerStepUSD;
+   g_cfg.rsi999.cooldownSec      = InpR9CooldownSec;
+
    g_cfg.gilingRec.baseLot              = InpGrBaseLot;
    g_cfg.gilingRec.timeframeMinutes     = InpGrTfMin;
    g_cfg.gilingRec.rsiPeriod            = InpGrRsiPeriod;
@@ -286,6 +308,7 @@ void LoadDefaultConfigFromInputs()
       g_cfg.limitBounce.trailStartPips     = 120.0;
       g_cfg.limitBounce.beLockPips         = 30.0;
       g_cfg.limitBounce.trailStepPips      = 80.0;
+      g_cfg.rsi999.layerStepUSD            = 60.0;
       g_cfg.gilingRec.baseLot              = 0.01;
       g_cfg.gilingRec.pendingOffsetPips    = 50.0;
       g_cfg.gilingRec.layerStepUSD         = 60.0;
@@ -365,6 +388,7 @@ void ProcessPendingCommand()
       int clsPos = ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
       g_modStop.ResetState();
       g_modLimit.ResetState();
+      g_modRsi999.ResetState();
       g_modGilingRec.ResetRecoveryState();
       g_cfg.power    = false;
       g_cfg.stopMode = STOP_HARD_LOCK;
@@ -377,6 +401,7 @@ void ProcessPendingCommand()
       g_equityGuardTriggered = false;
       g_modStop.ResetState();
       g_modLimit.ResetState();
+      g_modRsi999.ResetState();
       g_modGilingRec.ResetRecoveryState();
       g_stateReason = "Equity Guard di-reset oleh user";
       Print("[ZS-X CMD] Equity Guard di-reset dari Dashboard.");
@@ -397,6 +422,7 @@ void RenderHud()
       return;
    string modLine = (g_activeModule == MOD_STOP_BREAKOUT) ? g_modStop.GetHudLine()
                   : (g_activeModule == MOD_LIMIT_BOUNCE)  ? g_modLimit.GetHudLine()
+                  : (g_activeModule == MOD_RSI_99_9)      ? g_modRsi999.GetHudLine()
                   : g_modGilingRec.GetHudLine();
    ZSX_UpdateHud(g_tel, g_cfg, modLine);
 }
@@ -444,6 +470,7 @@ int OnInit()
 
    g_modStop.Init(_Symbol, InpMagicNumber);
    g_modLimit.Init(_Symbol, InpMagicNumber);
+   g_modRsi999.Init(_Symbol, InpMagicNumber);
    g_modGilingRec.Init(_Symbol, InpMagicNumber);
 
    g_tel.lastSyncStatus = MQLInfoInteger(MQL_TESTER) ? "STRATEGY TESTER" : "MENUNGGU SYNC...";
@@ -465,7 +492,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v6.10 aktif pada %s (Modul: %s) | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v6.30 aktif pada %s (Modul: %s) | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -473,6 +500,7 @@ int OnInit()
 void OnDeinit(const int reason)
 {
    EventKillTimer();
+   g_modRsi999.Deinit();
    g_modGilingRec.Deinit();
    Comment("");
 }
@@ -507,16 +535,9 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    ENUM_DEAL_ENTRY entry = (ENUM_DEAL_ENTRY)HistoryDealGetInteger(trans.deal, DEAL_ENTRY);
    if(entry != DEAL_ENTRY_OUT && entry != DEAL_ENTRY_INOUT) return;
 
-   if(g_activeModule == MOD_STOP_BREAKOUT)
-   {
-      g_modStop.OnDealClosed();
-      return;
-   }
-   if(g_activeModule == MOD_LIMIT_BOUNCE)
-   {
-      g_modLimit.OnDealClosed();
-      return;
-   }
+   if(g_activeModule == MOD_STOP_BREAKOUT) { g_modStop.OnDealClosed(); return; }
+   if(g_activeModule == MOD_LIMIT_BOUNCE)  { g_modLimit.OnDealClosed(); return; }
+   if(g_activeModule == MOD_RSI_99_9)      { g_modRsi999.OnDealClosed(); return; }
 
    double netProfit = HistoryDealGetDouble(trans.deal, DEAL_PROFIT) +
                       HistoryDealGetDouble(trans.deal, DEAL_SWAP) +
@@ -542,6 +563,7 @@ void OnTick()
       ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
       g_modStop.ResetState();
       g_modLimit.ResetState();
+      g_modRsi999.ResetState();
       g_activeModule = g_cfg.targetModule;
       PrintFormat("[ZS-X] Modul aktif beralih ke: %s", ModuleToLabel(g_activeModule));
    }
@@ -559,6 +581,7 @@ void OnTick()
          ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
          g_modStop.ResetState();
          g_modLimit.ResetState();
+         g_modRsi999.ResetState();
          g_modGilingRec.ResetRecoveryState();
          g_stateReason = StringFormat("Max DD %.2f%% tercapai -> Close All & Lock", g_tel.drawdownPct);
       }
@@ -614,6 +637,7 @@ void OnTick()
          g_dailyTargetHitAmount  = g_cfg.dailyTargetUSC;
          g_modStop.ResetState();
          g_modLimit.ResetState();
+         g_modRsi999.ResetState();
          g_modGilingRec.ResetRecoveryState();
          if(!MQLInfoInteger(MQL_TESTER))
          {
@@ -633,6 +657,7 @@ void OnTick()
             ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
             g_modStop.ResetState();
             g_modLimit.ResetState();
+            g_modRsi999.ResetState();
             g_modGilingRec.ResetRecoveryState();
             RefreshTelemetry();
          }
@@ -683,6 +708,8 @@ void OnTick()
             g_modStop.OnTick(g_trade, g_cfg.stopBreakout, true, spreadOk, g_tel.todayTrades);
          else if(g_activeModule == MOD_LIMIT_BOUNCE)
             g_modLimit.OnTick(g_trade, g_cfg.limitBounce, true, spreadOk, g_tel.todayTrades);
+         else if(g_activeModule == MOD_RSI_99_9)
+            g_modRsi999.OnTick(g_trade, g_cfg.rsi999, true, spreadOk);
          else
             g_modGilingRec.OnTick(g_trade, g_cfg.gilingRec, true, spreadOk);
       }
@@ -696,6 +723,8 @@ void OnTick()
       g_modStop.OnTick(g_trade, g_cfg.stopBreakout, false, spreadOk, g_tel.todayTrades);
    else if(g_activeModule == MOD_LIMIT_BOUNCE)
       g_modLimit.OnTick(g_trade, g_cfg.limitBounce, false, spreadOk, g_tel.todayTrades);
+   else if(g_activeModule == MOD_RSI_99_9)
+      g_modRsi999.OnTick(g_trade, g_cfg.rsi999, false, spreadOk);
    else
       g_modGilingRec.OnTick(g_trade, g_cfg.gilingRec, false, spreadOk);
 

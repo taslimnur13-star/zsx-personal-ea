@@ -55,10 +55,17 @@ const MODULE_META = [
     description: 'Pasang Buy Limit di bawah harga & Sell Limit di atas harga, OCO hapus sisi lawan, BE + Trailing SL+, dan cooldown disiplin.'
   },
   {
-    id: 'MOD_GILINGAN_RECOVERY',
+    id: 'MOD_RSI_99_9',
     code: '03',
+    name: 'RSI 99-9',
+    shortTag: 'ENTRY+5 LIMIT • TP RSI LAWAN',
+    description: 'Entry BUY + pasang 5 BUY LIMIT di RSI <= 9 dan TP di RSI >= 99 (begitu sebaliknya untuk SELL).'
+  },
+  {
+    id: 'MOD_GILINGAN_RECOVERY',
+    code: '04',
     name: 'GILINGAN RECOVERY',
-    shortTag: 'SPLIT LAYER • RSI 3 (49/51)',
+    shortTag: 'SPLIT LAYER • RSI 3 (20/75)',
     description: 'Cut Loss total lot dibagi rata per maxLayers saat Recovery dengan jarak layer lebih lebar.'
   }
 ];
@@ -116,6 +123,16 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         cooldownSec: 15,
         maxTradesPerDay: 0,
         maxPendingAgeSec: 180
+      },
+      MOD_RSI_99_9: {
+        baseLot: 0.01,
+        timeframeMinutes: 1,
+        rsiPeriod: 3,
+        rsiBuyLevel: 9.0,
+        rsiSellLevel: 99.0,
+        limitLayers: 5,
+        layerStepUSD: isBtc ? 60.0 : 0.55,
+        cooldownSec: 3
       },
       MOD_GILINGAN_RECOVERY: {
         baseLot: 0.01,
@@ -449,6 +466,22 @@ class StateStore {
         lb.maxTradesPerDay = clampInt(inc.maxTradesPerDay, 0, 500, lb.maxTradesPerDay);
         lb.maxPendingAgeSec = clampInt(inc.maxPendingAgeSec, 0, 7200, lb.maxPendingAgeSec);
         changes.push(`[${pairId}] BUY/SELL LIMIT disimpan (Lot ${lb.lotSize}, Offset ${lb.entryOffsetPips}p, SL ${lb.stopLossPips}p, TP ${lb.takeProfitPips}p)`);
+      }
+
+      if (patch.params.MOD_RSI_99_9 && typeof patch.params.MOD_RSI_99_9 === 'object') {
+        const r9 = cfg.params.MOD_RSI_99_9;
+        const inc = patch.params.MOD_RSI_99_9;
+        r9.baseLot = clampNum(inc.baseLot, 0.01, 50.0, r9.baseLot);
+        if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
+          r9.timeframeMinutes = Number(inc.timeframeMinutes);
+        }
+        r9.rsiPeriod = clampInt(inc.rsiPeriod, 2, 100, r9.rsiPeriod);
+        r9.rsiBuyLevel = clampNum(inc.rsiBuyLevel, 1.0, 99.0, r9.rsiBuyLevel);
+        r9.rsiSellLevel = clampNum(inc.rsiSellLevel, 1.0, 99.0, r9.rsiSellLevel);
+        r9.limitLayers = clampInt(inc.limitLayers, 0, 30, r9.limitLayers);
+        r9.layerStepUSD = clampNum(inc.layerStepUSD, 0.05, 10000.0, r9.layerStepUSD);
+        r9.cooldownSec = clampInt(inc.cooldownSec, 0, 300, r9.cooldownSec);
+        changes.push(`[${pairId}] RSI 99-9 disimpan (Lot ${r9.baseLot}, M${r9.timeframeMinutes} RSI(${r9.rsiPeriod}) ${r9.rsiBuyLevel}/${r9.rsiSellLevel}, ${r9.limitLayers}L @ ${r9.layerStepUSD})`);
       }
 
       if (patch.params.MOD_GILINGAN_RECOVERY && typeof patch.params.MOD_GILINGAN_RECOVERY === 'object') {

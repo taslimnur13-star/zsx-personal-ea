@@ -266,7 +266,8 @@ function renderDashboard(data) {
     } else if (cfg.targetModule !== activeMod) {
       diagEl.className = 'diag-banner';
       const targetName = cfg.targetModule === 'MOD_STOP_BREAKOUT' ? 'BUY/SELL STOP'
-        : (cfg.targetModule === 'MOD_LIMIT_BOUNCE' ? 'BUY/SELL LIMIT' : 'GILINGAN RECOVERY');
+        : (cfg.targetModule === 'MOD_LIMIT_BOUNCE' ? 'BUY/SELL LIMIT'
+          : (cfg.targetModule === 'MOD_RSI_99_9' ? 'RSI 99-9' : 'GILINGAN RECOVERY'));
       diagTxt.textContent = `MENUNGGU PINDAH KE ${targetName}`;
     } else {
       diagEl.className = 'diag-banner hidden';
@@ -304,7 +305,9 @@ function renderDashboard(data) {
     ? `Tetap · ${fmt(cfg.params.MOD_STOP_BREAKOUT.lotSize, 2)} lot`
     : (activeMod === 'MOD_LIMIT_BOUNCE'
       ? `Limit · ${fmt(cfg.params.MOD_LIMIT_BOUNCE.lotSize, 2)} lot`
-      : `Bagi · ${fmt(cfg.params.MOD_GILINGAN_RECOVERY.baseLot, 2)} lot`);
+      : (activeMod === 'MOD_RSI_99_9'
+        ? `RSI99-9 · ${fmt(cfg.params.MOD_RSI_99_9.baseLot, 2)} lot`
+        : `Bagi · ${fmt(cfg.params.MOD_GILINGAN_RECOVERY.baseLot, 2)} lot`));
   $('val-risk-trade').textContent = lotLabel;
 
   // Total Profit
@@ -327,9 +330,11 @@ function renderDashboard(data) {
   // Mesin Order
   const isStopMod = activeMod === 'MOD_STOP_BREAKOUT';
   const isLimitMod = activeMod === 'MOD_LIMIT_BOUNCE';
+  const isR9Mod = activeMod === 'MOD_RSI_99_9';
   $('engine-title').textContent = isStopMod
     ? 'MESIN ORDER · BUY/SELL STOP'
-    : (isLimitMod ? 'MESIN ORDER · BUY/SELL LIMIT' : 'MESIN ORDER · GILINGAN SPLIT');
+    : (isLimitMod ? 'MESIN ORDER · BUY/SELL LIMIT'
+      : (isR9Mod ? 'MESIN ORDER · RSI 99-9' : 'MESIN ORDER · GILINGAN SPLIT'));
   $('pending-grid').classList.toggle('hidden', !isStopMod && !isLimitMod);
   if (isStopMod || isLimitMod) {
     if ($('lbl-pending-buy')) $('lbl-pending-buy').textContent = isLimitMod ? 'BUY LIMIT' : 'BUY STOP';
@@ -388,6 +393,7 @@ function openSettingsModal(initialTab = 'engine') {
   const cfg = currentState.config;
   const sb = cfg.params.MOD_STOP_BREAKOUT;
   const lb = cfg.params.MOD_LIMIT_BOUNCE;
+  const r9 = cfg.params.MOD_RSI_99_9;
   const gr = cfg.params.MOD_GILINGAN_RECOVERY;
   const cur = getCurrencyInfo(currentState.telemetry?.accountCurrency);
 
@@ -396,6 +402,7 @@ function openSettingsModal(initialTab = 'engine') {
       <div class="modal-tabs">
         <button type="button" class="m-tab ${tab === 'engine' ? 'active' : ''}" data-t="engine">STOP</button>
         <button type="button" class="m-tab ${tab === 'limit' ? 'active' : ''}" data-t="limit">LIMIT</button>
+        <button type="button" class="m-tab ${tab === 'r9' ? 'active' : ''}" data-t="r9">99-9</button>
         <button type="button" class="m-tab ${tab === 'giling' ? 'active' : ''}" data-t="giling">REC</button>
         <button type="button" class="m-tab ${tab === 'guard' ? 'active' : ''}" data-t="guard">RISIKO</button>
       </div>
@@ -450,6 +457,32 @@ function openSettingsModal(initialTab = 'engine') {
           </div>
           <label class="toggle-row"><span>OCO (Hapus Pending Lawan Otomatis)</span><input type="checkbox" name="ocoEnabled" ${lb.ocoEnabled ? 'checked' : ''} /></label>
           <label class="toggle-row"><span>Pending Ikuti Harga Otomatis</span><input type="checkbox" name="followPrice" ${lb.followPrice ? 'checked' : ''} /></label>
+          <div class="modal-actions">
+            <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
+            <button type="submit" class="btn-hud primary">SIMPAN</button>
+          </div>
+        </form>
+      `;
+    } else if (tab === 'r9') {
+      bodyHtml = `
+        <form id="f-r9" class="modal-body" style="padding:0">
+          <label class="toggle-row">
+            <span>Jadikan RSI 99-9 Mesin Utama</span>
+            <input type="checkbox" name="useR9" ${cfg.targetModule === 'MOD_RSI_99_9' ? 'checked' : ''} />
+          </label>
+          <div class="form-grid-2">
+            <div><label class="field-label">LOT PER POSISI</label><input type="number" step="any" min="0.01" class="input-hud" name="baseLot" value="${r9.baseLot}" required /></div>
+            <div><label class="field-label">TF RSI (MENIT)</label><select class="select-hud" name="timeframeMinutes">${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${r9.timeframeMinutes === tf ? 'selected' : ''}>M${tf}</option>`).join('')}</select></div>
+            <div><label class="field-label">PERIODE RSI</label><input type="number" step="1" min="2" class="input-hud" name="rsiPeriod" value="${r9.rsiPeriod}" required /></div>
+            <div><label class="field-label">LIMIT LAYER</label><input type="number" step="1" min="0" max="30" class="input-hud" name="limitLayers" value="${r9.limitLayers}" required /></div>
+            <div><label class="field-label">RSI BUY / TP SELL</label><input type="number" step="any" min="1" max="99" class="input-hud" name="rsiBuyLevel" value="${r9.rsiBuyLevel}" required /></div>
+            <div><label class="field-label">RSI SELL / TP BUY</label><input type="number" step="any" min="1" max="99" class="input-hud" name="rsiSellLevel" value="${r9.rsiSellLevel}" required /></div>
+            <div><label class="field-label">JARAK LIMIT (USD)</label><input type="number" step="any" min="0.05" class="input-hud" name="layerStepUSD" value="${r9.layerStepUSD}" required /></div>
+            <div><label class="field-label">JEDA SETELAH TP (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="cooldownSec" value="${r9.cooldownSec}" required /></div>
+          </div>
+          <p class="helper-note">
+            <strong>RSI 99-9:</strong> RSI &le; <strong>${r9.rsiBuyLevel}</strong> &rarr; Entry BUY + pasang <strong>${r9.limitLayers} BUY LIMIT</strong> (jarak ${r9.layerStepUSD} USD), TP semua saat RSI &ge; <strong>${r9.rsiSellLevel}</strong>. Begitu sebaliknya untuk SELL.
+          </p>
           <div class="modal-actions">
             <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
             <button type="submit" class="btn-hud primary">SIMPAN</button>
@@ -568,6 +601,31 @@ function openSettingsModal(initialTab = 'engine') {
           };
           if (f.get('useLimit')) patch.targetModule = 'MOD_LIMIT_BOUNCE';
           await patchConfig(patch, `[${pairId}] Pengaturan BUY/SELL LIMIT disimpan!`);
+          closeModal();
+        };
+      }
+
+      const fr9 = body.querySelector('#f-r9');
+      if (fr9) {
+        fr9.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const f = new FormData(fr9);
+          const patch = {
+            params: {
+              MOD_RSI_99_9: {
+                baseLot: parseNum(f.get('baseLot'), r9.baseLot),
+                timeframeMinutes: Math.round(parseNum(f.get('timeframeMinutes'), r9.timeframeMinutes)),
+                rsiPeriod: Math.round(parseNum(f.get('rsiPeriod'), r9.rsiPeriod)),
+                limitLayers: Math.round(parseNum(f.get('limitLayers'), r9.limitLayers)),
+                rsiBuyLevel: parseNum(f.get('rsiBuyLevel'), r9.rsiBuyLevel),
+                rsiSellLevel: parseNum(f.get('rsiSellLevel'), r9.rsiSellLevel),
+                layerStepUSD: parseNum(f.get('layerStepUSD'), r9.layerStepUSD),
+                cooldownSec: Math.round(parseNum(f.get('cooldownSec'), r9.cooldownSec))
+              }
+            }
+          };
+          if (f.get('useR9')) patch.targetModule = 'MOD_RSI_99_9';
+          await patchConfig(patch, `[${pairId}] Pengaturan RSI 99-9 disimpan!`);
           closeModal();
         };
       }

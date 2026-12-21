@@ -152,6 +152,19 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.limitBounce.maxPendingAgeSec = ZSX_JsonGetInt(lbObj, "maxPendingAgeSec", cfg.limitBounce.maxPendingAgeSec);
       }
 
+      string r9Obj = ZSX_JsonGetObject(paramsObj, "MOD_RSI_99_9");
+      if(r9Obj != "")
+      {
+         cfg.rsi999.baseLot          = ZSX_JsonGetDouble(r9Obj, "baseLot", cfg.rsi999.baseLot);
+         cfg.rsi999.timeframeMinutes = ZSX_JsonGetInt(r9Obj, "timeframeMinutes", cfg.rsi999.timeframeMinutes);
+         cfg.rsi999.rsiPeriod        = ZSX_JsonGetInt(r9Obj, "rsiPeriod", cfg.rsi999.rsiPeriod);
+         cfg.rsi999.rsiBuyLevel      = ZSX_JsonGetDouble(r9Obj, "rsiBuyLevel", cfg.rsi999.rsiBuyLevel);
+         cfg.rsi999.rsiSellLevel     = ZSX_JsonGetDouble(r9Obj, "rsiSellLevel", cfg.rsi999.rsiSellLevel);
+         cfg.rsi999.limitLayers      = ZSX_JsonGetInt(r9Obj, "limitLayers", cfg.rsi999.limitLayers);
+         cfg.rsi999.layerStepUSD     = ZSX_JsonGetDouble(r9Obj, "layerStepUSD", cfg.rsi999.layerStepUSD);
+         cfg.rsi999.cooldownSec      = ZSX_JsonGetInt(r9Obj, "cooldownSec", cfg.rsi999.cooldownSec);
+      }
+
       string grObj = ZSX_JsonGetObject(paramsObj, "MOD_GILINGAN_RECOVERY");
       if(grObj != "")
       {
