@@ -468,8 +468,9 @@ function openSettingsModal(initialTab = 'engine') {
             <div><label class="field-label">TF RSI (MENIT)</label><select class="select-hud" name="timeframeMinutes">${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${gr.timeframeMinutes === tf ? 'selected' : ''}>M${tf}</option>`).join('')}</select></div>
             <div><label class="field-label">PERIODE RSI</label><input type="number" step="1" min="2" class="input-hud" name="rsiPeriod" value="${gr.rsiPeriod}" required /></div>
             <div><label class="field-label">MAKS LAYER</label><input type="number" step="1" min="1" class="input-hud" name="maxLayers" value="${gr.maxLayers}" required /></div>
-            <div><label class="field-label">RSI BUY (&ge;)</label><input type="number" step="any" class="input-hud" name="rsiBuyLevel" value="${gr.rsiBuyLevel}" required /></div>
-            <div><label class="field-label">RSI SELL (&le;)</label><input type="number" step="any" class="input-hud" name="rsiSellLevel" value="${gr.rsiSellLevel}" required /></div>
+            <div><label class="field-label">RSI BUY (&le; 20)</label><input type="number" step="any" class="input-hud" name="rsiBuyLevel" value="${gr.rsiBuyLevel}" required /></div>
+            <div><label class="field-label">RSI SELL (&ge; 75)</label><input type="number" step="any" class="input-hud" name="rsiSellLevel" value="${gr.rsiSellLevel}" required /></div>
+            <div><label class="field-label">JARAK LIMIT/STOP (PIPS)</label><input type="number" step="any" min="1" class="input-hud" name="pendingOffsetPips" value="${gr.pendingOffsetPips ?? 5}" required /></div>
             <div><label class="field-label">JARAK NORMAL (USD)</label><input type="number" step="any" class="input-hud" name="layerStepUSD" value="${gr.layerStepUSD}" required /></div>
             <div><label class="field-label">JARAK RECOVERY (USD)</label><input type="number" step="any" class="input-hud" name="recoveryLayerStepUSD" value="${gr.recoveryLayerStepUSD}" required /></div>
             <div><label class="field-label">MAKS LOT</label><input type="number" step="any" class="input-hud" name="maxLot" value="${gr.maxLot}" required /></div>
@@ -585,6 +586,7 @@ function openSettingsModal(initialTab = 'engine') {
                 maxLayers: Math.round(parseNum(f.get('maxLayers'), gr.maxLayers)),
                 rsiBuyLevel: parseNum(f.get('rsiBuyLevel'), gr.rsiBuyLevel),
                 rsiSellLevel: parseNum(f.get('rsiSellLevel'), gr.rsiSellLevel),
+                pendingOffsetPips: parseNum(f.get('pendingOffsetPips'), gr.pendingOffsetPips ?? 5),
                 layerStepUSD: parseNum(f.get('layerStepUSD'), gr.layerStepUSD),
                 recoveryLayerStepUSD: parseNum(f.get('recoveryLayerStepUSD'), gr.recoveryLayerStepUSD),
                 maxLot: parseNum(f.get('maxLot'), gr.maxLot),

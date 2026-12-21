@@ -811,7 +811,13 @@ public:
          return;
       }
 
-      // 4. ENTRY BARU (RSI >= rsiBuyLevel BUY | RSI <= rsiSellLevel SELL) — TANPA TP/SL AWAL!
+      // Jika sudah ada posisi terbuka, hapus sisa pending entry (OCO)
+      if((buyS.count > 0 || sellS.count > 0) && OrdersTotal() > 0)
+         ZSX_DeleteAllPending(trade, m_symbol, m_magic);
+
+      // 4. ENTRY BARU (PENDING LIMIT + STOP BERDASARKAN RSI)
+      //    - RSI <= rsiBuyLevel (default 20)  -> pasang BUY LIMIT & BUY STOP
+      //    - RSI >= rsiSellLevel (default 75) -> pasang SELL LIMIT & SELL STOP
       if(buyS.count == 0 && sellS.count == 0)
       {
          if(m_eaCutPending || m_eaTpPending || m_extActive)
@@ -819,6 +825,26 @@ public:
 
          bool isInstantReopen = (m_pendingReopenLot > 0.0001);
          bool isRecEntry      = (isInstantReopen || m_recoveryDebt > 0.01);
+
+         // Hitung pending aktif milik EA ini
+         int    pendCount = 0;
+         int    totOrd    = OrdersTotal();
+         for(int i = 0; i < totOrd; i++)
+         {
+            ulong tk = OrderGetTicket(i);
+            if(tk == 0 || !OrderSelect(tk)) continue;
+            if(OrderGetString(ORDER_SYMBOL) != m_symbol) continue;
+            if(OrderGetInteger(ORDER_MAGIC) != m_magic) continue;
+            pendCount++;
+         }
+
+         if(pendCount > 0)
+         {
+            m_hudPhase = isRecEntry
+                         ? StringFormat("PENDING REC (%d ORD)", pendCount)
+                         : StringFormat("PENDING RSI (%d ORD)", pendCount);
+            return;
+         }
 
          // Setelah Cut Loss: LANGSUNG reopen tanpa tunggu cooldown! Setelah Profit: ikuti cooldownSec.
          if(!isInstantReopen && now < m_lastProfitClose + MathMax(0, p.cooldownSec))
@@ -835,43 +861,57 @@ public:
                openLot = CalcRecoveryLayerLot(targetTotal, maxLay, p.baseLot, maxLotCap);
          }
 
-         bool sigBuy  = (rsiVal >= p.rsiBuyLevel);
-         bool sigSell = (rsiVal <= p.rsiSellLevel);
+         bool sigBuy  = (rsiVal <= p.rsiBuyLevel);
+         bool sigSell = (rsiVal >= p.rsiSellLevel);
 
          if(!sigBuy && !sigSell)
          {
             m_hudPhase = isRecEntry
-                         ? StringFormat("SIAP REC-SPLIT %.2f/L (TUNGGU RSI)", openLot)
-                         : "NETRAL (TUNGGU RSI)";
+                         ? StringFormat("SIAP REC %.2f/L (TUNGGU RSI<=%.0f/>=%.0f)", openLot, p.rsiBuyLevel, p.rsiSellLevel)
+                         : StringFormat("TUNGGU RSI (<=%.0f BUY | >=%.0f SELL)", p.rsiBuyLevel, p.rsiSellLevel);
             return;
          }
 
+         double minDist = ZSX_MinStopDistance(m_symbol);
+         double offPips = (p.pendingOffsetPips > 0.0) ? p.pendingOffsetPips : 5.0;
+         double offset  = MathMax(minDist + ZSX_PipsToPrice(m_symbol, 1.0), ZSX_PipsToPrice(m_symbol, offPips));
+
          if(sigBuy)
          {
-            string cmt = isRecEntry ? "ZSX-GIL-REC-B1" : "ZSX-GIL-B1";
-            if(trade.Buy(openLot, m_symbol, 0.0, 0.0, 0.0, cmt))
+            double blPx = ZSX_NormalizePrice(m_symbol, MathMin(bid - offset, ask - minDist));
+            double bsPx = ZSX_NormalizePrice(m_symbol, MathMax(ask + offset, ask + minDist));
+            string cBl  = isRecEntry ? "ZSX-GIL-REC-BL" : "ZSX-GIL-BL";
+            string cBs  = isRecEntry ? "ZSX-GIL-REC-BS" : "ZSX-GIL-BS";
+            bool okBl   = trade.BuyLimit(openLot, blPx, m_symbol, 0.0, 0.0, ORDER_TIME_GTC, 0, cBl);
+            bool okBs   = trade.BuyStop(openLot, bsPx, m_symbol, 0.0, 0.0, ORDER_TIME_GTC, 0, cBs);
+            if(okBl || okBs)
             {
                m_lastEntryTime   = now;
                m_tpSlActive      = false;
                m_inRecoveryCycle = isRecEntry;
                if(isInstantReopen) { m_pendingReopenLot = 0.0; PersistState(); }
-               PrintFormat("[ZS-X Gilingan Rec] %s BUY Layer #1/%d (%.2f lot | Step %.2f) | RSI(%d)=%.1f >= %.1f | Hutang: %.2f",
-                           isRecEntry ? "REC-SPLIT" : "ENTRY BARU",
-                           maxLay, openLot, isRecEntry ? recStep : normStep, p.rsiPeriod, rsiVal, p.rsiBuyLevel, m_recoveryDebt);
+               m_hudPhase = "BUY LIMIT+STOP AKTIF";
+               PrintFormat("[ZS-X Gilingan Rec] %s RSI(%d)=%.1f <= %.1f -> Pasang BUY LIMIT @ %.3f & BUY STOP @ %.3f (%.2f lot)",
+                           isRecEntry ? "REC" : "ENTRY", p.rsiPeriod, rsiVal, p.rsiBuyLevel, blPx, bsPx, openLot);
             }
          }
          else if(sigSell)
          {
-            string cmt = isRecEntry ? "ZSX-GIL-REC-S1" : "ZSX-GIL-S1";
-            if(trade.Sell(openLot, m_symbol, 0.0, 0.0, 0.0, cmt))
+            double slPx = ZSX_NormalizePrice(m_symbol, MathMax(ask + offset, bid + minDist));
+            double ssPx = ZSX_NormalizePrice(m_symbol, MathMin(bid - offset, bid - minDist));
+            string cSl  = isRecEntry ? "ZSX-GIL-REC-SL" : "ZSX-GIL-SL";
+            string cSs  = isRecEntry ? "ZSX-GIL-REC-SS" : "ZSX-GIL-SS";
+            bool okSl   = trade.SellLimit(openLot, slPx, m_symbol, 0.0, 0.0, ORDER_TIME_GTC, 0, cSl);
+            bool okSs   = trade.SellStop(openLot, ssPx, m_symbol, 0.0, 0.0, ORDER_TIME_GTC, 0, cSs);
+            if(okSl || okSs)
             {
                m_lastEntryTime   = now;
                m_tpSlActive      = false;
                m_inRecoveryCycle = isRecEntry;
                if(isInstantReopen) { m_pendingReopenLot = 0.0; PersistState(); }
-               PrintFormat("[ZS-X Gilingan Rec] %s SELL Layer #1/%d (%.2f lot | Step %.2f) | RSI(%d)=%.1f <= %.1f | Hutang: %.2f",
-                           isRecEntry ? "REC-SPLIT" : "ENTRY BARU",
-                           maxLay, openLot, isRecEntry ? recStep : normStep, p.rsiPeriod, rsiVal, p.rsiSellLevel, m_recoveryDebt);
+               m_hudPhase = "SELL LIMIT+STOP AKTIF";
+               PrintFormat("[ZS-X Gilingan Rec] %s RSI(%d)=%.1f >= %.1f -> Pasang SELL LIMIT @ %.3f & SELL STOP @ %.3f (%.2f lot)",
+                           isRecEntry ? "REC" : "ENTRY", p.rsiPeriod, rsiVal, p.rsiSellLevel, slPx, ssPx, openLot);
             }
          }
       }

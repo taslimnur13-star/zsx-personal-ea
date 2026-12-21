@@ -71,14 +71,16 @@ struct ZSXLimitBounceParams
    int    maxPendingAgeSec; // Auto-refresh pending jika diam terlalu lama (detik, 0 = OFF)
 };
 
-// Engine Cadangan: Recovery Split Layer (15 Parameter Inti)
+// Engine Cadangan: Gilingan Recovery Split Layer (16 Parameter Inti)
+// Entry: RSI <= rsiBuyLevel (20) pasang BUY LIMIT + BUY STOP | RSI >= rsiSellLevel (75) pasang SELL LIMIT + SELL STOP
 struct ZSXGilingRecParams
 {
    double baseLot;              // Lot awal normal Layer 1 (default 0.01 XAU / 0.01 BTC)
    int    timeframeMinutes;     // Timeframe RSI (default 1 = M1, bisa M5/M15)
    int    rsiPeriod;            // Periode RSI (default 3)
-   double rsiBuyLevel;          // Level RSI BUY (default 51.0 -> RSI >= 51 BUY)
-   double rsiSellLevel;         // Level RSI SELL (default 49.0 -> RSI <= 49 SELL)
+   double rsiBuyLevel;          // Level RSI BUY (default 20.0 -> RSI <= 20 pasang BUY LIMIT & BUY STOP)
+   double rsiSellLevel;         // Level RSI SELL (default 75.0 -> RSI >= 75 pasang SELL LIMIT & SELL STOP)
+   double pendingOffsetPips;    // Jarak Limit/Stop dari harga saat RSI terpicu (XAU 5p | BTC 50p)
    double layerStepUSD;         // Jarak antar layer normal (XAU 0.55 USD | BTC 60.0 USD)
    double recoveryLayerStepUSD; // Jarak antar layer saat mode Recovery (lebih lebar: XAU 1.10 | BTC 120.0 USD)
    int    maxLayers;            // Maksimal layer menggiling & pembagi lot recovery (default 5)

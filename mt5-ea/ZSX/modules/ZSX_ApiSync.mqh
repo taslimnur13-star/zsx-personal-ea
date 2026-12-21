@@ -160,6 +160,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gilingRec.rsiPeriod            = ZSX_JsonGetInt(grObj, "rsiPeriod", cfg.gilingRec.rsiPeriod);
          cfg.gilingRec.rsiBuyLevel          = ZSX_JsonGetDouble(grObj, "rsiBuyLevel", cfg.gilingRec.rsiBuyLevel);
          cfg.gilingRec.rsiSellLevel         = ZSX_JsonGetDouble(grObj, "rsiSellLevel", cfg.gilingRec.rsiSellLevel);
+         cfg.gilingRec.pendingOffsetPips    = ZSX_JsonGetDouble(grObj, "pendingOffsetPips", cfg.gilingRec.pendingOffsetPips);
          cfg.gilingRec.layerStepUSD         = ZSX_JsonGetDouble(grObj, "layerStepUSD", cfg.gilingRec.layerStepUSD);
          cfg.gilingRec.recoveryLayerStepUSD = ZSX_JsonGetDouble(grObj, "recoveryLayerStepUSD", cfg.gilingRec.recoveryLayerStepUSD);
          cfg.gilingRec.maxLayers            = ZSX_JsonGetInt(grObj, "maxLayers", cfg.gilingRec.maxLayers);

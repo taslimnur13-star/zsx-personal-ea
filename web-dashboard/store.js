@@ -121,8 +121,9 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         baseLot: 0.01,
         timeframeMinutes: 1,
         rsiPeriod: 3,
-        rsiBuyLevel: 51.0,
-        rsiSellLevel: 49.0,
+        rsiBuyLevel: 20.0,
+        rsiSellLevel: 75.0,
+        pendingOffsetPips: isBtc ? 50.0 : 5.0,
         layerStepUSD: isBtc ? 60.0 : 0.55,
         recoveryLayerStepUSD: isBtc ? 120.0 : 1.1,
         maxLayers: 5,
@@ -460,6 +461,7 @@ class StateStore {
         gr.rsiPeriod = clampInt(inc.rsiPeriod, 2, 100, gr.rsiPeriod);
         gr.rsiBuyLevel = clampNum(inc.rsiBuyLevel, 1.0, 99.0, gr.rsiBuyLevel);
         gr.rsiSellLevel = clampNum(inc.rsiSellLevel, 1.0, 99.0, gr.rsiSellLevel);
+        gr.pendingOffsetPips = clampNum(inc.pendingOffsetPips, 1.0, 5000.0, gr.pendingOffsetPips);
         gr.layerStepUSD = clampNum(inc.layerStepUSD, 0.05, 10000.0, gr.layerStepUSD);
         gr.recoveryLayerStepUSD = clampNum(inc.recoveryLayerStepUSD, 0.05, 10000.0, gr.recoveryLayerStepUSD);
         gr.maxLayers = clampInt(inc.maxLayers, 1, 30, gr.maxLayers);

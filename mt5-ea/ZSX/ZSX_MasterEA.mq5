@@ -72,23 +72,24 @@ input int    InpLbCooldownSec      = 15;    // Cooldown detik setelah posisi clo
 input int    InpLbMaxTradesPerDay  = 0;     // Maksimal trade per hari (0 = unlimited)
 input int    InpLbMaxPendingAgeSec = 180;   // Auto-refresh pending jika diam X detik (0 = OFF)
 
-//--- 5. ZS-X Gilingan Recovery — Split Layer (Cadangan)
+//--- 5. ZS-X Gilingan Recovery — Split Layer (RSI Limit+Stop)
 input group "=== 5. ZS-X GILINGAN RECOVERY (SPLIT LAYER) ==="
-input double InpGrBaseLot         = 0.01;  // Lot Awal Layer 1 (Normal)
-input int    InpGrTfMin           = 1;     // Timeframe RSI (1=M1, 5=M5, 15=M15)
-input int    InpGrRsiPeriod       = 3;     // Periode RSI (default 3)
-input double InpGrRsiBuyLevel     = 51.0;  // Level RSI BUY (RSI >= 51 -> BUY)
-input double InpGrRsiSellLevel    = 49.0;  // Level RSI SELL (RSI <= 49 -> SELL)
-input double InpGrLayerStepUSD    = 0.55;  // Jarak Antar Layer Normal (XAU: 0.55 | BTC: 60 USD)
-input double InpGrRecLayerStepUSD = 1.10;  // Jarak Antar Layer Recovery (XAU: 1.10 | BTC: 120 USD)
-input int    InpGrMaxLayers       = 5;     // Maksimal Layer & Pembagi Lot Recovery (default 5)
-input double InpGrMaxLot          = 1.00;  // Batas Aman Max Lot Recovery (lewat -> reset baseLot)
-input double InpGrCutLossStepUSD  = 1.10;  // Cut Loss Jarak setelah Max Layer (USD, 0 = OFF)
-input double InpGrRecTriggerPips  = 6.0;   // Trigger Muncul TP & SL+ di Atas BEP+Hutang (Pips)
-input double InpGrTpPips          = 10.0;  // Target TP Bersih di Atas BEP Recovery (Pips)
-input double InpGrSlPlusLockPips  = 2.0;   // Kunci SL+ Minimal di Atas BEP Recovery (Pips)
-input double InpGrSlPlusTrailPips = 4.0;   // Jarak Trailing SL+ Mengikuti Harga (Pips)
-input int    InpGrCooldownSec     = 3;     // Jeda Detik Setelah Profit
+input double InpGrBaseLot           = 0.01;  // Lot Awal Layer 1 (Normal)
+input int    InpGrTfMin             = 1;     // Timeframe RSI (1=M1, 5=M5, 15=M15)
+input int    InpGrRsiPeriod         = 3;     // Periode RSI (default 3)
+input double InpGrRsiBuyLevel       = 20.0;  // RSI <= 20 -> Pasang BUY LIMIT & BUY STOP
+input double InpGrRsiSellLevel      = 75.0;  // RSI >= 75 -> Pasang SELL LIMIT & SELL STOP
+input double InpGrPendingOffsetPips = 5.0;   // Jarak Limit/Stop dari harga (XAU: 5p | BTC: 50p)
+input double InpGrLayerStepUSD      = 0.55;  // Jarak Antar Layer Normal (XAU: 0.55 | BTC: 60 USD)
+input double InpGrRecLayerStepUSD   = 1.10;  // Jarak Antar Layer Recovery (XAU: 1.10 | BTC: 120 USD)
+input int    InpGrMaxLayers         = 5;     // Maksimal Layer & Pembagi Lot Recovery (default 5)
+input double InpGrMaxLot            = 1.00;  // Batas Aman Max Lot Recovery (lewat -> reset baseLot)
+input double InpGrCutLossStepUSD    = 1.10;  // Cut Loss Jarak setelah Max Layer (USD, 0 = OFF)
+input double InpGrRecTriggerPips    = 6.0;   // Trigger Muncul TP & SL+ di Atas BEP+Hutang (Pips)
+input double InpGrTpPips            = 10.0;  // Target TP Bersih di Atas BEP Recovery (Pips)
+input double InpGrSlPlusLockPips    = 2.0;   // Kunci SL+ Minimal di Atas BEP Recovery (Pips)
+input double InpGrSlPlusTrailPips   = 4.0;   // Jarak Trailing SL+ Mengikuti Harga (Pips)
+input int    InpGrCooldownSec       = 3;     // Jeda Detik Setelah Profit
 
 //--- Global Objects & State
 CTrade                g_trade;
@@ -258,6 +259,7 @@ void LoadDefaultConfigFromInputs()
    g_cfg.gilingRec.rsiPeriod            = InpGrRsiPeriod;
    g_cfg.gilingRec.rsiBuyLevel          = InpGrRsiBuyLevel;
    g_cfg.gilingRec.rsiSellLevel         = InpGrRsiSellLevel;
+   g_cfg.gilingRec.pendingOffsetPips    = InpGrPendingOffsetPips;
    g_cfg.gilingRec.layerStepUSD         = InpGrLayerStepUSD;
    g_cfg.gilingRec.recoveryLayerStepUSD = InpGrRecLayerStepUSD;
    g_cfg.gilingRec.maxLayers            = InpGrMaxLayers;
@@ -285,6 +287,7 @@ void LoadDefaultConfigFromInputs()
       g_cfg.limitBounce.beLockPips         = 30.0;
       g_cfg.limitBounce.trailStepPips      = 80.0;
       g_cfg.gilingRec.baseLot              = 0.01;
+      g_cfg.gilingRec.pendingOffsetPips    = 50.0;
       g_cfg.gilingRec.layerStepUSD         = 60.0;
       g_cfg.gilingRec.recoveryLayerStepUSD = 120.0;
       g_cfg.gilingRec.cutLossStepUSD       = 120.0;
