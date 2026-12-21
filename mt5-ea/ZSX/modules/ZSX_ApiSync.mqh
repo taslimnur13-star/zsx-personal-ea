@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //|                                                  ZSX_ApiSync.mqh |
 //|           HTTP WebRequest Sync Client for ZS-X Web Dashboard     |
-//|         v5.20 Recovery Split Layers (15 Core Params)             |
+//|       v6.00: Order Engine (Buy/Sell Stop) + Gilingan Recovery    |
 //+------------------------------------------------------------------+
 #ifndef __ZSX_APISYNC_MQH__
 #define __ZSX_APISYNC_MQH__
@@ -11,12 +11,15 @@
 
 string ZSX_BuildTelemetryJson(const ZSXTelemetry &t)
 {
+   int digits = (int)SymbolInfoInteger(t.symbol, SYMBOL_DIGITS);
+   string posJson = (t.activePositionsJson != "") ? t.activePositionsJson : "[]";
+
    string j = "{";
    j += "\"accountNumber\":" + IntegerToString(t.accountNumber) + ",";
    j += "\"accountCurrency\":\"" + ZSX_JsonEscape(t.accountCurrency) + "\",";
    j += "\"symbol\":\"" + ZSX_JsonEscape(t.symbol) + "\",";
-   j += "\"bid\":" + DoubleToString(t.bid, (int)SymbolInfoInteger(t.symbol, SYMBOL_DIGITS)) + ",";
-   j += "\"ask\":" + DoubleToString(t.ask, (int)SymbolInfoInteger(t.symbol, SYMBOL_DIGITS)) + ",";
+   j += "\"bid\":" + DoubleToString(t.bid, digits) + ",";
+   j += "\"ask\":" + DoubleToString(t.ask, digits) + ",";
    j += "\"spreadPoints\":" + DoubleToString(t.spreadPoints, 1) + ",";
    j += "\"balance\":" + DoubleToString(t.balance, 2) + ",";
    j += "\"equity\":" + DoubleToString(t.equity, 2) + ",";
@@ -24,6 +27,17 @@ string ZSX_BuildTelemetryJson(const ZSXTelemetry &t)
    j += "\"floatingPL\":" + DoubleToString(t.floatingPL, 2) + ",";
    j += "\"drawdownPct\":" + DoubleToString(t.drawdownPct, 2) + ",";
    j += "\"todayProfit\":" + DoubleToString(t.todayProfit, 2) + ",";
+   j += "\"todayTrades\":" + IntegerToString(t.todayTrades) + ",";
+   j += "\"todayWins\":" + IntegerToString(t.todayWins) + ",";
+   j += "\"allTimeProfit\":" + DoubleToString(t.allTimeProfit, 2) + ",";
+   j += "\"allTimeTrades\":" + IntegerToString(t.allTimeTrades) + ",";
+   j += "\"allTimeWins\":" + IntegerToString(t.allTimeWins) + ",";
+   j += "\"startBalance\":" + DoubleToString(t.startBalance, 2) + ",";
+   j += "\"startDate\":\"" + ZSX_JsonEscape(t.startDate) + "\",";
+   j += "\"buyStopPrice\":" + DoubleToString(t.buyStopPrice, digits) + ",";
+   j += "\"sellStopPrice\":" + DoubleToString(t.sellStopPrice, digits) + ",";
+   j += "\"cooldownLeftSec\":" + IntegerToString(t.cooldownLeftSec) + ",";
+   j += "\"activePositions\":" + posJson + ",";
    j += "\"openBuyCount\":" + IntegerToString(t.openBuyCount) + ",";
    j += "\"openSellCount\":" + IntegerToString(t.openSellCount) + ",";
    j += "\"pendingCount\":" + IntegerToString(t.pendingCount) + ",";
@@ -63,7 +77,8 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
    if(stopModeStr == "HARD_LOCK") cfg.stopMode = STOP_HARD_LOCK;
    else if(stopModeStr == "SAFE") cfg.stopMode = STOP_SAFE;
 
-   cfg.targetModule    = MOD_GILINGAN_RECOVERY;
+   string modStr    = ZSX_JsonGetString(cfgObj, "targetModule", "");
+   if(modStr != "") cfg.targetModule = IdToModule(modStr, cfg.targetModule);
    cfg.maxSpreadPoints = ZSX_JsonGetDouble(cfgObj, "maxSpreadPoints", cfg.maxSpreadPoints);
 
    // Daily target
@@ -97,10 +112,27 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(endStr != "")   ZSX_ParseHHMM(endStr, cfg.schedule.endHour, cfg.schedule.endMinute);
    }
 
-   // Engine Tunggal Recovery Split Layer: Gilingan Recovery (15 parameter inti)
+   // Parameter Modul (MOD_STOP_BREAKOUT & MOD_GILINGAN_RECOVERY)
    string paramsObj = ZSX_JsonGetObject(cfgObj, "params");
    if(paramsObj != "")
    {
+      string sbObj = ZSX_JsonGetObject(paramsObj, "MOD_STOP_BREAKOUT");
+      if(sbObj != "")
+      {
+         cfg.stopBreakout.lotSize          = ZSX_JsonGetDouble(sbObj, "lotSize", cfg.stopBreakout.lotSize);
+         cfg.stopBreakout.entryOffsetPips  = ZSX_JsonGetDouble(sbObj, "entryOffsetPips", cfg.stopBreakout.entryOffsetPips);
+         cfg.stopBreakout.stopLossPips     = ZSX_JsonGetDouble(sbObj, "stopLossPips", cfg.stopBreakout.stopLossPips);
+         cfg.stopBreakout.takeProfitPips   = ZSX_JsonGetDouble(sbObj, "takeProfitPips", cfg.stopBreakout.takeProfitPips);
+         cfg.stopBreakout.ocoEnabled       = ZSX_JsonGetBool(sbObj, "ocoEnabled", cfg.stopBreakout.ocoEnabled);
+         cfg.stopBreakout.followPrice      = ZSX_JsonGetBool(sbObj, "followPrice", cfg.stopBreakout.followPrice);
+         cfg.stopBreakout.trailStartPips   = ZSX_JsonGetDouble(sbObj, "trailStartPips", cfg.stopBreakout.trailStartPips);
+         cfg.stopBreakout.beLockPips       = ZSX_JsonGetDouble(sbObj, "beLockPips", cfg.stopBreakout.beLockPips);
+         cfg.stopBreakout.trailStepPips    = ZSX_JsonGetDouble(sbObj, "trailStepPips", cfg.stopBreakout.trailStepPips);
+         cfg.stopBreakout.cooldownSec      = ZSX_JsonGetInt(sbObj, "cooldownSec", cfg.stopBreakout.cooldownSec);
+         cfg.stopBreakout.maxTradesPerDay  = ZSX_JsonGetInt(sbObj, "maxTradesPerDay", cfg.stopBreakout.maxTradesPerDay);
+         cfg.stopBreakout.maxPendingAgeSec = ZSX_JsonGetInt(sbObj, "maxPendingAgeSec", cfg.stopBreakout.maxPendingAgeSec);
+      }
+
       string grObj = ZSX_JsonGetObject(paramsObj, "MOD_GILINGAN_RECOVERY");
       if(grObj != "")
       {

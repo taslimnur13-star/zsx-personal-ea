@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * Simulator Multi-Pair MT5 EA v5.00 (Single-Engine: ZS-X GILINGAN RECOVERY)
- * Mensimulasikan 2 chart berjalan bersamaan (XAUUSDm & BTCUSDm) ke /api/ea/sync yang sama.
+ * Simulator Multi-Pair MT5 EA v6.00 (Order Engine: BUY STOP & SELL STOP)
+ * Mensimulasikan 2 chart (XAUUSDm & BTCUSDm) dengan pending Buy/Sell Stop, OCO,
+ * equity curve, win rate, cooldown, dan posisi aktif.
  */
 
 const fs = require('node:fs');
@@ -28,8 +29,6 @@ loadEnv();
 const SERVER_URL = process.env.SIM_SERVER_URL || `http://127.0.0.1:${process.env.PORT || 3080}`;
 const API_KEY = process.env.EA_API_KEY || 'zsx-personal-key-2026';
 
-let sharedBalance = 40000.0;
-
 function createSimChart(opts) {
   return {
     pairId: opts.pairId,
@@ -40,19 +39,25 @@ function createSimChart(opts) {
     pipScaleUSD: opts.pipScaleUSD,
     valPerUnitLot: opts.valPerUnitLot,
     volStep: opts.volStep,
-    activeModule: 'MOD_GILINGAN_RECOVERY',
-    targetModule: 'MOD_GILINGAN_RECOVERY',
+    startBalance: opts.startBalance,
+    balance: opts.balance,
     todayProfit: opts.startTodayProfit,
-    openBuy: [],
-    openSell: [],
-    pendingCount: 0,
+    todayTrades: opts.startTodayTrades,
+    todayWins: opts.startTodayWins,
+    allTimeProfit: opts.startAllProfit,
+    allTimeTrades: opts.startAllTrades,
+    allTimeWins: opts.startAllWins,
+    startDate: '2026-12-01',
+    buyStopPrice: 0,
+    sellStopPrice: 0,
+    cooldownLeftSec: 0,
+    activePos: null,
+    activeModule: 'MOD_STOP_BREAKOUT',
     equityGuardTriggered: false,
-    targetHitToday: false,
-    targetHitValue: 0,
     lastAckCommandId: 0,
     state: 'RUNNING',
-    stateLabel: 'ONLINE (AKTIF)',
-    stateReason: `Berjalan normal (Simulasi ${opts.symbol})`
+    stateLabel: 'RUNNING',
+    stateReason: `BUY/SELL STOP aktif (${opts.symbol})`
   };
 }
 
@@ -60,24 +65,38 @@ const charts = [
   createSimChart({
     pairId: 'XAUUSD',
     symbol: 'XAUUSDm',
-    startBid: 3685.40,
+    startBid: 4597.10,
     spreadUSD: 0.20,
     spreadPoints: 200.0,
     pipScaleUSD: 0.10,
     valPerUnitLot: 100.0,
-    volStep: 0.95,
-    startTodayProfit: 342.5
+    volStep: 0.85,
+    startBalance: 5000.0,
+    balance: 4826.5,
+    startTodayProfit: 142.5,
+    startTodayTrades: 13,
+    startTodayWins: 7,
+    startAllProfit: 626.5,
+    startAllTrades: 64,
+    startAllWins: 38
   }),
   createSimChart({
     pairId: 'BTCUSD',
     symbol: 'BTCUSDm',
-    startBid: 94250.00,
+    startBid: 94250.0,
     spreadUSD: 24.0,
     spreadPoints: 2400.0,
     pipScaleUSD: 1.0,
     valPerUnitLot: 1.0,
-    volStep: 65.0,
-    startTodayProfit: 185.0
+    volStep: 55.0,
+    startBalance: 5000.0,
+    balance: 5185.0,
+    startTodayProfit: 85.0,
+    startTodayTrades: 6,
+    startTodayWins: 4,
+    startAllProfit: 185.0,
+    startAllTrades: 22,
+    startAllWins: 14
   })
 ];
 
@@ -87,11 +106,17 @@ async function tickChart(c) {
   const ask = Math.round((c.bid + c.spreadUSD) * 100) / 100;
 
   let flt = 0;
-  for (const p of c.openBuy) flt += (c.bid - p.entry) * (p.lot * c.valPerUnitLot);
-  for (const p of c.openSell) flt += (p.entry - ask) * (p.lot * c.valPerUnitLot);
+  const positions = [];
+  if (c.activePos) {
+    flt = c.activePos.side === 'BUY'
+      ? (c.bid - c.activePos.price) * (c.activePos.lot * c.valPerUnitLot)
+      : (c.activePos.price - ask) * (c.activePos.lot * c.valPerUnitLot);
+    flt = Math.round(flt * 100) / 100;
+    positions.push({ ...c.activePos, profit: flt });
+  }
 
-  const equity = sharedBalance + flt;
-  const ddPct = flt < 0 ? (-flt / sharedBalance) * 100 : 0;
+  const equity = c.balance + flt;
+  const ddPct = flt < 0 ? (-flt / Math.max(1, c.balance)) * 100 : 0;
 
   const telemetry = {
     accountNumber: 50948217,
@@ -100,19 +125,30 @@ async function tickChart(c) {
     bid: c.bid,
     ask,
     spreadPoints: c.spreadPoints,
-    balance: Number(sharedBalance.toFixed(2)),
+    balance: Number(c.balance.toFixed(2)),
     equity: Number(equity.toFixed(2)),
     freeMargin: Number((equity * 0.94).toFixed(2)),
-    floatingPL: Number(flt.toFixed(2)),
+    floatingPL: flt,
     drawdownPct: Number(ddPct.toFixed(2)),
     todayProfit: Number(c.todayProfit.toFixed(2)),
-    openBuyCount: c.openBuy.length,
-    openSellCount: c.openSell.length,
-    pendingCount: c.pendingCount,
-    openBuyLots: Number(c.openBuy.reduce((a, b) => a + b.lot, 0).toFixed(2)),
-    openSellLots: Number(c.openSell.reduce((a, b) => a + b.lot, 0).toFixed(2)),
-    activeModule: 'MOD_GILINGAN_RECOVERY',
-    targetModule: 'MOD_GILINGAN_RECOVERY',
+    todayTrades: c.todayTrades,
+    todayWins: c.todayWins,
+    allTimeProfit: Number(c.allTimeProfit.toFixed(2)),
+    allTimeTrades: c.allTimeTrades,
+    allTimeWins: c.allTimeWins,
+    startBalance: c.startBalance,
+    startDate: c.startDate,
+    buyStopPrice: Number(c.buyStopPrice.toFixed(2)),
+    sellStopPrice: Number(c.sellStopPrice.toFixed(2)),
+    cooldownLeftSec: c.cooldownLeftSec,
+    activePositions: positions,
+    openBuyCount: c.activePos && c.activePos.side === 'BUY' ? 1 : 0,
+    openSellCount: c.activePos && c.activePos.side === 'SELL' ? 1 : 0,
+    pendingCount: (c.buyStopPrice > 0 ? 1 : 0) + (c.sellStopPrice > 0 ? 1 : 0),
+    openBuyLots: c.activePos && c.activePos.side === 'BUY' ? c.activePos.lot : 0,
+    openSellLots: c.activePos && c.activePos.side === 'SELL' ? c.activePos.lot : 0,
+    activeModule: c.activeModule,
+    targetModule: c.activeModule,
     state: c.state,
     stateLabel: c.stateLabel,
     stateReason: c.stateReason,
@@ -123,137 +159,83 @@ async function tickChart(c) {
   try {
     const res = await fetch(`${SERVER_URL}/api/ea/sync`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-API-Key': API_KEY
-      },
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': API_KEY },
       body: JSON.stringify(telemetry)
     });
-    if (!res.ok) {
-      console.error(`[SIM ${c.pairId}] Sync HTTP ${res.status}`);
-      return;
-    }
+    if (!res.ok) return;
     const data = await res.json();
     const cfg = data.config;
+    c.activeModule = cfg.targetModule || 'MOD_STOP_BREAKOUT';
 
     if (data.pendingCommand && data.pendingCommand.id > c.lastAckCommandId) {
       if (data.pendingCommand.type === 'CLOSE_ALL') {
-        c.openBuy = [];
-        c.openSell = [];
-        c.pendingCount = 0;
-        console.log(`[SIM ${c.pairId}] CLOSE_ALL dieksekusi.`);
+        c.activePos = null;
+        c.buyStopPrice = 0;
+        c.sellStopPrice = 0;
       } else if (data.pendingCommand.type === 'RESET_GUARD') {
         c.equityGuardTriggered = false;
-        console.log(`[SIM ${c.pairId}] Equity Guard di-reset.`);
       }
       c.lastAckCommandId = data.pendingCommand.id;
     }
 
-    const totalOpen = c.openBuy.length + c.openSell.length;
-
-    if (cfg.equityGuard.enabled && ddPct >= cfg.equityGuard.maxDDPct) {
-      c.equityGuardTriggered = true;
-      c.pendingCount = 0;
-      if (cfg.equityGuard.action === 'CLOSE_AND_LOCK') {
-        c.openBuy = [];
-        c.openSell = [];
-      }
-    }
-    if (c.equityGuardTriggered) {
-      c.state = 'EQUITY_GUARD';
-      c.stateLabel = 'EQUITY GUARD AKTIF';
-      c.stateReason = `Max DD ${cfg.equityGuard.maxDDPct}% tercapai`;
-      c.pendingCount = 0;
-      return;
-    }
-
-    if (!cfg.dailyTarget.enabled || cfg.dailyTarget.targetUSC <= 0) {
-      c.targetHitToday = false;
-    } else {
-      if (c.targetHitToday && cfg.dailyTarget.targetUSC > c.targetHitValue) {
-        c.targetHitToday = false;
-      }
-      if (!c.targetHitToday && (c.todayProfit >= cfg.dailyTarget.targetUSC || c.todayProfit + flt >= cfg.dailyTarget.targetUSC)) {
-        c.targetHitToday = true;
-        c.targetHitValue = cfg.dailyTarget.targetUSC;
-        sharedBalance += flt;
-        c.todayProfit += flt;
-        c.openBuy = [];
-        c.openSell = [];
-        c.pendingCount = 0;
-      }
-      if (c.targetHitToday) {
-        c.openBuy = [];
-        c.openSell = [];
-        c.pendingCount = 0;
-        c.state = 'TARGET_HIT';
-        c.stateLabel = 'TARGET HARIAN TERCAPAI (CLOSE ALL)';
-        c.stateReason = `Target ${cfg.dailyTarget.targetUSC} tercapai (Net ${c.todayProfit.toFixed(2)})`;
-        return;
-      }
-    }
-
-    if (!cfg.power && cfg.stopMode === 'HARD_LOCK') {
-      c.state = 'HARD_LOCK';
-      c.stateLabel = 'KUNCI PENUH (LOCKED)';
-      c.stateReason = 'System Core OFF (Kunci Penuh Instan)';
-      c.pendingCount = 0;
-      return;
-    }
-
-    if (!cfg.power && cfg.stopMode === 'SAFE') {
-      c.pendingCount = 0;
-      if (totalOpen > 0) {
-        c.state = 'SAFE_STOP';
-        c.stateLabel = 'MODE AMAN (KAWAL TP)';
-        c.stateReason = `Mengawal ${totalOpen} posisi hingga TP/SL`;
-        if (c.openBuy.length > 0) c.openBuy.pop();
-        else if (c.openSell.length > 0) c.openSell.pop();
-      } else {
-        c.state = 'STANDBY';
-        c.stateLabel = 'STANDBY (0 POSISI)';
-        c.stateReason = 'Mode Aman: 0 posisi terbuka';
-      }
+    if (!cfg.power) {
+      c.state = cfg.stopMode === 'HARD_LOCK' ? 'HARD_LOCK' : (c.activePos ? 'SAFE_STOP' : 'STANDBY');
+      c.stateLabel = c.state;
+      c.buyStopPrice = 0;
+      c.sellStopPrice = 0;
       return;
     }
 
     c.state = 'RUNNING';
-    c.stateLabel = 'ONLINE (AKTIF)';
-    c.stateReason = `Berjalan normal (Simulasi ${c.symbol})`;
+    c.stateLabel = 'RUNNING';
+    const sb = cfg.params.MOD_STOP_BREAKOUT;
+    const offset = sb.entryOffsetPips * c.pipScaleUSD;
 
-    const gr = cfg.params.MOD_GILINGAN_RECOVERY;
-    c.pendingCount = 0;
-    if (c.openBuy.length === 0 && c.openSell.length === 0) {
-      if (Math.random() < 0.5) c.openBuy.push({ entry: ask, lot: gr.baseLot });
-      else c.openSell.push({ entry: c.bid, lot: gr.baseLot });
-    } else if (c.openBuy.length > 0) {
-      if (c.openBuy.length < gr.maxLayers && Math.random() < 0.3) c.openBuy.push({ entry: ask, lot: gr.baseLot });
-      else if (Math.random() < 0.45) {
-        const gain = gr.baseLot * c.valPerUnitLot * (gr.tpPips * c.pipScaleUSD);
-        c.todayProfit += gain;
-        sharedBalance += gain;
-        c.openBuy = [];
+    if (c.activePos) {
+      // Simulasi close TP/SL
+      const slDist = sb.stopLossPips * c.pipScaleUSD;
+      const tpDist = sb.takeProfitPips * c.pipScaleUSD;
+      const diff = c.activePos.side === 'BUY' ? (c.bid - c.activePos.price) : (c.activePos.price - ask);
+      if (diff >= tpDist || diff <= -slDist || Math.random() < 0.08) {
+        c.balance += flt;
+        c.todayProfit += flt;
+        c.allTimeProfit += flt;
+        c.todayTrades += 1;
+        c.allTimeTrades += 1;
+        if (flt > 0) { c.todayWins += 1; c.allTimeWins += 1; }
+        c.activePos = null;
+        c.cooldownLeftSec = sb.cooldownSec;
       }
-    } else if (c.openSell.length > 0) {
-      if (c.openSell.length < gr.maxLayers && Math.random() < 0.3) c.openSell.push({ entry: c.bid, lot: gr.baseLot });
-      else if (Math.random() < 0.45) {
-        const gain = gr.baseLot * c.valPerUnitLot * (gr.tpPips * c.pipScaleUSD);
-        c.todayProfit += gain;
-        sharedBalance += gain;
-        c.openSell = [];
+    } else if (c.cooldownLeftSec > 0) {
+      c.cooldownLeftSec = Math.max(0, c.cooldownLeftSec - 3);
+      c.buyStopPrice = 0;
+      c.sellStopPrice = 0;
+    } else if (c.buyStopPrice === 0 && c.sellStopPrice === 0) {
+      c.buyStopPrice = ask + offset;
+      c.sellStopPrice = c.bid - offset;
+    } else {
+      if (ask >= c.buyStopPrice) {
+        c.activePos = { side: 'BUY', lot: sb.lotSize, price: c.buyStopPrice };
+        c.buyStopPrice = 0;
+        c.sellStopPrice = 0;
+      } else if (c.bid <= c.sellStopPrice) {
+        c.activePos = { side: 'SELL', lot: sb.lotSize, price: c.sellStopPrice };
+        c.buyStopPrice = 0;
+        c.sellStopPrice = 0;
+      } else if (sb.followPrice) {
+        if (ask + offset < c.buyStopPrice) c.buyStopPrice = ask + offset;
+        if (c.bid - offset > c.sellStopPrice) c.sellStopPrice = c.bid - offset;
       }
     }
   } catch (err) {
-    console.error(`[SIM ${c.pairId}] Tidak bisa terhubung ke server:`, err.message);
+    console.error(`[SIM ${c.pairId}] Error:`, err.message);
   }
 }
 
 async function tickAll() {
-  for (const c of charts) {
-    await tickChart(c);
-  }
+  for (const c of charts) await tickChart(c);
 }
 
-console.log(`[SIM] Memulai simulator Multi-Pair MT5 EA v5.00 (XAUUSDm + BTCUSDm • Gilingan Recovery) ke ${SERVER_URL} setiap 2.5 detik...`);
+console.log(`[SIM] Memulai simulator Multi-Pair v6.00 (BUY/SELL STOP) ke ${SERVER_URL}...`);
 tickAll();
 setInterval(tickAll, 2500);

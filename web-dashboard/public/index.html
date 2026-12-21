@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#050709" />
+  <meta name="theme-color" content="#0a121c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ZS-X" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>ZS-X • Personal MT5 EA Control</title>
+  <title>ZS-X V6 • Tactical EA Dashboard</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="apple-touch-icon" href="/icon.svg" />
@@ -19,267 +19,199 @@
 
   <!-- LOGIN VIEW -->
   <main id="login-view" class="login-shell hidden">
-    <section class="login-card">
-      <div class="brand-emblem large">
-        <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
-          <circle cx="18" cy="18" r="16" stroke="url(#goldGrad)" stroke-width="1.6" />
-          <path d="M11 13h14l-14 10h14" stroke="url(#goldGrad)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-          <defs>
-            <linearGradient id="goldGrad" x1="4" y1="4" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#FDE68A" />
-              <stop offset="0.5" stop-color="#D97706" />
-              <stop offset="1" stop-color="#F59E0B" />
-            </linearGradient>
-          </defs>
-        </svg>
+    <section class="hud-frame login-card">
+      <div class="hud-corner tl"></div>
+      <div class="hud-corner br"></div>
+      <div class="login-head">
+        <div class="brand-title">ZS-X <span class="accent">V6</span></div>
+        <p class="login-sub">BY ZS-X · ORDER ENGINE &amp; RECOVERY</p>
       </div>
-      <h1 class="login-title">ZS-X CORE</h1>
-      <p class="login-subtitle">Panel Kontrol Pribadi MT5 • XAUUSD &amp; BTCUSD</p>
       <form id="login-form" class="login-form">
-        <label class="field-label" for="login-password">PASSWORD AKSES</label>
-        <input id="login-password" type="password" class="input-dark" placeholder="Masukkan password dashboard" autocomplete="current-password" required />
+        <label class="field-label" for="login-password">ACCESS PASSWORD</label>
+        <input id="login-password" type="password" class="input-hud" placeholder="Masukkan password" autocomplete="current-password" required />
         <p id="login-error" class="error-text hidden"></p>
-        <button type="submit" class="btn-primary-glow" id="login-btn">MASUK PANEL</button>
+        <button type="submit" class="btn-hud primary" id="login-btn">ENTER TERMINAL</button>
       </form>
     </section>
   </main>
 
-  <!-- DASHBOARD VIEW -->
+  <!-- MAIN TACTICAL HUD -->
   <div id="app-view" class="app-shell hidden">
-    <!-- Top Header -->
-    <header class="topbar">
-      <div class="topbar-left">
-        <div class="brand-emblem">
-          <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
-            <circle cx="18" cy="18" r="16" stroke="url(#goldGrad2)" stroke-width="1.6" />
-            <path d="M11 13h14l-14 10h14" stroke="url(#goldGrad2)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-            <defs>
-              <linearGradient id="goldGrad2" x1="4" y1="4" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#FDE68A" />
-                <stop offset="0.5" stop-color="#D97706" />
-                <stop offset="1" stop-color="#F59E0B" />
-              </linearGradient>
-            </defs>
-          </svg>
+    <section class="hud-frame">
+      <div class="hud-corner tl"></div>
+      <div class="hud-corner br"></div>
+
+      <!-- HEADER -->
+      <header class="hud-header">
+        <div class="hud-brand">
+          <h1 class="brand-title">ZS-X <span class="accent">V6</span></h1>
+          <div class="brand-meta">
+            <span id="hdr-pair-label">BY ZS-X · XAUUSD</span>
+            <div class="pair-pills" role="tablist" aria-label="Pilih Pair">
+              <button type="button" class="pair-pill active" data-pair="XAUUSD" id="pill-xau">XAU</button>
+              <button type="button" class="pair-pill" data-pair="BTCUSD" id="pill-btc">BTC</button>
+            </div>
+          </div>
         </div>
-        <div class="brand-stack">
-          <span class="brand-name">ZS-X</span>
-          <span id="ea-conn-pill" class="conn-pill offline">
-            <span class="dot"></span>
-            <span id="ea-conn-text">MT5 OFFLINE</span>
+        <button type="button" id="status-toggle-btn" class="status-badge running" title="Klik untuk ON / OFF">
+          RUNNING
+        </button>
+      </header>
+
+      <!-- EQUITY GUARD ALERT -->
+      <div id="guard-alert" class="guard-alert hidden">
+        <div>
+          <strong class="guard-alert-title">RISK GUARD TRIGGERED</strong>
+          <span id="guard-alert-reason" class="guard-alert-sub">Batas drawdown tercapai.</span>
+        </div>
+        <button type="button" id="btn-reset-guard" class="btn-hud danger sm">RESET</button>
+      </div>
+
+      <!-- TODAY P/L & EQUITY CURVE -->
+      <div class="hud-row split-2 border-t">
+        <div class="cell pl-cell">
+          <span class="label-sm">TODAY P/L</span>
+          <strong id="val-today-pl" class="big-num neutral">0.00</strong>
+          <span id="val-today-pct" class="sub-num neutral">0.00%</span>
+        </div>
+        <div class="cell curve-cell">
+          <span class="label-sm">EQUITY CURVE · TODAY</span>
+          <div class="curve-wrap">
+            <svg id="equity-svg" viewBox="0 0 180 56" preserveAspectRatio="none" aria-label="Equity Curve">
+              <path id="equity-fill" class="curve-fill" d="" />
+              <path id="equity-line" class="curve-line" d="" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- BALANCE / EQUITY / FLOATING -->
+      <div class="hud-row grid-3 border-t">
+        <div class="cell stat-cell">
+          <span class="label-sm">BALANCE</span>
+          <strong id="val-balance" class="med-num">--</strong>
+        </div>
+        <div class="cell stat-cell">
+          <span class="label-sm">EQUITY</span>
+          <strong id="val-equity" class="med-num">--</strong>
+        </div>
+        <div class="cell stat-cell">
+          <span class="label-sm">FLOATING</span>
+          <strong id="val-floating" class="med-num neutral">0.00</strong>
+        </div>
+      </div>
+
+      <!-- RISK GUARD -->
+      <section class="hud-section border-t">
+        <div class="sec-head">
+          <span class="sec-title">RISK GUARD</span>
+          <span class="sec-line"></span>
+        </div>
+        <div class="kv-row">
+          <span class="kv-label">Daily drawdown</span>
+          <span id="val-dd-text" class="kv-val">0.0% / 25%</span>
+        </div>
+        <div id="dd-bars" class="dd-bars" aria-label="Drawdown bar"></div>
+        <div class="kv-row mt-8">
+          <span class="kv-label">Risk per trade</span>
+          <span id="val-risk-trade" class="kv-val">Fixed · 0.01 lot</span>
+        </div>
+      </section>
+
+      <!-- ALL-TIME GAIN -->
+      <section class="hud-section border-t">
+        <div class="sec-head">
+          <span class="sec-title">ALL-TIME GAIN</span>
+          <span class="sec-line"></span>
+        </div>
+        <strong id="val-all-pl" class="big-num neutral">0.00</strong>
+        <span id="val-all-pct" class="sub-num neutral">0.00% from start balance</span>
+        <span id="val-all-meta" class="meta-line">Since -- · 0 trades · win 0%</span>
+      </section>
+
+      <!-- SESSION 24H -->
+      <section class="hud-section border-t">
+        <div class="sec-head">
+          <span id="session-title" class="sec-title">SESSION · 24H · WIB</span>
+          <span class="sec-line"></span>
+        </div>
+        <div id="session-bars" class="session-bars" aria-label="24h Session Bar"></div>
+        <div class="session-ticks">
+          <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+        </div>
+      </section>
+
+      <!-- ORDER ENGINE -->
+      <section class="hud-section border-t">
+        <div class="sec-head">
+          <span id="engine-title" class="sec-title">ORDER ENGINE · BUY/SELL STOP</span>
+          <span class="sec-line"></span>
+        </div>
+        <div id="pending-grid" class="pending-grid">
+          <div class="pending-box buy">
+            <span class="label-xs">BUY STOP</span>
+            <strong id="val-buy-stop" class="pending-price">-</strong>
+          </div>
+          <div class="pending-box sell">
+            <span class="label-xs">SELL STOP</span>
+            <strong id="val-sell-stop" class="pending-price">-</strong>
+          </div>
+        </div>
+        <div id="active-pos-list" class="pos-list">
+          <div class="pos-strip empty">
+            <span>NO ACTIVE POSITION</span>
+            <span>0.00</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- PERFORMANCE TODAY -->
+      <section class="hud-section border-t">
+        <div class="sec-head">
+          <span class="sec-title">PERFORMANCE · TODAY</span>
+          <span class="sec-line"></span>
+        </div>
+        <div class="grid-3 perf-grid">
+          <div class="perf-cell">
+            <span class="label-xs">TRADES</span>
+            <strong id="val-today-trades" class="med-num">0</strong>
+          </div>
+          <div class="perf-cell">
+            <span class="label-xs">WIN RATE</span>
+            <strong id="val-today-wr" class="med-num">0%</strong>
+          </div>
+          <div class="perf-cell">
+            <span class="label-xs">COOLDOWN</span>
+            <strong id="val-cooldown" class="med-num mint">READY</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- BOTTOM ACTIONS -->
+      <footer class="hud-footer border-t">
+        <div class="action-grid">
+          <button type="button" id="btn-open-settings" class="btn-hud">SETTINGS</button>
+          <button type="button" id="btn-open-close-all" class="btn-hud danger">CLOSE ALL</button>
+        </div>
+        <div class="foot-meta">
+          <span id="conn-status" class="conn-text"><span class="conn-dot"></span>WAITING MT5</span>
+          <span class="foot-actions">
+            <button type="button" id="btn-open-connect" class="link-mini">SYNC</button>
+            <button type="button" id="btn-logout" class="link-mini">OUT</button>
+            <span class="ver-tag">V6.0</span>
           </span>
         </div>
-      </div>
-      <div class="topbar-actions">
-        <button type="button" class="btn-ghost-sm" id="btn-open-connect">MT5 SYNC</button>
-        <button type="button" class="btn-ghost-sm" id="btn-logout">LOGOUT</button>
-      </div>
-    </header>
-
-    <main class="content-stack">
-      <!-- Multi-Pair Switcher (XAUUSD & BTCUSD) -->
-      <nav id="pair-switcher" class="pair-switcher" aria-label="Pilih Pair Trading">
-        <!-- Rendered by app.js -->
-      </nav>
-
-      <!-- Equity Guard Alert Banner -->
-      <section id="guard-alert" class="alert-banner danger hidden">
-        <div class="alert-content">
-          <strong class="alert-title">EQUITY GUARD TERPICU</strong>
-          <p id="guard-alert-reason" class="alert-desc">Batas drawdown tercapai. EA terkunci demi keamanan modal.</p>
-        </div>
-        <button type="button" class="btn-alert-action" id="btn-reset-guard">RESET GUARD</button>
-      </section>
-
-      <!-- Live Telemetry Summary -->
-      <section class="panel-card telemetry-card">
-        <div class="telemetry-head">
-          <div class="symbol-pill">
-            <span id="tel-symbol" class="symbol-name">XAUUSDm</span>
-            <span id="tel-scale" class="pair-scale-badge">1p=0.10</span>
-            <span id="tel-price" class="symbol-price">--</span>
-          </div>
-          <span id="tel-spread" class="spread-badge">SPREAD -- pts</span>
-        </div>
-
-        <div class="metrics-grid">
-          <div class="metric-box">
-            <span class="metric-label">BALANCE</span>
-            <strong id="tel-balance" class="metric-value">--</strong>
-            <span id="tel-equity" class="metric-sub">Eq: --</span>
-          </div>
-          <div class="metric-box">
-            <span class="metric-label">FLOATING P/L</span>
-            <strong id="tel-floating" class="metric-value">--</strong>
-            <span id="tel-dd" class="metric-sub">DD: 0.00%</span>
-          </div>
-          <div class="metric-box">
-            <span class="metric-label">POSISI AKTIF</span>
-            <strong id="tel-positions" class="metric-value">0 POS</strong>
-            <span id="tel-lots" class="metric-sub">B: 0 • S: 0 • P: 0</span>
-          </div>
-          <div class="metric-box">
-            <span class="metric-label">PROFIT HARI INI</span>
-            <strong id="tel-today" class="metric-value positive">0.00</strong>
-            <span id="tel-target-sub" class="metric-sub">Target: 1.000 USC</span>
-          </div>
-        </div>
-
-        <div class="target-progress-wrap">
-          <div class="target-progress-meta">
-            <span>PROGRESS TARGET HARIAN</span>
-            <span id="tel-target-pct">0%</span>
-          </div>
-          <div class="progress-track">
-            <div id="tel-target-bar" class="progress-fill" style="width: 0%"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Single-Engine Active Algorithm (Fokus Tunggal Gilingan Recovery v5.00) -->
-      <section class="panel-card algo-panel">
-        <div class="active-algo-row">
-          <div class="active-accent-bar"></div>
-          <div class="chip-icon-box">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <rect x="7" y="7" width="10" height="10" rx="2" />
-              <path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3" stroke-linecap="round" />
-            </svg>
-          </div>
-          <div class="active-algo-info">
-            <div class="active-algo-meta">
-              <span class="meta-cyan">SPLIT LAYER v5.20</span>
-              <span class="installed-tag"><span class="dot-sm"></span>TERPASANG</span>
-            </div>
-            <h2 id="active-mod-name" class="active-mod-name">ZS-X GILINGAN RECOVERY</h2>
-            <p id="active-mod-summary" class="active-mod-summary">Lot 0.01 • Step 0.55 / Rec 1.1 • RSI(3) 49/51 • Max 5L • TP 10p</p>
-          </div>
-          <button type="button" class="btn-tune" id="btn-open-tune">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4" stroke-linecap="round" />
-            </svg>
-            <span>TUNE</span>
-          </button>
-        </div>
-
-        <div class="graceful-footer" style="margin-top:12px;">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <p><strong>Recovery Split Layer (15 Param)</strong> — Cut Loss dibagi rata per layer dengan jarak lebih lebar, reset bila lewat Max Lot.</p>
-        </div>
-      </section>
-
-      <!-- System Core (Mirip Screenshot 3) -->
-      <section class="section-block">
-        <div class="section-heading">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10" stroke-linecap="round" />
-          </svg>
-          <span>SYSTEM CORE</span>
-        </div>
-
-        <div id="core-card" class="core-card online">
-          <button type="button" id="power-toggle" class="power-switch on" role="switch" aria-checked="true" aria-label="Toggle System Core">
-            <span class="power-knob"></span>
-          </button>
-
-          <div id="core-status-title" class="core-status-title">ONLINE</div>
-          <div id="core-status-sub" class="core-status-sub">Berjalan normal • Sinkronisasi aktif</div>
-
-          <div class="core-behavior-label">PERILAKU SAAT POWER OFF / PAUSE</div>
-          <div class="stop-mode-grid">
-            <button type="button" id="btn-mode-safe" class="stop-mode-btn selected">
-              MODE AMAN (KAWAL TP)
-            </button>
-            <button type="button" id="btn-mode-lock" class="stop-mode-btn">
-              KUNCI PENUH (INSTAN)
-            </button>
-          </div>
-        </div>
-
-        <button type="button" id="btn-open-close-all" class="btn-emergency">
-          CLOSE ALL POSISI &amp; KUNCI (DARURAT)
-        </button>
-      </section>
-
-      <!-- Otomatisasi & Target (Mirip Screenshot 3) -->
-      <section class="section-block">
-        <div class="section-heading">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <span>OTOMATISASI &amp; TARGET</span>
-        </div>
-
-        <div class="auto-list">
-          <button type="button" class="auto-row" id="btn-open-schedule">
-            <div class="auto-icon cyan">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 7v5l3 2" stroke-linecap="round" />
-              </svg>
-            </div>
-            <div class="auto-info">
-              <span class="auto-title">JADWAL ON / OFF</span>
-              <span id="sched-summary" class="auto-sub">NONAKTIF (24 JAM)</span>
-            </div>
-            <span class="auto-action">ATUR &gt;</span>
-          </button>
-
-          <button type="button" class="auto-row" id="btn-open-target">
-            <div class="auto-icon gold">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <circle cx="12" cy="12" r="5" />
-                <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-              </svg>
-            </div>
-            <div class="auto-info">
-              <span class="auto-title">TARGET PROFIT HARIAN</span>
-              <span id="target-summary" class="auto-sub">AKTIF • 1.000 USC</span>
-            </div>
-            <span class="auto-action">ATUR &gt;</span>
-          </button>
-
-          <button type="button" class="auto-row" id="btn-open-guard">
-            <div class="auto-icon red">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="M12 8v4M12 16h.01" stroke-linecap="round" />
-              </svg>
-            </div>
-            <div class="auto-info">
-              <span class="auto-title">EQUITY GUARD (MAX DD)</span>
-              <span id="guard-summary" class="auto-sub">AKTIF • MAX 25% (CLOSE &amp; LOCK)</span>
-            </div>
-            <span class="auto-action">ATUR &gt;</span>
-          </button>
-        </div>
-      </section>
-
-      <!-- Activity Log -->
-      <section class="section-block">
-        <div class="section-heading">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round" />
-          </svg>
-          <span>LOG AKTIVITAS TERBARU</span>
-        </div>
-        <div id="activity-log" class="log-card">
-          <!-- Rendered by app.js -->
-        </div>
-      </section>
-    </main>
+      </footer>
+    </section>
   </div>
 
-  <!-- MODAL BACKDROP -->
+  <!-- MODAL -->
   <div id="modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
-    <div class="modal-sheet">
+    <div class="modal-sheet hud-frame">
+      <div class="hud-corner tl"></div>
+      <div class="hud-corner br"></div>
       <div class="modal-header">
-        <h3 id="modal-title" class="modal-title">Pengaturan</h3>
+        <h3 id="modal-title" class="modal-title">SETTINGS</h3>
         <button type="button" class="modal-close" id="modal-close-btn" aria-label="Tutup">&times;</button>
       </div>
       <div id="modal-body" class="modal-body"></div>

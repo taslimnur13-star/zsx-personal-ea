@@ -1,15 +1,16 @@
 //+------------------------------------------------------------------+
 //|                                                    ZSX_Types.mqh |
-//|           ZS-X Personal MT5 Master EA v5.20 - Shared Types       |
-//|    Recovery Split Layers (15 Core Params + Global Protections)   |
+//|           ZS-X Personal MT5 Master EA v6.00 - Shared Types       |
+//|   Order Engine (Buy/Sell Stop) + Gilingan Recovery (Split Layer) |
 //+------------------------------------------------------------------+
 #ifndef __ZSX_TYPES_MQH__
 #define __ZSX_TYPES_MQH__
 
-// Nilai integer 11 dipertahankan agar kompatibel dengan state lama
+// Nilai integer dipertahankan agar kompatibel dengan state lama
 enum ENUM_ZSX_MODULE
 {
-   MOD_GILINGAN_RECOVERY = 11  // Fokus Tunggal: ZS-X Gilingan Recovery (Split Layer)
+   MOD_GILINGAN_RECOVERY = 11, // ZS-X Gilingan Recovery (Split Layer)
+   MOD_STOP_BREAKOUT     = 12  // Order Engine: BUY STOP & SELL STOP Straddle (DEFAULT v6.00)
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -35,9 +36,24 @@ enum ENUM_ZSX_GUARD_ACTION
    GUARD_HARD_LOCK_ONLY = 1  // Hapus pending & kunci tanpa close posisi
 };
 
-// Engine Utama Recovery Split Layer (15 Parameter Inti):
-// Normal: baseLot x maxLayers (step layerStepUSD) -> Cut Loss -> Total lot dibagi rata maxLayers saat Recovery (step recoveryLayerStepUSD)
-// Reset ke baseLot jika melewati maxLot. TP & SL+ hanya muncul setelah recovery BEP + trigger.
+// Engine Utama v6.00: BUY STOP & SELL STOP Breakout Straddle
+struct ZSXStopBreakoutParams
+{
+   double lotSize;          // Fixed lot per order (default 0.01)
+   double entryOffsetPips;  // Jarak Buy Stop / Sell Stop dari harga (XAU 15p | BTC 150p)
+   double stopLossPips;     // Hard Stop Loss wajib (XAU 20p | BTC 200p)
+   double takeProfitPips;   // Take Profit target (XAU 35p | BTC 350p)
+   bool   ocoEnabled;       // ON = 1 sisi terpicu, sisi lawan otomatis dihapus
+   bool   followPrice;      // ON = Pending bergeser mendekati harga saat market melambat
+   double trailStartPips;   // Mulai aktifkan Breakeven + Trail SL+ saat profit X pips
+   double beLockPips;       // Kunci SL+ minimal di atas entry (pips)
+   double trailStepPips;    // Jarak Trailing SL+ di belakang harga (pips)
+   int    cooldownSec;      // Jeda detik setelah close sebelum pasang straddle baru
+   int    maxTradesPerDay;  // Batas maksimal trade harian (0 = tanpa batas)
+   int    maxPendingAgeSec; // Auto-refresh pending jika diam terlalu lama (detik, 0 = OFF)
+};
+
+// Engine Cadangan: Recovery Split Layer (15 Parameter Inti)
 struct ZSXGilingRecParams
 {
    double baseLot;              // Lot awal normal Layer 1 (default 0.01 XAU / 0.01 BTC)
@@ -79,6 +95,7 @@ struct ZSXRemoteConfig
    double                equityGuardMaxDDPct;
    ENUM_ZSX_GUARD_ACTION equityGuardAction;
    ZSXScheduleConfig     schedule;
+   ZSXStopBreakoutParams stopBreakout;
    ZSXGilingRecParams    gilingRec;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
@@ -98,6 +115,17 @@ struct ZSXTelemetry
    double          floatingPL;
    double          drawdownPct;
    double          todayProfit;
+   int             todayTrades;
+   int             todayWins;
+   double          allTimeProfit;
+   int             allTimeTrades;
+   int             allTimeWins;
+   double          startBalance;
+   string          startDate;
+   double          buyStopPrice;
+   double          sellStopPrice;
+   int             cooldownLeftSec;
+   string          activePositionsJson;
    int             openBuyCount;
    int             openSellCount;
    int             pendingCount;
@@ -115,17 +143,21 @@ struct ZSXTelemetry
 
 string ModuleToId(ENUM_ZSX_MODULE m)
 {
+   if(m == MOD_STOP_BREAKOUT) return "MOD_STOP_BREAKOUT";
    return "MOD_GILINGAN_RECOVERY";
 }
 
 string ModuleToLabel(ENUM_ZSX_MODULE m)
 {
+   if(m == MOD_STOP_BREAKOUT) return "BUY/SELL STOP";
    return "GILINGAN RECOVERY";
 }
 
 ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
 {
-   return MOD_GILINGAN_RECOVERY;
+   if(id == "MOD_STOP_BREAKOUT")     return MOD_STOP_BREAKOUT;
+   if(id == "MOD_GILINGAN_RECOVERY") return MOD_GILINGAN_RECOVERY;
+   return fallback;
 }
 
 string StateToId(ENUM_ZSX_STATE st)

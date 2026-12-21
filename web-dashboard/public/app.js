@@ -8,34 +8,24 @@ let fetchSeq = 0;
 const $ = (id) => document.getElementById(id);
 
 function showToast(message, type = 'info') {
-  const container = $('toast-container');
+  const c = $('toast-container');
   const el = document.createElement('div');
   el.className = `toast ${type}`;
   el.textContent = message;
-  container.appendChild(el);
-  setTimeout(() => el.remove(), 3400);
+  c.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
 }
 
-function fmtNum(val, decimals = 2) {
+function fmt(val, dec = 2) {
   const n = Number(val);
   if (!Number.isFinite(n)) return '--';
-  return n.toLocaleString('id-ID', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals
-  });
+  return n.toFixed(dec);
 }
 
-function fmtTimeWIB(iso) {
-  try {
-    return new Date(iso).toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false
-    });
-  } catch {
-    return '--:--';
-  }
+function fmtSigned(val, dec = 2) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return '0.00';
+  return `${n > 0 ? '+' : ''}${n.toFixed(dec)}`;
 }
 
 async function apiFetch(url, options = {}) {
@@ -47,40 +37,30 @@ async function apiFetch(url, options = {}) {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !url.includes('/api/auth/login')) {
     showLoginView();
-    throw new Error('Sesi berakhir, silakan login ulang.');
+    throw new Error('Sesi berakhir.');
   }
-  if (!res.ok) {
-    throw new Error(data.error || `HTTP ${res.status}`);
-  }
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
 }
 
 function showLoginView() {
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   $('app-view').classList.add('hidden');
   $('login-view').classList.remove('hidden');
-  $('login-password').focus();
 }
 
 function showAppView() {
   $('login-view').classList.add('hidden');
   $('app-view').classList.remove('hidden');
   fetchState();
-  if (!pollTimer) {
-    pollTimer = setInterval(fetchState, 2500);
-  }
+  if (!pollTimer) pollTimer = setInterval(fetchState, 2500);
 }
 
 function switchPair(pairId) {
   const next = pairId === 'BTCUSD' ? 'BTCUSD' : 'XAUUSD';
   if (next === activePairId) return;
   activePairId = next;
-  try {
-    localStorage.setItem('zsx_active_pair', activePairId);
-  } catch {}
+  try { localStorage.setItem('zsx_active_pair', next); } catch {}
   fetchState();
 }
 
@@ -92,12 +72,10 @@ async function fetchState() {
     if (reqId !== fetchSeq || reqPair !== activePairId) return;
     currentState = data;
     renderDashboard(data);
-  } catch (err) {
-    // Abaikan error sementara saat polling
-  }
+  } catch {}
 }
 
-async function patchConfig(patch, toastText) {
+async function patchConfig(patch, msg) {
   const reqPair = activePairId;
   try {
     const data = await apiFetch(`/api/config?pair=${encodeURIComponent(reqPair)}`, {
@@ -108,7 +86,7 @@ async function patchConfig(patch, toastText) {
       currentState = { ...currentState, ...data };
       renderDashboard(currentState);
     }
-    if (toastText) showToast(toastText, 'success');
+    if (msg) showToast(msg, 'success');
   } catch (err) {
     showToast(err.message, 'danger');
   }
@@ -125,563 +103,443 @@ async function sendCommand(type) {
       currentState = { ...currentState, ...data };
       renderDashboard(currentState);
     }
-    showToast(
-      type === 'CLOSE_ALL'
-        ? `[${reqPair}] Perintah CLOSE ALL dikirim! EA ${reqPair} akan menutup semua posisi & mengunci sistem.`
-        : `[${reqPair}] Perintah RESET EQUITY GUARD dikirim ke MT5.`,
-      type === 'CLOSE_ALL' ? 'warn' : 'success'
-    );
+    showToast(type === 'CLOSE_ALL' ? `[${reqPair}] CLOSE ALL dikirim.` : `[${reqPair}] RESET GUARD dikirim.`, type === 'CLOSE_ALL' ? 'warn' : 'success');
   } catch (err) {
     showToast(err.message, 'danger');
   }
 }
 
-function summarizeActiveParams(cfg) {
-  const gr = cfg.params.MOD_GILINGAN_RECOVERY;
-  return `Lot ${gr.baseLot} • Step ${gr.layerStepUSD} / Rec ${gr.recoveryLayerStepUSD} • RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel} • Max ${gr.maxLayers}L • TP ${gr.tpPips}p`;
+function renderEquityCurve(points) {
+  const line = $('equity-line');
+  const fill = $('equity-fill');
+  if (!line || !fill) return;
+  const arr = Array.isArray(points) && points.length >= 2 ? points : [100, 100];
+  const min = Math.min(...arr);
+  const max = Math.max(...arr);
+  const span = Math.max(1e-6, max - min);
+  const w = 180;
+  const h = 52;
+  const coords = arr.map((v, i) => {
+    const x = (i / (arr.length - 1)) * w;
+    const y = h - 4 - ((v - min) / span) * (h - 10);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const d = `M ${coords.join(' L ')}`;
+  line.setAttribute('d', d);
+  fill.setAttribute('d', `${d} L ${w},${h} L 0,${h} Z`);
 }
 
-function renderPairSwitcher(data) {
-  const nav = $('pair-switcher');
-  if (!nav) return;
-  const pairs = data.pairs || [];
-  nav.innerHTML = '';
-  for (const p of pairs) {
-    const isActive = p.id === (data.pairId || activePairId);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `pair-tab ${isActive ? `active ${p.accent || 'gold'}` : ''}`;
-    btn.setAttribute('aria-pressed', String(isActive));
-    const plSign = p.floatingPL > 0 ? '+' : '';
-    const plCls = p.floatingPL > 0 ? 'positive' : p.floatingPL < 0 ? 'negative' : '';
-    const plTxt = p.online ? `${plSign}${fmtNum(p.floatingPL, 1)}` : (p.power ? 'SIAP' : 'OFF');
-    btn.innerHTML = `
-      <div class="pair-tab-top">
-        <span class="pair-tab-name">${p.label}</span>
-        <span class="pair-tab-status ${p.online ? 'online' : ''}">
-          <span class="pair-tab-dot"></span>
-          <span>${p.online ? 'LIVE' : 'WAIT'}</span>
-        </span>
-      </div>
-      <div class="pair-tab-sub">${p.subLabel}</div>
-      <div class="pair-tab-meta">
-        <span>${p.openCount} POS</span>
-        <span class="pair-tab-pl ${plCls}">${plTxt}</span>
-      </div>
-    `;
-    btn.addEventListener('click', () => switchPair(p.id));
-    nav.appendChild(btn);
+function renderDdBars(ddPct, maxDD, enabled) {
+  const wrap = $('dd-bars');
+  if (!wrap) return;
+  const total = 12;
+  const cap = enabled && maxDD > 0 ? maxDD : 25;
+  const filled = Math.min(total, Math.round((Math.max(0, ddPct) / cap) * total));
+  let html = '';
+  for (let i = 0; i < total; i++) {
+    let cls = 'dd-seg';
+    if (i < filled) {
+      cls += (ddPct >= cap * 0.8) ? ' danger' : (ddPct >= cap * 0.5 ? ' warn' : ' on');
+    }
+    html += `<span class="${cls}"></span>`;
   }
+  wrap.innerHTML = html;
+}
+
+function renderSessionBars(sched) {
+  const wrap = $('session-bars');
+  if (!wrap) return;
+  const offset = Number.isFinite(Number(sched?.utcOffsetHours)) ? Number(sched.utcOffsetHours) : 7;
+  const localNow = new Date(Date.now() + offset * 3600 * 1000);
+  const nowHour = localNow.getUTCHours();
+  const tzLabel = offset === 7 ? 'WIB' : (offset === 8 ? 'WITA' : (offset === 9 ? 'WIT' : `UTC+${offset}`));
+  $('session-title').textContent = `SESSION · 24H · ${tzLabel}`;
+
+  const sH = parseInt(String(sched?.startTime || '07:00').split(':')[0], 10);
+  const eH = parseInt(String(sched?.endTime || '19:00').split(':')[0], 10);
+  let html = '';
+  for (let h = 0; h < 24; h++) {
+    let active = true;
+    if (sched?.enabled) {
+      active = sH <= eH ? (h >= sH && h < eH) : (h >= sH || h < eH);
+    }
+    const cls = h === nowHour ? 'sess-seg now' : (active ? 'sess-seg active' : 'sess-seg');
+    html += `<span class="${cls}"></span>`;
+  }
+  wrap.innerHTML = html;
 }
 
 function renderDashboard(data) {
-  const { pairId = activePairId, pairMeta, config: cfg, telemetry: tel, eaOnline, eaLastSeenSec, activityLog } = data;
-  const currency = tel?.accountCurrency || 'USC';
-  const pipScale = pairMeta?.pipScaleUSD || (pairId === 'BTCUSD' ? 1.0 : 0.1);
+  const { pairId = activePairId, config: cfg, telemetry: tel, equityCurve, eaOnline, eaLastSeenSec } = data;
+  const activeMod = tel?.activeModule || cfg.targetModule;
 
-  // 0. Pair Switcher Tabs
-  renderPairSwitcher(data);
+  // Header & Pair Pills
+  $('hdr-pair-label').textContent = `BY ZS-X · ${tel?.symbol || pairId}`;
+  $('pill-xau').classList.toggle('active', pairId === 'XAUUSD');
+  $('pill-btc').classList.toggle('active', pairId === 'BTCUSD');
 
-  // 1. Connection Pill
-  const pill = $('ea-conn-pill');
-  pill.className = `conn-pill ${eaOnline ? 'online' : 'offline'}`;
-  $('ea-conn-text').textContent = eaOnline
-    ? `${pairId} ONLINE (${eaLastSeenSec}s)`
-    : (tel ? `${pairId} OFFLINE (${eaLastSeenSec}s)` : `MENUNGGU ${pairId}...`);
-
-  // 2. Telemetry
-  $('tel-symbol').textContent = tel?.symbol || pairMeta?.defaultSymbol || (pairId === 'BTCUSD' ? 'BTCUSDm' : 'XAUUSDm');
-  const scaleEl = $('tel-scale');
-  if (scaleEl) scaleEl.textContent = `1p=${pipScale.toFixed(2)}`;
-  $('tel-price').textContent = tel?.bid ? `${fmtNum(tel.bid, 2)} / ${fmtNum(tel.ask, 2)}` : '--';
-  $('tel-spread').textContent = tel ? `SPREAD ${fmtNum(tel.spreadPoints, 1)} pts` : 'SPREAD -- pts';
-
-  const closeAllBtn = $('btn-open-close-all');
-  if (closeAllBtn) closeAllBtn.textContent = `CLOSE ALL ${pairId} & KUNCI (DARURAT)`;
-
-  $('tel-balance').textContent = tel ? `${fmtNum(tel.balance, 2)} ${currency}` : '--';
-  $('tel-equity').textContent = tel ? `Eq: ${fmtNum(tel.equity, 2)} ${currency}` : 'Eq: --';
-
-  const fltEl = $('tel-floating');
-  if (tel) {
-    const sign = tel.floatingPL > 0 ? '+' : '';
-    fltEl.textContent = `${sign}${fmtNum(tel.floatingPL, 2)} ${currency}`;
-    fltEl.className = `metric-value ${tel.floatingPL > 0 ? 'positive' : tel.floatingPL < 0 ? 'negative' : ''}`;
-    $('tel-dd').textContent = `DD: ${fmtNum(tel.drawdownPct, 2)}%`;
+  // Status Badge
+  const stBtn = $('status-toggle-btn');
+  const guardOn = Boolean(tel?.equityGuardTriggered || tel?.state === 'EQUITY_GUARD');
+  stBtn.className = 'status-badge';
+  if (guardOn) { stBtn.textContent = 'LOCKED'; stBtn.classList.add('locked'); }
+  else if (!cfg.power) {
+    stBtn.textContent = cfg.stopMode === 'HARD_LOCK' ? 'LOCKED' : 'SAFE STOP';
+    stBtn.classList.add(cfg.stopMode === 'HARD_LOCK' ? 'locked' : 'paused');
+  } else if (!eaOnline) {
+    stBtn.textContent = 'WAITING';
+    stBtn.classList.add('offline');
   } else {
-    fltEl.textContent = '--';
-    fltEl.className = 'metric-value';
-    $('tel-dd').textContent = 'DD: 0.00%';
+    stBtn.textContent = 'RUNNING';
+    stBtn.classList.add('running');
   }
 
-  const totalOpen = tel ? (tel.openBuyCount + tel.openSellCount) : 0;
-  $('tel-positions').textContent = `${totalOpen} POS`;
-  $('tel-lots').textContent = tel
-    ? `B:${tel.openBuyCount} (${fmtNum(tel.openBuyLots, 2)}) • S:${tel.openSellCount} • P:${tel.pendingCount}`
-    : 'B: 0 • S: 0 • P: 0';
+  // Guard alert
+  $('guard-alert').classList.toggle('hidden', !guardOn);
+  if (guardOn) $('guard-alert-reason').textContent = tel?.stateReason || 'Batas Max DD tercapai.';
 
-  const today = tel ? tel.todayProfit : 0;
-  const todayEl = $('tel-today');
-  todayEl.textContent = `${today >= 0 ? '+' : ''}${fmtNum(today, 2)} ${currency}`;
-  todayEl.className = `metric-value ${today >= 0 ? 'positive' : 'negative'}`;
+  // Today P/L & Equity Curve
+  const todayPL = tel ? Number(tel.todayProfit || 0) : 0;
+  const bal = tel ? Number(tel.balance || 0) : 0;
+  const startBal = tel && tel.startBalance > 0 ? Number(tel.startBalance) : (bal || 1);
+  const todayPct = startBal > 0 ? (todayPL / startBal) * 100 : 0;
+  const plEl = $('val-today-pl');
+  const pctEl = $('val-today-pct');
+  plEl.textContent = fmtSigned(todayPL, 2);
+  plEl.className = `big-num ${todayPL > 0 ? 'pos' : (todayPL < 0 ? 'neg' : 'neutral')}`;
+  pctEl.textContent = `${todayPct > 0 ? '+' : ''}${todayPct.toFixed(2)}%`;
+  pctEl.className = `sub-num ${todayPct > 0 ? 'pos' : (todayPct < 0 ? 'neg' : 'neutral')}`;
+  renderEquityCurve(equityCurve);
 
-  const targetVal = cfg.dailyTarget.targetUSC || 1000;
-  $('tel-target-sub').textContent = cfg.dailyTarget.enabled
-    ? `Target: ${fmtNum(targetVal, 0)} ${currency}`
-    : 'Target Harian: OFF';
+  // Balance / Equity / Floating
+  $('val-balance').textContent = tel ? fmt(tel.balance, 2) : '--';
+  $('val-equity').textContent = tel ? fmt(tel.equity, 2) : '--';
+  const flt = tel ? Number(tel.floatingPL || 0) : 0;
+  const fltEl = $('val-floating');
+  fltEl.textContent = fmtSigned(flt, 2);
+  fltEl.className = `med-num ${flt > 0 ? 'pos' : (flt < 0 ? 'neg' : 'neutral')}`;
 
-  const pct = cfg.dailyTarget.enabled && targetVal > 0
-    ? Math.max(0, Math.min(100, (today / targetVal) * 100))
-    : 0;
-  $('tel-target-pct').textContent = cfg.dailyTarget.enabled ? `${Math.round(pct)}%` : 'OFF';
-  $('tel-target-bar').style.width = `${pct}%`;
+  // Risk Guard
+  const dd = tel ? Number(tel.drawdownPct || 0) : 0;
+  const maxDD = Number(cfg.equityGuard?.maxDDPct || 25);
+  const egOn = Boolean(cfg.equityGuard?.enabled);
+  $('val-dd-text').textContent = `${dd.toFixed(1)}% / ${egOn ? `${maxDD}%` : 'OFF'}`;
+  renderDdBars(dd, maxDD, egOn);
+  const lotLabel = activeMod === 'MOD_STOP_BREAKOUT'
+    ? `Fixed · ${fmt(cfg.params.MOD_STOP_BREAKOUT.lotSize, 2)} lot`
+    : `Split · ${fmt(cfg.params.MOD_GILINGAN_RECOVERY.baseLot, 2)} lot`;
+  $('val-risk-trade').textContent = lotLabel;
 
-  // 3. Alert: Equity Guard
-  const guardTriggered = Boolean(tel?.equityGuardTriggered || tel?.state === 'EQUITY_GUARD');
-  $('guard-alert').classList.toggle('hidden', !guardTriggered);
-  if (guardTriggered) {
-    $('guard-alert-reason').textContent = tel?.stateReason || 'Batas drawdown tercapai. EA terkunci.';
+  // All-Time Gain
+  const allPL = tel ? Number(tel.allTimeProfit || 0) : 0;
+  const allPct = startBal > 0 ? (allPL / startBal) * 100 : 0;
+  const allTrades = tel ? Number(tel.allTimeTrades || 0) : 0;
+  const allWins = tel ? Number(tel.allTimeWins || 0) : 0;
+  const allWR = allTrades > 0 ? Math.round((allWins / allTrades) * 100) : 0;
+  const allEl = $('val-all-pl');
+  const allPctEl = $('val-all-pct');
+  allEl.textContent = fmtSigned(allPL, 2);
+  allEl.className = `big-num ${allPL > 0 ? 'pos' : (allPL < 0 ? 'neg' : 'neutral')}`;
+  allPctEl.textContent = `${allPct > 0 ? '+' : ''}${allPct.toFixed(2)}% from start balance`;
+  allPctEl.className = `sub-num ${allPct > 0 ? 'pos' : (allPct < 0 ? 'neg' : 'neutral')}`;
+  $('val-all-meta').textContent = `Since ${tel?.startDate || '--'} · ${allTrades} trades · win ${allWR}%`;
+
+  // Session 24H
+  renderSessionBars(cfg.schedule);
+
+  // Order Engine
+  const isStopMod = activeMod === 'MOD_STOP_BREAKOUT';
+  $('engine-title').textContent = isStopMod ? 'ORDER ENGINE · BUY/SELL STOP' : 'ORDER ENGINE · GILINGAN SPLIT';
+  $('pending-grid').classList.toggle('hidden', !isStopMod);
+  if (isStopMod) {
+    const bs = Number(tel?.buyStopPrice || 0);
+    const ss = Number(tel?.sellStopPrice || 0);
+    const bsEl = $('val-buy-stop');
+    const ssEl = $('val-sell-stop');
+    bsEl.textContent = bs > 0 ? fmt(bs, 2) : '-';
+    bsEl.className = `pending-price ${bs > 0 ? 'armed' : ''}`;
+    ssEl.textContent = ss > 0 ? fmt(ss, 2) : '-';
+    ssEl.className = `pending-price ${ss > 0 ? 'armed' : ''}`;
   }
 
-  // 4. Active Algorithm Card (Mode Awal Murni: ZS-X GILINGAN RECOVERY)
-  $('active-mod-name').textContent = 'ZS-X GILINGAN RECOVERY';
-  $('active-mod-summary').textContent = summarizeActiveParams(cfg);
-
-  // 5. System Core Card
-  const coreCard = $('core-card');
-  const toggleBtn = $('power-toggle');
-  toggleBtn.classList.toggle('on', cfg.power);
-  toggleBtn.setAttribute('aria-checked', String(cfg.power));
-
-  coreCard.classList.remove('online', 'safe-mode', 'locked-mode');
-  if (guardTriggered || (!cfg.power && cfg.stopMode === 'HARD_LOCK')) {
-    coreCard.classList.add('locked-mode');
-  } else if (!cfg.power || tel?.state === 'TARGET_HIT' || tel?.state === 'SCHEDULE_PAUSE' || tel?.state === 'SAFE_STOP') {
-    coreCard.classList.add('safe-mode');
+  const posWrap = $('active-pos-list');
+  const posArr = Array.isArray(tel?.activePositions) ? tel.activePositions : [];
+  if (posArr.length === 0) {
+    posWrap.innerHTML = `<div class="pos-strip empty"><span>NO ACTIVE POSITION</span><span>0.00</span></div>`;
   } else {
-    coreCard.classList.add('online');
+    posWrap.innerHTML = posArr.map((p) => {
+      const arrow = p.side === 'BUY' ? '▲' : '▼';
+      const pCls = p.profit > 0 ? 'pos' : (p.profit < 0 ? 'neg' : 'neutral');
+      return `<div class="pos-strip"><span>${arrow} ${p.side} ${fmt(p.lot, 2)} @ ${fmt(p.price, 2)}</span><span class="${pCls}">${fmtSigned(p.profit, 2)}</span></div>`;
+    }).join('');
   }
 
-  if (guardTriggered) {
-    $('core-status-title').textContent = 'LOCKED (GUARD)';
-    $('core-status-sub').textContent = tel?.stateReason || 'Equity Guard aktif';
-  } else if (!cfg.power) {
-    $('core-status-title').textContent = cfg.stopMode === 'HARD_LOCK' ? 'KUNCI PENUH' : 'MODE AMAN';
-    $('core-status-sub').textContent = cfg.stopMode === 'HARD_LOCK'
-      ? 'Semua pending dihapus • Eksekusi dikunci instan'
-      : (totalOpen > 0 ? `Mengawal ${totalOpen} posisi tersisa hingga TP` : 'Standby • 0 posisi terbuka');
-  } else if (tel?.state === 'TARGET_HIT') {
-    $('core-status-title').textContent = 'TARGET TERCAPAI';
-    $('core-status-sub').textContent = tel.stateReason || 'Auto Mode Aman hingga besok';
-  } else if (tel?.state === 'SCHEDULE_PAUSE') {
-    $('core-status-title').textContent = 'JADWAL PAUSE';
-    $('core-status-sub').textContent = tel.stateReason || 'Di luar jam aktif';
-  } else {
-    $('core-status-title').textContent = 'ONLINE';
-    $('core-status-sub').textContent = tel?.stateReason || 'Siap menerima sinyal & mengelola order';
-  }
+  // Performance Today
+  const tTrades = tel ? Number(tel.todayTrades || 0) : 0;
+  const tWins = tel ? Number(tel.todayWins || 0) : 0;
+  const tWR = tTrades > 0 ? Math.round((tWins / tTrades) * 100) : 0;
+  $('val-today-trades').textContent = String(tTrades);
+  $('val-today-wr').textContent = `${tWR}%`;
+  const cd = tel ? Number(tel.cooldownLeftSec || 0) : 0;
+  const cdEl = $('val-cooldown');
+  cdEl.textContent = cd > 0 ? `${cd}s` : 'READY';
+  cdEl.className = `med-num ${cd > 0 ? 'coral' : 'mint'}`;
 
-  $('btn-mode-safe').classList.toggle('selected', cfg.stopMode === 'SAFE');
-  $('btn-mode-lock').classList.toggle('selected', cfg.stopMode === 'HARD_LOCK');
-
-  // 6. Automation Summaries
-  $('sched-summary').textContent = cfg.schedule.enabled
-    ? `AKTIF • ${cfg.schedule.startTime} – ${cfg.schedule.endTime} (UTC+${cfg.schedule.utcOffsetHours})`
-    : 'NONAKTIF (24 JAM)';
-
-  $('target-summary').textContent = cfg.dailyTarget.enabled
-    ? `AKTIF • ${fmtNum(cfg.dailyTarget.targetUSC, 0)} ${currency} / HARI`
-    : 'NONAKTIF';
-
-  $('guard-summary').textContent = cfg.equityGuard.enabled
-    ? `AKTIF • MAX ${cfg.equityGuard.maxDDPct}% (${cfg.equityGuard.action === 'CLOSE_AND_LOCK' ? 'CLOSE & LOCK' : 'LOCK SAJA'})`
-    : 'NONAKTIF (TIDAK DISARANKAN)';
-
-  // 7. Activity Log
-  const logEl = $('activity-log');
-  logEl.innerHTML = '';
-  for (const item of (activityLog || []).slice(0, 15)) {
-    const row = document.createElement('div');
-    row.className = `log-item ${item.level || 'info'}`;
-    row.innerHTML = `<span class="log-time">${fmtTimeWIB(item.time)}</span><span class="log-msg"></span>`;
-    row.querySelector('.log-msg').textContent = item.message;
-    logEl.appendChild(row);
-  }
+  // Connection footer
+  const conn = $('conn-status');
+  conn.className = `conn-text ${eaOnline ? 'online' : ''}`;
+  conn.innerHTML = `<span class="conn-dot"></span>${eaOnline ? `MT5 LIVE (${eaLastSeenSec}s)` : (tel ? `OFFLINE (${eaLastSeenSec}s)` : 'WAITING MT5')}`;
 }
 
 /* ---------- MODALS ---------- */
-function openModal(title, htmlContent, bindEvents) {
+function openModal(title, html, bind) {
   $('modal-title').textContent = title;
-  $('modal-body').innerHTML = htmlContent;
+  $('modal-body').innerHTML = html;
   $('modal-overlay').classList.remove('hidden');
-  if (typeof bindEvents === 'function') bindEvents($('modal-body'));
+  if (typeof bind === 'function') bind($('modal-body'));
 }
+function closeModal() { $('modal-overlay').classList.add('hidden'); }
 
-function closeModal() {
-  $('modal-overlay').classList.add('hidden');
-}
-
-function openTuneModal() {
+function openSettingsModal(initialTab = 'engine') {
   if (!currentState) return;
   const pairId = currentState.pairId || activePairId;
-  const isBtc = pairId === 'BTCUSD';
-  const pipHint = isBtc ? 'Skala BTCUSD: 1 Pip = 1.00 USD' : 'Skala XAUUSD: 1 Pip = 0.10 USD';
   const cfg = currentState.config;
+  const sb = cfg.params.MOD_STOP_BREAKOUT;
   const gr = cfg.params.MOD_GILINGAN_RECOVERY;
 
-  openModal(`TUNE [${pairId}] • GILINGAN RECOVERY (SPLIT v5.20)`, `
-    <form id="tune-form" class="modal-body">
-      <div class="form-grid-2">
-        <div>
-          <label class="field-label">BASE LOT (LAYER 1 NORMAL)</label>
-          <input type="number" step="any" min="0.01" max="50" class="input-dark" name="baseLot" value="${gr.baseLot}" required />
-        </div>
-        <div>
-          <label class="field-label">TIMEFRAME RSI</label>
-          <select class="select-dark" name="timeframeMinutes">
-            ${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${gr.timeframeMinutes === tf ? 'selected' : ''}>${tf >= 60 ? 'H' + (tf / 60) : 'M' + tf}</option>`).join('')}
-          </select>
-        </div>
-        <div>
-          <label class="field-label">PERIODE RSI (DEFAULT 3)</label>
-          <input type="number" step="1" min="2" max="100" class="input-dark" name="rsiPeriod" value="${gr.rsiPeriod}" required />
-        </div>
-        <div>
-          <label class="field-label">LEVEL RSI BUY (&ge; 51)</label>
-          <input type="number" step="any" min="1" max="99" class="input-dark" name="rsiBuyLevel" value="${gr.rsiBuyLevel}" required />
-        </div>
-        <div>
-          <label class="field-label">LEVEL RSI SELL (&le; 49)</label>
-          <input type="number" step="any" min="1" max="99" class="input-dark" name="rsiSellLevel" value="${gr.rsiSellLevel}" required />
-        </div>
-        <div>
-          <label class="field-label">JARAK LAYER NORMAL (USD${isBtc ? ', BTC: 60' : ', XAU: 0.55'})</label>
-          <input type="number" step="any" min="0.05" max="10000" class="input-dark" name="layerStepUSD" value="${gr.layerStepUSD}" required />
-        </div>
-        <div>
-          <label class="field-label">JARAK LAYER RECOVERY (USD${isBtc ? ', BTC: 120' : ', XAU: 1.10'})</label>
-          <input type="number" step="any" min="0.05" max="10000" class="input-dark" name="recoveryLayerStepUSD" value="${gr.recoveryLayerStepUSD}" required />
-        </div>
-        <div>
-          <label class="field-label">MAX LAYER &amp; PEMBAGI RECOVERY</label>
-          <input type="number" step="1" min="1" max="30" class="input-dark" name="maxLayers" value="${gr.maxLayers}" required />
-        </div>
-        <div>
-          <label class="field-label">MAX LOT RECOVERY (RESET BILA LEWAT)</label>
-          <input type="number" step="any" min="0.01" max="100" class="input-dark" name="maxLot" value="${gr.maxLot}" required />
-        </div>
-        <div>
-          <label class="field-label">CUT LOSS JARAK STLH MAX LAYER (USD, 0=OFF)</label>
-          <input type="number" step="any" min="0" max="10000" class="input-dark" name="cutLossStepUSD" value="${gr.cutLossStepUSD}" required />
-        </div>
-        <div>
-          <label class="field-label">TRIGGER RECOVERY -&gt; MUNCUL TP/SL+ (PIPS)</label>
-          <input type="number" step="any" min="1" max="10000" class="input-dark" name="recoveryTriggerPips" value="${gr.recoveryTriggerPips}" required />
-        </div>
-        <div>
-          <label class="field-label">TARGET TP BERSIH STLH REC (PIPS, 0=TRAIL)</label>
-          <input type="number" step="any" min="0" max="10000" class="input-dark" name="tpPips" value="${gr.tpPips}" required />
-        </div>
-        <div>
-          <label class="field-label">KUNCI SL+ MINIMAL DI ATAS REC (PIPS)</label>
-          <input type="number" step="any" min="0.5" max="10000" class="input-dark" name="slPlusLockPips" value="${gr.slPlusLockPips}" required />
-        </div>
-        <div>
-          <label class="field-label">TRAILING SL+ IKUT HARGA (PIPS, 0=OFF)</label>
-          <input type="number" step="any" min="0" max="10000" class="input-dark" name="slPlusTrailPips" value="${gr.slPlusTrailPips}" required />
-        </div>
-        <div>
-          <label class="field-label">JEDA SETELAH PROFIT (DTK)</label>
-          <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${gr.cooldownSec}" required />
-        </div>
-        <div>
-          <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
-          <input type="number" step="1" min="0" max="50000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
-        </div>
+  const renderTab = (tab) => {
+    const tabsHtml = `
+      <div class="modal-tabs">
+        <button type="button" class="m-tab ${tab === 'engine' ? 'active' : ''}" data-t="engine">STOP ENGINE</button>
+        <button type="button" class="m-tab ${tab === 'giling' ? 'active' : ''}" data-t="giling">RECOVERY</button>
+        <button type="button" class="m-tab ${tab === 'guard' ? 'active' : ''}" data-t="guard">RISK/JAM</button>
       </div>
-      <p class="helper-note">
-        <strong>[${pairId} • ${pipHint} • Recovery Split Layer v5.20]</strong><br/>
-        Normal: <strong>${gr.maxLayers} &times; ${gr.baseLot} lot</strong> (jarak ${gr.layerStepUSD} USD) &rarr; Cut Loss: total <strong>${(gr.baseLot * gr.maxLayers).toFixed(2)} lot</strong> dibagi rata ${gr.maxLayers} layer (<strong>${(gr.baseLot).toFixed(2)}/layer</strong>, jarak lebih lebar <strong>${gr.recoveryLayerStepUSD} USD</strong>). Reset ke ${gr.baseLot} bila lewat Max Lot (${gr.maxLot}).
-      </p>
-      <div class="modal-actions">
-        <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
-        <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TUNE</button>
-      </div>
-    </form>
-  `, (body) => {
-    body.querySelector('#m-cancel').onclick = closeModal;
-    body.querySelector('#tune-form').onsubmit = async (ev) => {
-      ev.preventDefault();
-      const f = new FormData(ev.target);
-      await patchConfig({
-        maxSpreadPoints: Number(f.get('maxSpreadPoints')),
-        params: {
-          MOD_GILINGAN_RECOVERY: {
-            baseLot: Number(f.get('baseLot')),
-            timeframeMinutes: Number(f.get('timeframeMinutes')),
-            rsiPeriod: Number(f.get('rsiPeriod')),
-            rsiBuyLevel: Number(f.get('rsiBuyLevel')),
-            rsiSellLevel: Number(f.get('rsiSellLevel')),
-            layerStepUSD: Number(f.get('layerStepUSD')),
-            recoveryLayerStepUSD: Number(f.get('recoveryLayerStepUSD')),
-            maxLayers: Number(f.get('maxLayers')),
-            maxLot: Number(f.get('maxLot')),
-            cutLossStepUSD: Number(f.get('cutLossStepUSD')),
-            recoveryTriggerPips: Number(f.get('recoveryTriggerPips')),
-            tpPips: Number(f.get('tpPips')),
-            slPlusLockPips: Number(f.get('slPlusLockPips')),
-            slPlusTrailPips: Number(f.get('slPlusTrailPips')),
-            cooldownSec: Number(f.get('cooldownSec'))
-          }
-        }
-      }, `[${pairId}] Parameter ZS-X GILINGAN RECOVERY diperbarui!`);
-      closeModal();
-    };
-  });
-}
+    `;
 
-function openScheduleModal() {
-  if (!currentState) return;
-  const pairId = currentState.pairId || activePairId;
-  const s = currentState.config.schedule;
-  openModal(`JADWAL ON / OFF [${pairId}]`, `
-    <form id="sched-form" class="modal-body">
-      <label class="toggle-row">
-        <span>Aktifkan Filter Jam Trading (${pairId})</span>
-        <input type="checkbox" name="enabled" ${s.enabled ? 'checked' : ''} />
-      </label>
-      <div class="form-grid-2">
-        <div>
-          <label class="field-label">JAM MULAI</label>
-          <input type="time" class="input-dark" name="startTime" value="${s.startTime}" required />
-        </div>
-        <div>
-          <label class="field-label">JAM SELESAI</label>
-          <input type="time" class="input-dark" name="endTime" value="${s.endTime}" required />
-        </div>
-      </div>
-      <div>
-        <label class="field-label">ZONA WAKTU (UTC OFFSET)</label>
-        <select class="select-dark" name="utcOffsetHours">
-          <option value="7" ${s.utcOffsetHours === 7 ? 'selected' : ''}>WIB (UTC+7)</option>
-          <option value="8" ${s.utcOffsetHours === 8 ? 'selected' : ''}>WITA (UTC+8)</option>
-          <option value="9" ${s.utcOffsetHours === 9 ? 'selected' : ''}>WIT (UTC+9)</option>
-          <option value="0" ${s.utcOffsetHours === 0 ? 'selected' : ''}>UTC+0</option>
-        </select>
-      </div>
-      <p class="helper-note">Di luar jam aktif, EA <strong>${pairId}</strong> otomatis masuk <strong>Mode Aman (Kawal TP)</strong>: menghapus pending baru dan mengawal posisi tersisa hingga tutup.</p>
-      <div class="modal-actions">
-        <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
-        <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN JADWAL</button>
-      </div>
-    </form>
-  `, (body) => {
-    body.querySelector('#m-cancel').onclick = closeModal;
-    body.querySelector('#sched-form').onsubmit = async (e) => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      await patchConfig({
-        schedule: {
-          enabled: Boolean(f.get('enabled')),
-          startTime: String(f.get('startTime')),
-          endTime: String(f.get('endTime')),
-          utcOffsetHours: Number(f.get('utcOffsetHours'))
-        }
-      }, `[${pairId}] Jadwal ON/OFF disimpan!`);
-      closeModal();
-    };
-  });
-}
+    let bodyHtml = '';
+    if (tab === 'engine') {
+      bodyHtml = `
+        <form id="f-engine" class="modal-body" style="padding:0">
+          <label class="toggle-row">
+            <span>Gunakan Engine BUY/SELL STOP sebagai Utama</span>
+            <input type="checkbox" name="useStop" ${cfg.targetModule === 'MOD_STOP_BREAKOUT' ? 'checked' : ''} />
+          </label>
+          <div class="form-grid-2">
+            <div><label class="field-label">FIXED LOT</label><input type="number" step="any" min="0.01" class="input-hud" name="lotSize" value="${sb.lotSize}" required /></div>
+            <div><label class="field-label">OFFSET (PIPS)</label><input type="number" step="any" min="1" class="input-hud" name="entryOffsetPips" value="${sb.entryOffsetPips}" required /></div>
+            <div><label class="field-label">STOP LOSS (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="stopLossPips" value="${sb.stopLossPips}" required /></div>
+            <div><label class="field-label">TAKE PROFIT (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="takeProfitPips" value="${sb.takeProfitPips}" required /></div>
+            <div><label class="field-label">TRAIL START (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="trailStartPips" value="${sb.trailStartPips}" required /></div>
+            <div><label class="field-label">BE LOCK (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="beLockPips" value="${sb.beLockPips}" required /></div>
+            <div><label class="field-label">TRAIL STEP (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="trailStepPips" value="${sb.trailStepPips}" required /></div>
+            <div><label class="field-label">COOLDOWN (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="cooldownSec" value="${sb.cooldownSec}" required /></div>
+            <div><label class="field-label">MAX TRADE/HARI (0=∞)</label><input type="number" step="1" min="0" class="input-hud" name="maxTradesPerDay" value="${sb.maxTradesPerDay}" required /></div>
+            <div><label class="field-label">AUTO EXPIRE (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="maxPendingAgeSec" value="${sb.maxPendingAgeSec}" required /></div>
+          </div>
+          <label class="toggle-row"><span>OCO (Hapus Pending Lawan Otomatis)</span><input type="checkbox" name="ocoEnabled" ${sb.ocoEnabled ? 'checked' : ''} /></label>
+          <label class="toggle-row"><span>Smart Pending Trailing (Ikuti Harga)</span><input type="checkbox" name="followPrice" ${sb.followPrice ? 'checked' : ''} /></label>
+          <div class="modal-actions">
+            <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
+            <button type="submit" class="btn-hud primary">SIMPAN</button>
+          </div>
+        </form>
+      `;
+    } else if (tab === 'giling') {
+      bodyHtml = `
+        <form id="f-giling" class="modal-body" style="padding:0">
+          <label class="toggle-row">
+            <span>Gunakan GILINGAN RECOVERY sebagai Utama</span>
+            <input type="checkbox" name="useGil" ${cfg.targetModule === 'MOD_GILINGAN_RECOVERY' ? 'checked' : ''} />
+          </label>
+          <div class="form-grid-2">
+            <div><label class="field-label">BASE LOT</label><input type="number" step="any" min="0.01" class="input-hud" name="baseLot" value="${gr.baseLot}" required /></div>
+            <div><label class="field-label">TF RSI (MENIT)</label><select class="select-hud" name="timeframeMinutes">${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${gr.timeframeMinutes === tf ? 'selected' : ''}>M${tf}</option>`).join('')}</select></div>
+            <div><label class="field-label">RSI PERIOD</label><input type="number" step="1" min="2" class="input-hud" name="rsiPeriod" value="${gr.rsiPeriod}" required /></div>
+            <div><label class="field-label">MAX LAYER</label><input type="number" step="1" min="1" class="input-hud" name="maxLayers" value="${gr.maxLayers}" required /></div>
+            <div><label class="field-label">RSI BUY (&ge;)</label><input type="number" step="any" class="input-hud" name="rsiBuyLevel" value="${gr.rsiBuyLevel}" required /></div>
+            <div><label class="field-label">RSI SELL (&le;)</label><input type="number" step="any" class="input-hud" name="rsiSellLevel" value="${gr.rsiSellLevel}" required /></div>
+            <div><label class="field-label">STEP NORMAL (USD)</label><input type="number" step="any" class="input-hud" name="layerStepUSD" value="${gr.layerStepUSD}" required /></div>
+            <div><label class="field-label">STEP REC (USD)</label><input type="number" step="any" class="input-hud" name="recoveryLayerStepUSD" value="${gr.recoveryLayerStepUSD}" required /></div>
+            <div><label class="field-label">MAX LOT</label><input type="number" step="any" class="input-hud" name="maxLot" value="${gr.maxLot}" required /></div>
+            <div><label class="field-label">CUT LOSS (USD)</label><input type="number" step="any" class="input-hud" name="cutLossStepUSD" value="${gr.cutLossStepUSD}" required /></div>
+            <div><label class="field-label">TRIG REC (PIPS)</label><input type="number" step="any" class="input-hud" name="recoveryTriggerPips" value="${gr.recoveryTriggerPips}" required /></div>
+            <div><label class="field-label">TP BERSIH (PIPS)</label><input type="number" step="any" class="input-hud" name="tpPips" value="${gr.tpPips}" required /></div>
+            <div><label class="field-label">SL+ LOCK (PIPS)</label><input type="number" step="any" class="input-hud" name="slPlusLockPips" value="${gr.slPlusLockPips}" required /></div>
+            <div><label class="field-label">SL+ TRAIL (PIPS)</label><input type="number" step="any" class="input-hud" name="slPlusTrailPips" value="${gr.slPlusTrailPips}" required /></div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
+            <button type="submit" class="btn-hud primary">SIMPAN</button>
+          </div>
+        </form>
+      `;
+    } else {
+      bodyHtml = `
+        <form id="f-guard" class="modal-body" style="padding:0">
+          <div class="form-grid-2">
+            <div><label class="field-label">MAX SPREAD (PTS)</label><input type="number" step="1" min="0" class="input-hud" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required /></div>
+            <div><label class="field-label">TARGET HARIAN</label><input type="number" step="any" min="10" class="input-hud" name="targetUSC" value="${cfg.dailyTarget.targetUSC}" required /></div>
+            <div><label class="field-label">MAX DD GUARD (%)</label><input type="number" step="any" min="1" max="95" class="input-hud" name="maxDDPct" value="${cfg.equityGuard.maxDDPct}" required /></div>
+            <div><label class="field-label">AKSI GUARD</label><select class="select-hud" name="action"><option value="CLOSE_AND_LOCK" ${cfg.equityGuard.action === 'CLOSE_AND_LOCK' ? 'selected' : ''}>CLOSE &amp; LOCK</option><option value="HARD_LOCK_ONLY" ${cfg.equityGuard.action === 'HARD_LOCK_ONLY' ? 'selected' : ''}>LOCK ONLY</option></select></div>
+            <div><label class="field-label">JAM MULAI</label><input type="time" class="input-hud" name="startTime" value="${cfg.schedule.startTime}" required /></div>
+            <div><label class="field-label">JAM SELESAI</label><input type="time" class="input-hud" name="endTime" value="${cfg.schedule.endTime}" required /></div>
+          </div>
+          <label class="toggle-row"><span>Aktifkan Risk Guard (Max DD)</span><input type="checkbox" name="guardOn" ${cfg.equityGuard.enabled ? 'checked' : ''} /></label>
+          <label class="toggle-row"><span>Aktifkan Target Profit Harian</span><input type="checkbox" name="targetOn" ${cfg.dailyTarget.enabled ? 'checked' : ''} /></label>
+          <label class="toggle-row"><span>Aktifkan Filter Jadwal Session</span><input type="checkbox" name="schedOn" ${cfg.schedule.enabled ? 'checked' : ''} /></label>
+          <div class="modal-actions">
+            <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
+            <button type="submit" class="btn-hud primary">SIMPAN</button>
+          </div>
+        </form>
+      `;
+    }
 
-function openTargetModal() {
-  if (!currentState) return;
-  const pairId = currentState.pairId || activePairId;
-  const d = currentState.config.dailyTarget;
-  const currency = currentState.telemetry?.accountCurrency || 'USC';
-  openModal(`TARGET PROFIT HARIAN [${pairId}]`, `
-    <form id="target-form" class="modal-body">
-      <label class="toggle-row">
-        <span>Auto Close All ${pairId} saat Target Tercapai</span>
-        <input type="checkbox" name="enabled" ${d.enabled ? 'checked' : ''} />
-      </label>
-      <div>
-        <label class="field-label">TARGET PROFIT (${currency})</label>
-        <input type="number" step="any" min="10" class="input-dark" name="targetUSC" value="${d.targetUSC}" required />
-      </div>
-      <p class="helper-note">Begitu profit <strong>${pairId}</strong> hari ini menyentuh target, EA <strong>otomatis menutup SEMUA layer/posisi ${pairId}</strong> (pair lain tidak ikut terganggu), lalu berhenti hingga besok.</p>
-      <div class="modal-actions">
-        <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
-        <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN TARGET</button>
-      </div>
-    </form>
-  `, (body) => {
-    body.querySelector('#m-cancel').onclick = closeModal;
-    body.querySelector('#target-form').onsubmit = async (e) => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      await patchConfig({
-        dailyTarget: {
-          enabled: Boolean(f.get('enabled')),
-          targetUSC: Number(f.get('targetUSC'))
-        }
-      }, `[${pairId}] Target profit harian disimpan!`);
-      closeModal();
-    };
-  });
-}
+    openModal(`SETTINGS · ${pairId}`, tabsHtml + bodyHtml, (body) => {
+      body.querySelectorAll('.m-tab').forEach((btn) => {
+        btn.onclick = () => renderTab(btn.dataset.t);
+      });
+      body.querySelector('#m-cancel').onclick = closeModal;
 
-function openGuardModal() {
-  if (!currentState) return;
-  const pairId = currentState.pairId || activePairId;
-  const eq = currentState.config.equityGuard;
-  openModal(`EQUITY GUARD [${pairId}]`, `
-    <form id="guard-form" class="modal-body">
-      <label class="toggle-row">
-        <span>Aktifkan Equity Guard (${pairId})</span>
-        <input type="checkbox" name="enabled" ${eq.enabled ? 'checked' : ''} />
-      </label>
-      <div>
-        <label class="field-label">BATAS MAX DRAWDOWN (%)</label>
-        <input type="number" step="any" min="1" max="95" class="input-dark" name="maxDDPct" value="${eq.maxDDPct}" required />
-      </div>
-      <div>
-        <label class="field-label">AKSI SAAT DRAWDOWN TERCAPAI</label>
-        <select class="select-dark" name="action">
-          <option value="CLOSE_AND_LOCK" ${eq.action === 'CLOSE_AND_LOCK' ? 'selected' : ''}>Tutup Semua Posisi ${pairId} &amp; Kunci (Paling Aman)</option>
-          <option value="HARD_LOCK_ONLY" ${eq.action === 'HARD_LOCK_ONLY' ? 'selected' : ''}>Hapus Pending &amp; Kunci ${pairId} (Tanpa Close)</option>
-        </select>
-      </div>
-      <p class="helper-note">Proteksi drawdown dihitung terpisah per pair. Jika floating <strong>${pairId}</strong> melewati batas Max DD, hanya posisi <strong>${pairId}</strong> yang dikunci/ditutup.</p>
-      <div class="modal-actions">
-        <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
-        <button type="submit" class="btn-primary-glow" style="margin-top:0;flex:1.4">SIMPAN PROTEKSI</button>
-      </div>
-    </form>
-  `, (body) => {
-    body.querySelector('#m-cancel').onclick = closeModal;
-    body.querySelector('#guard-form').onsubmit = async (e) => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      await patchConfig({
-        equityGuard: {
-          enabled: Boolean(f.get('enabled')),
-          maxDDPct: Number(f.get('maxDDPct')),
-          action: String(f.get('action'))
-        }
-      }, `[${pairId}] Pengaturan Equity Guard disimpan!`);
-      closeModal();
-    };
-  });
+      const fe = body.querySelector('#f-engine');
+      if (fe) {
+        fe.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const f = new FormData(fe);
+          const patch = {
+            params: {
+              MOD_STOP_BREAKOUT: {
+                lotSize: Number(f.get('lotSize')),
+                entryOffsetPips: Number(f.get('entryOffsetPips')),
+                stopLossPips: Number(f.get('stopLossPips')),
+                takeProfitPips: Number(f.get('takeProfitPips')),
+                trailStartPips: Number(f.get('trailStartPips')),
+                beLockPips: Number(f.get('beLockPips')),
+                trailStepPips: Number(f.get('trailStepPips')),
+                cooldownSec: Number(f.get('cooldownSec')),
+                maxTradesPerDay: Number(f.get('maxTradesPerDay')),
+                maxPendingAgeSec: Number(f.get('maxPendingAgeSec')),
+                ocoEnabled: Boolean(f.get('ocoEnabled')),
+                followPrice: Boolean(f.get('followPrice'))
+              }
+            }
+          };
+          if (f.get('useStop')) patch.targetModule = 'MOD_STOP_BREAKOUT';
+          await patchConfig(patch, `[${pairId}] Order Engine disimpan!`);
+          closeModal();
+        };
+      }
+
+      const fg = body.querySelector('#f-giling');
+      if (fg) {
+        fg.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const f = new FormData(fg);
+          const patch = {
+            params: {
+              MOD_GILINGAN_RECOVERY: {
+                baseLot: Number(f.get('baseLot')),
+                timeframeMinutes: Number(f.get('timeframeMinutes')),
+                rsiPeriod: Number(f.get('rsiPeriod')),
+                maxLayers: Number(f.get('maxLayers')),
+                rsiBuyLevel: Number(f.get('rsiBuyLevel')),
+                rsiSellLevel: Number(f.get('rsiSellLevel')),
+                layerStepUSD: Number(f.get('layerStepUSD')),
+                recoveryLayerStepUSD: Number(f.get('recoveryLayerStepUSD')),
+                maxLot: Number(f.get('maxLot')),
+                cutLossStepUSD: Number(f.get('cutLossStepUSD')),
+                recoveryTriggerPips: Number(f.get('recoveryTriggerPips')),
+                tpPips: Number(f.get('tpPips')),
+                slPlusLockPips: Number(f.get('slPlusLockPips')),
+                slPlusTrailPips: Number(f.get('slPlusTrailPips')),
+                cooldownSec: gr.cooldownSec
+              }
+            }
+          };
+          if (f.get('useGil')) patch.targetModule = 'MOD_GILINGAN_RECOVERY';
+          await patchConfig(patch, `[${pairId}] Gilingan Recovery disimpan!`);
+          closeModal();
+        };
+      }
+
+      const fgd = body.querySelector('#f-guard');
+      if (fgd) {
+        fgd.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const f = new FormData(fgd);
+          await patchConfig({
+            maxSpreadPoints: Number(f.get('maxSpreadPoints')),
+            dailyTarget: { enabled: Boolean(f.get('targetOn')), targetUSC: Number(f.get('targetUSC')) },
+            equityGuard: { enabled: Boolean(f.get('guardOn')), maxDDPct: Number(f.get('maxDDPct')), action: String(f.get('action')) },
+            schedule: { enabled: Boolean(f.get('schedOn')), startTime: String(f.get('startTime')), endTime: String(f.get('endTime')), utcOffsetHours: cfg.schedule.utcOffsetHours }
+          }, `[${pairId}] Risk & Jadwal disimpan!`);
+          closeModal();
+        };
+      }
+    });
+  };
+
+  renderTab(initialTab);
 }
 
 function openConnectModal() {
   const info = currentState?.connectionInfo || { serverUrl: window.location.origin, maskedApiKey: '****' };
-  openModal('KONEKSI MT5 MASTER EA (MULTI-PAIR)', `
-    <div class="modal-body">
-      <div>
-        <label class="field-label">URL UNTUK INPUT EA (InpServerUrl)</label>
-        <div class="code-block">${info.serverUrl}</div>
-      </div>
-      <div>
-        <label class="field-label">API KEY (InpApiKey — dari file .env)</label>
-        <div class="code-block">${info.maskedApiKey}</div>
-      </div>
-      <div class="helper-note">
-        <strong>Checklist Multi-Pair di MT5 (XAUUSD &amp; BTCUSD):</strong><br/>
-        1. Buka <code>Tools &rarr; Options &rarr; Expert Advisors</code>.<br/>
-        2. Centang <strong>Allow Algorithmic Trading</strong> &amp; <strong>Allow WebRequest for listed URL</strong>.<br/>
-        3. Tambahkan URL <code>${info.serverUrl}</code> ke daftar.<br/>
-        4. Pasang <code>ZSX_MasterEA.ex5</code> (v5.20 Recovery Split Layer) di chart <strong>XAUUSDm/c</strong> dan/atau <strong>BTCUSDm/c</strong> memakai URL &amp; API Key yang sama!
-      </div>
-      <button type="button" class="btn-cancel" id="m-cancel">TUTUP</button>
-    </div>
-  `, (body) => {
-    body.querySelector('#m-cancel').onclick = closeModal;
-  });
+  openModal('MT5 SYNC CONFIG', `
+    <div><label class="field-label">InpServerUrl</label><div class="code-block">${info.serverUrl}</div></div>
+    <div><label class="field-label">InpApiKey</label><div class="code-block">${info.maskedApiKey}</div></div>
+    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v6.00</strong>.</p>
+    <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
+  `, (b) => { b.querySelector('#m-cancel').onclick = closeModal; });
 }
 
 function openCloseAllModal() {
   const pairId = currentState?.pairId || activePairId;
-  const tel = currentState?.telemetry;
-  const openPos = tel ? (tel.openBuyCount + tel.openSellCount) : 0;
-  openModal(`KONFIRMASI DARURAT • CLOSE ALL ${pairId}`, `
-    <div class="modal-body">
-      <p class="helper-note" style="border:1px solid rgba(239,68,68,0.45);color:#fecaca;">
-        Perintah ini akan <strong>menghapus semua pending order</strong>, <strong>menutup ${openPos} posisi aktif ${pairId}</strong> pada MT5 di harga market saat ini, dan mengunci System Core <strong>${pairId}</strong> ke <strong>KUNCI PENUH</strong> (pair lain tidak ikut ditutup).
-      </p>
-      <div class="modal-actions">
-        <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
-        <button type="button" class="btn-danger-solid" id="m-confirm-close">YA, CLOSE ALL ${pairId}</button>
-      </div>
+  openModal(`CLOSE ALL · ${pairId}`, `
+    <p class="helper-note" style="border-color:rgba(255,127,107,0.5);color:#ffd5cf;">
+      Hapus semua pending order (Buy Stop / Sell Stop), tutup semua posisi aktif <strong>${pairId}</strong>, dan kunci EA ke status LOCKED.
+    </p>
+    <div class="modal-actions">
+      <button type="button" class="btn-hud" id="m-cancel">BATAL</button>
+      <button type="button" class="btn-hud danger" id="m-confirm">CLOSE ALL ${pairId}</button>
     </div>
-  `, (body) => {
-    body.querySelector('#m-cancel').onclick = closeModal;
-    body.querySelector('#m-confirm-close').onclick = async () => {
-      await sendCommand('CLOSE_ALL');
-      closeModal();
-    };
+  `, (b) => {
+    b.querySelector('#m-cancel').onclick = closeModal;
+    b.querySelector('#m-confirm').onclick = async () => { await sendCommand('CLOSE_ALL'); closeModal(); };
   });
 }
 
-/* ---------- EVENT BINDINGS ---------- */
+/* ---------- EVENTS ---------- */
 $('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const pw = $('login-password').value;
   $('login-error').classList.add('hidden');
-  $('login-btn').disabled = true;
   try {
-    await apiFetch('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ password: pw })
-    });
+    await apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify({ password: $('login-password').value }) });
     $('login-password').value = '';
     showAppView();
   } catch (err) {
     $('login-error').textContent = err.message;
     $('login-error').classList.remove('hidden');
-  } finally {
-    $('login-btn').disabled = false;
   }
 });
 
+$('pill-xau').addEventListener('click', () => switchPair('XAUUSD'));
+$('pill-btc').addEventListener('click', () => switchPair('BTCUSD'));
+$('status-toggle-btn').addEventListener('click', () => {
+  if (!currentState) return;
+  const next = !currentState.config.power;
+  patchConfig({ power: next }, next ? 'EA RUNNING' : 'EA SAFE STOP');
+});
+$('btn-open-settings').addEventListener('click', () => openSettingsModal('engine'));
+$('btn-open-close-all').addEventListener('click', openCloseAllModal);
+$('btn-open-connect').addEventListener('click', openConnectModal);
+$('btn-reset-guard').addEventListener('click', () => sendCommand('RESET_GUARD'));
 $('btn-logout').addEventListener('click', async () => {
   await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
   showLoginView();
 });
-
-$('power-toggle').addEventListener('click', () => {
-  if (!currentState) return;
-  const nextPower = !currentState.config.power;
-  patchConfig(
-    { power: nextPower },
-    nextPower
-      ? 'System Core diaktifkan (ONLINE).'
-      : `System Core dimatikan (${currentState.config.stopMode === 'HARD_LOCK' ? 'Kunci Penuh' : 'Mode Aman'}).`
-  );
-});
-
-$('btn-mode-safe').addEventListener('click', () => {
-  patchConfig({ stopMode: 'SAFE' }, 'Perilaku OFF diatur ke Mode Aman (Kawal TP).');
-});
-
-$('btn-mode-lock').addEventListener('click', () => {
-  patchConfig({ stopMode: 'HARD_LOCK' }, 'Perilaku OFF diatur ke Kunci Penuh (Instan).');
-});
-
-$('btn-open-tune').addEventListener('click', openTuneModal);
-$('btn-open-schedule').addEventListener('click', openScheduleModal);
-$('btn-open-target').addEventListener('click', openTargetModal);
-$('btn-open-guard').addEventListener('click', openGuardModal);
-$('btn-open-connect').addEventListener('click', openConnectModal);
-$('btn-open-close-all').addEventListener('click', openCloseAllModal);
-$('btn-reset-guard').addEventListener('click', () => sendCommand('RESET_GUARD'));
-
 $('modal-close-btn').addEventListener('click', closeModal);
-$('modal-overlay').addEventListener('click', (e) => {
-  if (e.target === $('modal-overlay')) closeModal();
-});
+$('modal-overlay').addEventListener('click', (e) => { if (e.target === $('modal-overlay')) closeModal(); });
 
-// Boot
 (async function init() {
   try {
     const auth = await apiFetch('/api/auth/me');

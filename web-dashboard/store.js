@@ -41,67 +41,31 @@ function resolvePairId(input) {
 
 const MODULE_META = [
   {
-    id: 'MOD_GILINGAN_RECOVERY',
+    id: 'MOD_STOP_BREAKOUT',
     code: '01',
-    name: 'ZS-X GILINGAN RECOVERY',
-    shortTag: 'SPLIT LAYER v5.20 • RSI 3 (49/51) • 15 PARAM',
-    description: 'Cut Loss total lot dibagi rata per maxLayers saat Recovery dengan jarak layer lebih lebar. Reset ke Base Lot bila melewati Max Lot.'
+    name: 'BUY/SELL STOP',
+    shortTag: 'ORDER ENGINE • OCO • SMART TRAIL',
+    description: 'Pasang Buy Stop & Sell Stop otomatis mengapit harga, OCO hapus sisi lawan, BE + Trailing SL+, dan cooldown disiplin.'
+  },
+  {
+    id: 'MOD_GILINGAN_RECOVERY',
+    code: '02',
+    name: 'GILINGAN RECOVERY',
+    shortTag: 'SPLIT LAYER • RSI 3 (49/51)',
+    description: 'Cut Loss total lot dibagi rata per maxLayers saat Recovery dengan jarak layer lebih lebar.'
   }
 ];
 
-const DEFAULT_MODULE_ID = 'MOD_GILINGAN_RECOVERY';
+const VALID_MODULE_IDS = new Set(MODULE_META.map((m) => m.id));
+const DEFAULT_MODULE_ID = 'MOD_STOP_BREAKOUT';
 
 function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
   const isBtc = resolvePairId(pairId) === 'BTCUSD';
-  if (isBtc) {
-    return {
-      power: true,
-      stopMode: 'SAFE',
-      targetModule: DEFAULT_MODULE_ID,
-      maxSpreadPoints: 6000,
-      dailyTarget: {
-        enabled: true,
-        targetUSC: 1000
-      },
-      equityGuard: {
-        enabled: true,
-        maxDDPct: 25,
-        action: 'CLOSE_AND_LOCK'
-      },
-      schedule: {
-        enabled: false,
-        utcOffsetHours: 7,
-        startTime: '07:00',
-        endTime: '19:00'
-      },
-      params: {
-        MOD_GILINGAN_RECOVERY: {
-          baseLot: 0.01,
-          timeframeMinutes: 1,
-          rsiPeriod: 3,
-          rsiBuyLevel: 51.0,
-          rsiSellLevel: 49.0,
-          layerStepUSD: 60.0,
-          recoveryLayerStepUSD: 120.0,
-          maxLayers: 5,
-          maxLot: 1.0,
-          cutLossStepUSD: 120.0,
-          recoveryTriggerPips: 60.0,
-          tpPips: 120.0,
-          slPlusLockPips: 25.0,
-          slPlusTrailPips: 45.0,
-          cooldownSec: 3
-        }
-      }
-    };
-  }
-
-  // Default preset XAUUSD (Gold: 1 Pip = 0.10 USD)
   return {
     power: true,
     stopMode: 'SAFE',
     targetModule: DEFAULT_MODULE_ID,
-    maxSpreadPoints: 400,
+    maxSpreadPoints: isBtc ? 6000 : 400,
     dailyTarget: {
       enabled: true,
       targetUSC: 1000
@@ -118,21 +82,35 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
       endTime: '19:00'
     },
     params: {
+      MOD_STOP_BREAKOUT: {
+        lotSize: 0.01,
+        entryOffsetPips: isBtc ? 150.0 : 15.0,
+        stopLossPips: isBtc ? 200.0 : 20.0,
+        takeProfitPips: isBtc ? 350.0 : 35.0,
+        ocoEnabled: true,
+        followPrice: true,
+        trailStartPips: isBtc ? 120.0 : 12.0,
+        beLockPips: isBtc ? 30.0 : 3.0,
+        trailStepPips: isBtc ? 80.0 : 8.0,
+        cooldownSec: 15,
+        maxTradesPerDay: 0,
+        maxPendingAgeSec: 180
+      },
       MOD_GILINGAN_RECOVERY: {
         baseLot: 0.01,
         timeframeMinutes: 1,
         rsiPeriod: 3,
         rsiBuyLevel: 51.0,
         rsiSellLevel: 49.0,
-        layerStepUSD: 0.55,
-        recoveryLayerStepUSD: 1.1,
+        layerStepUSD: isBtc ? 60.0 : 0.55,
+        recoveryLayerStepUSD: isBtc ? 120.0 : 1.1,
         maxLayers: 5,
         maxLot: 1.0,
-        cutLossStepUSD: 1.1,
-        recoveryTriggerPips: 6.0,
-        tpPips: 10.0,
-        slPlusLockPips: 2.0,
-        slPlusTrailPips: 4.0,
+        cutLossStepUSD: isBtc ? 120.0 : 1.1,
+        recoveryTriggerPips: isBtc ? 60.0 : 6.0,
+        tpPips: isBtc ? 120.0 : 10.0,
+        slPlusLockPips: isBtc ? 25.0 : 2.0,
+        slPlusTrailPips: isBtc ? 45.0 : 4.0,
         cooldownSec: 3
       }
     }
@@ -141,10 +119,11 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
 
 function createDefaultPairSlot(pairId) {
   const pid = resolvePairId(pairId);
-  const label = pid === 'BTCUSD' ? 'BTCUSD (1p = 1.00 USD)' : 'XAUUSD (1p = 0.10 USD)';
+  const label = pid === 'BTCUSD' ? 'BTCUSD' : 'XAUUSD';
   return {
     config: createDefaultConfig(pid),
     telemetry: null,
+    equityCurve: [],
     pendingCommand: null,
     commandSeq: 0,
     activityLog: [
@@ -152,7 +131,7 @@ function createDefaultPairSlot(pairId) {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: `Slot ${label} v5.20 siap (Recovery Split Layer: 15 Parameter Inti).`
+        message: `Slot ${label} v6.0 siap (BUY/SELL STOP Order Engine + Gilingan Recovery).`
       }
     ]
   };
@@ -160,7 +139,7 @@ function createDefaultPairSlot(pairId) {
 
 function createDefaultState() {
   return {
-    schemaVersion: 5,
+    schemaVersion: 6,
     pairs: {
       XAUUSD: createDefaultPairSlot('XAUUSD'),
       BTCUSD: createDefaultPairSlot('BTCUSD')
@@ -191,19 +170,27 @@ function sanitizeSlot(pairId, rawSlot) {
   if (!rawSlot || typeof rawSlot !== 'object') return defSlot;
 
   const cfg = deepMergeDefaults(defSlot.config, rawSlot.config);
-  cfg.targetModule = DEFAULT_MODULE_ID;
+  if (!VALID_MODULE_IDS.has(cfg.targetModule)) {
+    cfg.targetModule = DEFAULT_MODULE_ID;
+  }
 
   let tel = rawSlot.telemetry || null;
   if (tel && typeof tel === 'object') {
-    tel.activeModule = DEFAULT_MODULE_ID;
-    tel.targetModule = DEFAULT_MODULE_ID;
+    if (!VALID_MODULE_IDS.has(tel.activeModule)) tel.activeModule = cfg.targetModule;
+    if (!VALID_MODULE_IDS.has(tel.targetModule)) tel.targetModule = cfg.targetModule;
+    if (!Array.isArray(tel.activePositions)) tel.activePositions = [];
   } else {
     tel = null;
   }
 
+  const curve = Array.isArray(rawSlot.equityCurve)
+    ? rawSlot.equityCurve.filter((n) => Number.isFinite(Number(n))).map(Number).slice(-48)
+    : [];
+
   return {
     config: cfg,
     telemetry: tel,
+    equityCurve: curve,
     pendingCommand: rawSlot.pendingCommand || null,
     commandSeq: Number.isFinite(rawSlot.commandSeq) ? rawSlot.commandSeq : 0,
     activityLog: Array.isArray(rawSlot.activityLog) ? rawSlot.activityLog.slice(0, 60) : defSlot.activityLog
@@ -223,11 +210,10 @@ class StateStore {
         return def;
       }
       const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-
       let loaded;
       if (raw && raw.pairs && typeof raw.pairs === 'object') {
         loaded = {
-          schemaVersion: 5,
+          schemaVersion: 6,
           pairs: {
             XAUUSD: sanitizeSlot('XAUUSD', raw.pairs.XAUUSD),
             BTCUSD: sanitizeSlot('BTCUSD', raw.pairs.BTCUSD)
@@ -236,14 +222,18 @@ class StateStore {
       } else {
         const legacyPairId = resolvePairId(raw?.telemetry?.symbol || DEFAULT_PAIR_ID);
         loaded = {
-          schemaVersion: 5,
+          schemaVersion: 6,
           pairs: {
             XAUUSD: legacyPairId === 'XAUUSD' ? sanitizeSlot('XAUUSD', raw) : createDefaultPairSlot('XAUUSD'),
             BTCUSD: legacyPairId === 'BTCUSD' ? sanitizeSlot('BTCUSD', raw) : createDefaultPairSlot('BTCUSD')
           }
         };
       }
-
+      // Saat upgrade dari schema < 6, aktifkan modul default baru MOD_STOP_BREAKOUT
+      if (!raw || Number(raw.schemaVersion || 0) < 6) {
+        loaded.pairs.XAUUSD.config.targetModule = DEFAULT_MODULE_ID;
+        loaded.pairs.BTCUSD.config.targetModule = DEFAULT_MODULE_ID;
+      }
       this._saveRaw(loaded);
       return loaded;
     } catch (err) {
@@ -302,7 +292,7 @@ class StateStore {
         lastSeenSec,
         symbol: tel?.symbol || pm.defaultSymbol,
         power: slot.config.power,
-        activeModule: DEFAULT_MODULE_ID,
+        activeModule: tel?.activeModule || slot.config.targetModule,
         openCount: tel ? (tel.openBuyCount + tel.openSellCount) : 0,
         floatingPL: tel ? tel.floatingPL : 0,
         accountCurrency: tel?.accountCurrency || 'USC'
@@ -324,6 +314,7 @@ class StateStore {
       modules: MODULE_META,
       config: slot.config,
       telemetry: tel,
+      equityCurve: slot.equityCurve || [],
       eaOnline,
       eaLastSeenSec: lastSeenSec,
       pendingCommand: slot.pendingCommand,
@@ -342,66 +333,78 @@ class StateStore {
 
     if (typeof patch.power === 'boolean' && patch.power !== cfg.power) {
       cfg.power = patch.power;
-      changes.push(`[${pairId}] System Core ${cfg.power ? 'dinyalakan (ONLINE)' : `dimatikan (${cfg.stopMode === 'HARD_LOCK' ? 'Kunci Penuh' : 'Mode Aman'})`}`);
+      changes.push(`[${pairId}] System ${cfg.power ? 'RUNNING' : (cfg.stopMode === 'HARD_LOCK' ? 'LOCKED' : 'SAFE STOP')}`);
     }
 
     if (patch.stopMode === 'SAFE' || patch.stopMode === 'HARD_LOCK') {
       if (patch.stopMode !== cfg.stopMode) {
         cfg.stopMode = patch.stopMode;
-        changes.push(`[${pairId}] Perilaku OFF diubah ke ${cfg.stopMode === 'HARD_LOCK' ? 'KUNCI PENUH (INSTAN)' : 'MODE AMAN (KAWAL TP)'}`);
+        changes.push(`[${pairId}] Stop mode -> ${cfg.stopMode}`);
       }
     }
 
-    cfg.targetModule = DEFAULT_MODULE_ID;
+    if (patch.targetModule && VALID_MODULE_IDS.has(patch.targetModule) && patch.targetModule !== cfg.targetModule) {
+      cfg.targetModule = patch.targetModule;
+      const meta = MODULE_META.find((m) => m.id === cfg.targetModule);
+      changes.push(`[${pairId}] Engine beralih ke ${meta ? meta.name : cfg.targetModule}`);
+    }
 
     if (patch.maxSpreadPoints !== undefined) {
       const v = clampNum(patch.maxSpreadPoints, 0, 50000, cfg.maxSpreadPoints);
       if (v !== cfg.maxSpreadPoints) {
         cfg.maxSpreadPoints = v;
-        changes.push(`[${pairId}] Max Spread Global diatur ke ${v} pts`);
+        changes.push(`[${pairId}] Max Spread -> ${v} pts`);
       }
     }
 
     if (patch.dailyTarget && typeof patch.dailyTarget === 'object') {
-      if (typeof patch.dailyTarget.enabled === 'boolean') {
-        cfg.dailyTarget.enabled = patch.dailyTarget.enabled;
-      }
+      if (typeof patch.dailyTarget.enabled === 'boolean') cfg.dailyTarget.enabled = patch.dailyTarget.enabled;
       if (patch.dailyTarget.targetUSC !== undefined) {
         cfg.dailyTarget.targetUSC = clampNum(patch.dailyTarget.targetUSC, 10, 100000000, cfg.dailyTarget.targetUSC);
       }
-      changes.push(`[${pairId}] Target Harian (Auto Close All): ${cfg.dailyTarget.enabled ? cfg.dailyTarget.targetUSC : 'NONAKTIF'}`);
+      changes.push(`[${pairId}] Target harian: ${cfg.dailyTarget.enabled ? cfg.dailyTarget.targetUSC : 'OFF'}`);
     }
 
     if (patch.equityGuard && typeof patch.equityGuard === 'object') {
-      if (typeof patch.equityGuard.enabled === 'boolean') {
-        cfg.equityGuard.enabled = patch.equityGuard.enabled;
-      }
+      if (typeof patch.equityGuard.enabled === 'boolean') cfg.equityGuard.enabled = patch.equityGuard.enabled;
       if (patch.equityGuard.maxDDPct !== undefined) {
         cfg.equityGuard.maxDDPct = clampNum(patch.equityGuard.maxDDPct, 1, 95, cfg.equityGuard.maxDDPct);
       }
       if (patch.equityGuard.action === 'CLOSE_AND_LOCK' || patch.equityGuard.action === 'HARD_LOCK_ONLY') {
         cfg.equityGuard.action = patch.equityGuard.action;
       }
-      changes.push(`[${pairId}] Equity Guard: ${cfg.equityGuard.enabled ? `ON (Max DD ${cfg.equityGuard.maxDDPct}%)` : 'NONAKTIF'}`);
+      changes.push(`[${pairId}] Risk Guard: ${cfg.equityGuard.enabled ? `Max ${cfg.equityGuard.maxDDPct}%` : 'OFF'}`);
     }
 
     if (patch.schedule && typeof patch.schedule === 'object') {
-      if (typeof patch.schedule.enabled === 'boolean') {
-        cfg.schedule.enabled = patch.schedule.enabled;
-      }
+      if (typeof patch.schedule.enabled === 'boolean') cfg.schedule.enabled = patch.schedule.enabled;
       if (patch.schedule.utcOffsetHours !== undefined) {
         cfg.schedule.utcOffsetHours = clampInt(patch.schedule.utcOffsetHours, -12, 14, cfg.schedule.utcOffsetHours);
       }
-      if (isValidHHMM(patch.schedule.startTime)) {
-        cfg.schedule.startTime = patch.schedule.startTime;
-      }
-      if (isValidHHMM(patch.schedule.endTime)) {
-        cfg.schedule.endTime = patch.schedule.endTime;
-      }
-      changes.push(`[${pairId}] Jadwal ON/OFF: ${cfg.schedule.enabled ? `${cfg.schedule.startTime}–${cfg.schedule.endTime} UTC+${cfg.schedule.utcOffsetHours}` : 'NONAKTIF (24 JAM)'}`);
+      if (isValidHHMM(patch.schedule.startTime)) cfg.schedule.startTime = patch.schedule.startTime;
+      if (isValidHHMM(patch.schedule.endTime)) cfg.schedule.endTime = patch.schedule.endTime;
+      changes.push(`[${pairId}] Session: ${cfg.schedule.enabled ? `${cfg.schedule.startTime}-${cfg.schedule.endTime} UTC+${cfg.schedule.utcOffsetHours}` : '24H'}`);
     }
 
     if (patch.params && typeof patch.params === 'object') {
+      if (patch.params.MOD_STOP_BREAKOUT && typeof patch.params.MOD_STOP_BREAKOUT === 'object') {
+        const sb = cfg.params.MOD_STOP_BREAKOUT;
+        const inc = patch.params.MOD_STOP_BREAKOUT;
+        sb.lotSize = clampNum(inc.lotSize, 0.01, 50.0, sb.lotSize);
+        sb.entryOffsetPips = clampNum(inc.entryOffsetPips, 1.0, 5000.0, sb.entryOffsetPips);
+        sb.stopLossPips = clampNum(inc.stopLossPips, 0.0, 5000.0, sb.stopLossPips);
+        sb.takeProfitPips = clampNum(inc.takeProfitPips, 0.0, 10000.0, sb.takeProfitPips);
+        if (typeof inc.ocoEnabled === 'boolean') sb.ocoEnabled = inc.ocoEnabled;
+        if (typeof inc.followPrice === 'boolean') sb.followPrice = inc.followPrice;
+        sb.trailStartPips = clampNum(inc.trailStartPips, 0.0, 5000.0, sb.trailStartPips);
+        sb.beLockPips = clampNum(inc.beLockPips, 0.0, 5000.0, sb.beLockPips);
+        sb.trailStepPips = clampNum(inc.trailStepPips, 0.0, 5000.0, sb.trailStepPips);
+        sb.cooldownSec = clampInt(inc.cooldownSec, 0, 3600, sb.cooldownSec);
+        sb.maxTradesPerDay = clampInt(inc.maxTradesPerDay, 0, 500, sb.maxTradesPerDay);
+        sb.maxPendingAgeSec = clampInt(inc.maxPendingAgeSec, 0, 7200, sb.maxPendingAgeSec);
+        changes.push(`[${pairId}] BUY/SELL STOP disimpan (Lot ${sb.lotSize}, Offset ${sb.entryOffsetPips}p, SL ${sb.stopLossPips}p, TP ${sb.takeProfitPips}p)`);
+      }
+
       if (patch.params.MOD_GILINGAN_RECOVERY && typeof patch.params.MOD_GILINGAN_RECOVERY === 'object') {
         const gr = cfg.params.MOD_GILINGAN_RECOVERY;
         const inc = patch.params.MOD_GILINGAN_RECOVERY;
@@ -423,7 +426,7 @@ class StateStore {
         gr.slPlusLockPips = clampNum(inc.slPlusLockPips, 0.5, 10000.0, gr.slPlusLockPips);
         gr.slPlusTrailPips = clampNum(inc.slPlusTrailPips, 0.0, 10000.0, gr.slPlusTrailPips);
         gr.cooldownSec = clampInt(inc.cooldownSec, 0, 300, gr.cooldownSec);
-        changes.push(`[${pairId}] TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel}, Step ${gr.layerStepUSD}/Rec ${gr.recoveryLayerStepUSD}, Max ${gr.maxLayers}L, Cut ${gr.cutLossStepUSD}, TP ${gr.tpPips}p, SL+ ${gr.slPlusLockPips}/${gr.slPlusTrailPips}p)`);
+        changes.push(`[${pairId}] GILINGAN RECOVERY disimpan (Lot ${gr.baseLot}, Step ${gr.layerStepUSD}/Rec ${gr.recoveryLayerStepUSD}, Max ${gr.maxLayers}L)`);
       }
     }
 
@@ -453,9 +456,9 @@ class StateStore {
     if (type === 'CLOSE_ALL') {
       slot.config.power = false;
       slot.config.stopMode = 'HARD_LOCK';
-      this.addLog(pairId, 'warn', `[${pairId}] Perintah darurat CLOSE ALL dikirim ke MT5 (System Core ${pairId} dikunci).`);
+      this.addLog(pairId, 'warn', `[${pairId}] CLOSE ALL dikirim ke MT5.`);
     } else if (type === 'RESET_GUARD') {
-      this.addLog(pairId, 'info', `[${pairId}] Perintah RESET EQUITY GUARD dikirim ke MT5.`);
+      this.addLog(pairId, 'info', `[${pairId}] RESET GUARD dikirim ke MT5.`);
     }
 
     this.save();
@@ -467,6 +470,17 @@ class StateStore {
     const prev = slot.telemetry;
     const now = Date.now();
 
+    const activeMod = VALID_MODULE_IDS.has(payload.activeModule) ? payload.activeModule : slot.config.targetModule;
+    const targetMod = VALID_MODULE_IDS.has(payload.targetModule) ? payload.targetModule : slot.config.targetModule;
+    const rawPos = Array.isArray(payload.activePositions) ? payload.activePositions.slice(0, 8) : [];
+    const activePositions = rawPos.map((p) => ({
+      side: p?.side === 'SELL' ? 'SELL' : 'BUY',
+      lot: Number(p?.lot) || 0,
+      price: Number(p?.price) || 0,
+      profit: Number(p?.profit) || 0
+    }));
+
+    const equity = Number(payload.equity) || 0;
     const clean = {
       pairId,
       accountNumber: Number(payload.accountNumber) || 0,
@@ -476,39 +490,53 @@ class StateStore {
       ask: Number(payload.ask) || 0,
       spreadPoints: Number(payload.spreadPoints) || 0,
       balance: Number(payload.balance) || 0,
-      equity: Number(payload.equity) || 0,
+      equity,
       freeMargin: Number(payload.freeMargin) || 0,
       floatingPL: Number(payload.floatingPL) || 0,
       drawdownPct: Number(payload.drawdownPct) || 0,
       todayProfit: Number(payload.todayProfit) || 0,
+      todayTrades: Number(payload.todayTrades) || 0,
+      todayWins: Number(payload.todayWins) || 0,
+      allTimeProfit: Number(payload.allTimeProfit) || 0,
+      allTimeTrades: Number(payload.allTimeTrades) || 0,
+      allTimeWins: Number(payload.allTimeWins) || 0,
+      startBalance: Number(payload.startBalance) || (Number(payload.balance) || 0),
+      startDate: String(payload.startDate || '').slice(0, 24),
+      buyStopPrice: Number(payload.buyStopPrice) || 0,
+      sellStopPrice: Number(payload.sellStopPrice) || 0,
+      cooldownLeftSec: Math.max(0, Math.round(Number(payload.cooldownLeftSec) || 0)),
+      activePositions,
       openBuyCount: Number(payload.openBuyCount) || 0,
       openSellCount: Number(payload.openSellCount) || 0,
       pendingCount: Number(payload.pendingCount) || 0,
       openBuyLots: Number(payload.openBuyLots) || 0,
       openSellLots: Number(payload.openSellLots) || 0,
-      activeModule: DEFAULT_MODULE_ID,
-      targetModule: DEFAULT_MODULE_ID,
+      activeModule: activeMod,
+      targetModule: targetMod,
       state: String(payload.state || 'RUNNING').slice(0, 32),
-      stateLabel: String(payload.stateLabel || 'ONLINE').slice(0, 64),
+      stateLabel: String(payload.stateLabel || 'RUNNING').slice(0, 64),
       stateReason: String(payload.stateReason || '').slice(0, 160),
       equityGuardTriggered: Boolean(payload.equityGuardTriggered),
       lastAckCommandId: Number(payload.lastAckCommandId) || 0,
       receivedAt: now
     };
 
-    if (!prev) {
-      this.addLog(pairId, 'success', `[${pairId}] MT5 terhubung: Akun #${clean.accountNumber} (${clean.symbol}, Balance ${clean.balance.toFixed(2)} ${clean.accountCurrency}).`);
-    } else {
-      if (!prev.equityGuardTriggered && clean.equityGuardTriggered) {
-        this.addLog(pairId, 'danger', `[${pairId}] EQUITY GUARD AKTIF! ${clean.stateReason || 'Batas Max Drawdown tersentuh.'}`);
-      }
-      if (prev.state !== 'TARGET_HIT' && clean.state === 'TARGET_HIT') {
-        this.addLog(pairId, 'success', `[${pairId}] Target profit harian tercapai! Semua layer ${clean.symbol} ditutup (Net ${clean.todayProfit.toFixed(2)} ${clean.accountCurrency}).`);
+    if (!Array.isArray(slot.equityCurve)) slot.equityCurve = [];
+    if (equity > 0) {
+      slot.equityCurve.push(Math.round(equity * 100) / 100);
+      if (slot.equityCurve.length > 48) {
+        slot.equityCurve = slot.equityCurve.slice(-48);
       }
     }
 
+    if (!prev) {
+      this.addLog(pairId, 'success', `[${pairId}] MT5 terhubung: #${clean.accountNumber} (${clean.symbol}).`);
+    } else if (!prev.equityGuardTriggered && clean.equityGuardTriggered) {
+      this.addLog(pairId, 'danger', `[${pairId}] RISK GUARD AKTIF! ${clean.stateReason}`);
+    }
+
     if (slot.pendingCommand && clean.lastAckCommandId >= slot.pendingCommand.id) {
-      this.addLog(pairId, 'success', `[${pairId}] Perintah ${slot.pendingCommand.type} dikonfirmasi selesai oleh MT5.`);
+      this.addLog(pairId, 'success', `[${pairId}] ${slot.pendingCommand.type} dikonfirmasi MT5.`);
       slot.pendingCommand = null;
     }
 
