@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ZS-X" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>ZS-X V6 • Tactical EA Dashboard</title>
+  <title>ZS-X V6 • Dashboard Kontrol EA MT5</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="apple-touch-icon" href="/icon.svg" />
@@ -17,25 +17,25 @@
 <body>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- LOGIN VIEW -->
+  <!-- TAMPILAN LOGIN -->
   <main id="login-view" class="login-shell hidden">
     <section class="hud-frame login-card">
       <div class="hud-corner tl"></div>
       <div class="hud-corner br"></div>
       <div class="login-head">
         <div class="brand-title">ZS-X <span class="accent">V6</span></div>
-        <p class="login-sub">BY ZS-X · ORDER ENGINE &amp; RECOVERY</p>
+        <p class="login-sub">BY ZS-X · MESIN ORDER &amp; RECOVERY</p>
       </div>
       <form id="login-form" class="login-form">
-        <label class="field-label" for="login-password">ACCESS PASSWORD</label>
+        <label class="field-label" for="login-password">PASSWORD AKSES</label>
         <input id="login-password" type="password" class="input-hud" placeholder="Masukkan password" autocomplete="current-password" required />
         <p id="login-error" class="error-text hidden"></p>
-        <button type="submit" class="btn-hud primary" id="login-btn">ENTER TERMINAL</button>
+        <button type="submit" class="btn-hud primary" id="login-btn">MASUK DASHBOARD</button>
       </form>
     </section>
   </main>
 
-  <!-- MAIN TACTICAL HUD -->
+  <!-- DASHBOARD UTAMA -->
   <div id="app-view" class="app-shell hidden">
     <section class="hud-frame">
       <div class="hud-corner tl"></div>
@@ -44,7 +44,10 @@
       <!-- HEADER -->
       <header class="hud-header">
         <div class="hud-brand">
-          <h1 class="brand-title">ZS-X <span class="accent">V6</span></h1>
+          <div class="title-row">
+            <h1 class="brand-title">ZS-X <span class="accent">V6</span></h1>
+            <span id="acct-type-badge" class="acct-badge unknown">AKUN --</span>
+          </div>
           <div class="brand-meta">
             <span id="hdr-pair-label">BY ZS-X · XAUUSD</span>
             <div class="pair-pills" role="tablist" aria-label="Pilih Pair">
@@ -54,35 +57,35 @@
           </div>
         </div>
         <button type="button" id="status-toggle-btn" class="status-badge running" title="Klik untuk ON / OFF">
-          RUNNING
+          BERJALAN
         </button>
       </header>
 
-      <!-- EQUITY GUARD ALERT -->
+      <!-- PERINGATAN PROTEKSI RISIKO -->
       <div id="guard-alert" class="guard-alert hidden">
         <div>
-          <strong class="guard-alert-title">RISK GUARD TRIGGERED</strong>
+          <strong class="guard-alert-title">PROTEKSI RISIKO AKTIF</strong>
           <span id="guard-alert-reason" class="guard-alert-sub">Batas drawdown tercapai.</span>
         </div>
         <button type="button" id="btn-reset-guard" class="btn-hud danger sm">RESET</button>
       </div>
 
-      <!-- STATUS / SPREAD / UPDATE WARNING BANNER -->
+      <!-- BANNER DIAGNOSTIK (SPREAD TINGGI / EA LAMA) -->
       <div id="diag-banner" class="diag-banner hidden">
         <span id="diag-banner-text">INFO</span>
       </div>
 
-      <!-- TODAY P/L & EQUITY CURVE -->
+      <!-- PROFIT HARI INI & GRAFIK EKUITAS -->
       <div class="hud-row split-2 border-t">
         <div class="cell pl-cell">
-          <span class="label-sm">TODAY P/L</span>
-          <strong id="val-today-pl" class="big-num neutral">0.00</strong>
+          <span id="lbl-today-pl" class="label-sm">PROFIT HARI INI</span>
+          <strong id="val-today-pl" class="big-num neutral">0</strong>
           <span id="val-today-pct" class="sub-num neutral">0.00%</span>
         </div>
         <div class="cell curve-cell">
-          <span class="label-sm">EQUITY CURVE · TODAY</span>
+          <span class="label-sm">GRAFIK EKUITAS · HARI INI</span>
           <div class="curve-wrap">
-            <svg id="equity-svg" viewBox="0 0 180 56" preserveAspectRatio="none" aria-label="Equity Curve">
+            <svg id="equity-svg" viewBox="0 0 180 56" preserveAspectRatio="none" aria-label="Grafik Ekuitas">
               <path id="equity-fill" class="curve-fill" d="" />
               <path id="equity-line" class="curve-line" d="" />
             </svg>
@@ -90,70 +93,70 @@
         </div>
       </div>
 
-      <!-- BALANCE / EQUITY / FLOATING -->
+      <!-- SALDO / EKUITAS / FLOATING -->
       <div class="hud-row grid-3 border-t">
         <div class="cell stat-cell">
-          <span class="label-sm">BALANCE</span>
+          <span class="label-sm">SALDO <span id="unit-balance" class="unit-tag">--</span></span>
           <strong id="val-balance" class="med-num">--</strong>
         </div>
         <div class="cell stat-cell">
-          <span class="label-sm">EQUITY</span>
+          <span class="label-sm">EKUITAS <span id="unit-equity" class="unit-tag">--</span></span>
           <strong id="val-equity" class="med-num">--</strong>
         </div>
         <div class="cell stat-cell">
-          <span class="label-sm">FLOATING</span>
-          <strong id="val-floating" class="med-num neutral">0.00</strong>
+          <span class="label-sm">FLOATING <span id="unit-floating" class="unit-tag">--</span></span>
+          <strong id="val-floating" class="med-num neutral">0</strong>
         </div>
       </div>
 
-      <!-- RISK GUARD -->
+      <!-- PROTEKSI RISIKO -->
       <section class="hud-section border-t">
         <div class="sec-head">
-          <span class="sec-title">RISK GUARD</span>
+          <span class="sec-title">PROTEKSI RISIKO</span>
           <span class="sec-line"></span>
         </div>
         <div class="kv-row">
-          <span class="kv-label">Daily drawdown</span>
+          <span class="kv-label">Drawdown harian</span>
           <span id="val-dd-text" class="kv-val">0.0% / 25%</span>
         </div>
-        <div id="dd-bars" class="dd-bars" aria-label="Drawdown bar"></div>
+        <div id="dd-bars" class="dd-bars" aria-label="Bar drawdown"></div>
         <div class="kv-row mt-8">
-          <span class="kv-label">Risk per trade</span>
-          <span id="val-risk-trade" class="kv-val">Fixed · 0.01 lot</span>
+          <span class="kv-label">Risiko per order</span>
+          <span id="val-risk-trade" class="kv-val">Tetap · 0.01 lot</span>
         </div>
         <div class="kv-row mt-8">
-          <span class="kv-label">Live spread</span>
+          <span class="kv-label">Spread saat ini</span>
           <span id="val-spread" class="kv-val">-- pts</span>
         </div>
       </section>
 
-      <!-- ALL-TIME GAIN -->
+      <!-- TOTAL PROFIT -->
       <section class="hud-section border-t">
         <div class="sec-head">
-          <span class="sec-title">ALL-TIME GAIN</span>
+          <span id="lbl-all-pl" class="sec-title">TOTAL PROFIT</span>
           <span class="sec-line"></span>
         </div>
-        <strong id="val-all-pl" class="big-num neutral">0.00</strong>
-        <span id="val-all-pct" class="sub-num neutral">0.00% from start balance</span>
-        <span id="val-all-meta" class="meta-line">Since -- · 0 trades · win 0%</span>
+        <strong id="val-all-pl" class="big-num neutral">0</strong>
+        <span id="val-all-pct" class="sub-num neutral">0.00% dari saldo awal</span>
+        <span id="val-all-meta" class="meta-line">Sejak -- · 0 order · menang 0%</span>
       </section>
 
-      <!-- SESSION 24H -->
+      <!-- SESI 24 JAM -->
       <section class="hud-section border-t">
         <div class="sec-head">
-          <span id="session-title" class="sec-title">SESSION · 24H · WIB</span>
+          <span id="session-title" class="sec-title">SESI · 24 JAM · WIB</span>
           <span class="sec-line"></span>
         </div>
-        <div id="session-bars" class="session-bars" aria-label="24h Session Bar"></div>
+        <div id="session-bars" class="session-bars" aria-label="Bar sesi 24 jam"></div>
         <div class="session-ticks">
           <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
         </div>
       </section>
 
-      <!-- ORDER ENGINE -->
+      <!-- MESIN ORDER -->
       <section class="hud-section border-t">
         <div class="sec-head">
-          <span id="engine-title" class="sec-title">ORDER ENGINE · BUY/SELL STOP</span>
+          <span id="engine-title" class="sec-title">MESIN ORDER · BUY/SELL STOP</span>
           <span class="sec-line"></span>
         </div>
         <div id="pending-grid" class="pending-grid">
@@ -168,45 +171,45 @@
         </div>
         <div id="active-pos-list" class="pos-list">
           <div class="pos-strip empty">
-            <span>NO ACTIVE POSITION</span>
+            <span>TIDAK ADA POSISI AKTIF</span>
             <span>0.00</span>
           </div>
         </div>
       </section>
 
-      <!-- PERFORMANCE TODAY -->
+      <!-- PERFORMA HARI INI -->
       <section class="hud-section border-t">
         <div class="sec-head">
-          <span class="sec-title">PERFORMANCE · TODAY</span>
+          <span class="sec-title">PERFORMA · HARI INI</span>
           <span class="sec-line"></span>
         </div>
         <div class="grid-3 perf-grid">
           <div class="perf-cell">
-            <span class="label-xs">TRADES</span>
+            <span class="label-xs">ORDER</span>
             <strong id="val-today-trades" class="med-num">0</strong>
           </div>
           <div class="perf-cell">
-            <span class="label-xs">WIN RATE</span>
+            <span class="label-xs">RASIO MENANG</span>
             <strong id="val-today-wr" class="med-num">0%</strong>
           </div>
           <div class="perf-cell">
-            <span class="label-xs">COOLDOWN</span>
-            <strong id="val-cooldown" class="med-num mint">READY</strong>
+            <span class="label-xs">JEDA</span>
+            <strong id="val-cooldown" class="med-num mint">SIAP</strong>
           </div>
         </div>
       </section>
 
-      <!-- BOTTOM ACTIONS -->
+      <!-- TOMBOL BAWAH -->
       <footer class="hud-footer border-t">
         <div class="action-grid">
-          <button type="button" id="btn-open-settings" class="btn-hud">SETTINGS</button>
-          <button type="button" id="btn-open-close-all" class="btn-hud danger">CLOSE ALL</button>
+          <button type="button" id="btn-open-settings" class="btn-hud">PENGATURAN</button>
+          <button type="button" id="btn-open-close-all" class="btn-hud danger">TUTUP SEMUA</button>
         </div>
         <div class="foot-meta">
-          <span id="conn-status" class="conn-text"><span class="conn-dot"></span>WAITING MT5</span>
+          <span id="conn-status" class="conn-text"><span class="conn-dot"></span>MENUNGGU MT5</span>
           <span class="foot-actions">
-            <button type="button" id="btn-open-connect" class="link-mini">SYNC</button>
-            <button type="button" id="btn-logout" class="link-mini">OUT</button>
+            <button type="button" id="btn-open-connect" class="link-mini">SINKRON</button>
+            <button type="button" id="btn-logout" class="link-mini">KELUAR</button>
             <span class="ver-tag">V6.0</span>
           </span>
         </div>
@@ -220,7 +223,7 @@
       <div class="hud-corner tl"></div>
       <div class="hud-corner br"></div>
       <div class="modal-header">
-        <h3 id="modal-title" class="modal-title">SETTINGS</h3>
+        <h3 id="modal-title" class="modal-title">PENGATURAN</h3>
         <button type="button" class="modal-close" id="modal-close-btn" aria-label="Tutup">&times;</button>
       </div>
       <div id="modal-body" class="modal-body"></div>

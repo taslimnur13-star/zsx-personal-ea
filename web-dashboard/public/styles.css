@@ -125,6 +125,12 @@ html, body {
   gap: 10px;
   padding: 14px 16px;
 }
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .brand-title {
   font-family: var(--font-mono);
   font-size: 20px;
@@ -133,6 +139,43 @@ html, body {
   line-height: 1;
 }
 .brand-title .accent { color: var(--cyan); }
+.acct-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 7px;
+  border: 1px solid var(--line-strong);
+  color: var(--cyan);
+  background: var(--cyan-dim);
+  white-space: nowrap;
+}
+.acct-badge.idr {
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.7);
+  background: rgba(251, 191, 36, 0.14);
+}
+.acct-badge.cent {
+  color: var(--mint);
+  border-color: rgba(83, 242, 174, 0.7);
+  background: var(--mint-soft);
+}
+.acct-badge.usd {
+  color: var(--cyan);
+  border-color: rgba(77, 228, 255, 0.65);
+  background: var(--cyan-dim);
+}
+.acct-badge.unknown {
+  color: var(--text-muted);
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+.unit-tag {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--cyan);
+  opacity: 0.9;
+}
 .brand-meta {
   display: flex;
   align-items: center;
