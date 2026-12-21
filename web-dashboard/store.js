@@ -44,8 +44,8 @@ const MODULE_META = [
     id: 'MOD_GILINGAN_RECOVERY',
     code: '01',
     name: 'ZS-X GILINGAN RECOVERY',
-    shortTag: 'MODE AWAL MURNI • RSI 3 (49/51) • 17 PARAM',
-    description: 'Mode awal murni: Entry RSI(3) [49/51], menggiling layer otomatis, Cut Loss langsung reopen jumlah total lot, lalu recovery dulu baru muncul TP & SL+ Trailing.'
+    shortTag: 'SPLIT LAYER v5.20 • RSI 3 (49/51) • 15 PARAM',
+    description: 'Cut Loss total lot dibagi rata per maxLayers saat Recovery dengan jarak layer lebih lebar. Reset ke Base Lot bila melewati Max Lot.'
   }
 ];
 
@@ -82,12 +82,10 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
           rsiBuyLevel: 51.0,
           rsiSellLevel: 49.0,
           layerStepUSD: 60.0,
-          lotMultiplier: 1.0,
+          recoveryLayerStepUSD: 120.0,
           maxLayers: 5,
           maxLot: 1.0,
           cutLossStepUSD: 120.0,
-          cutLossMoney: 0.0,
-          reopenSameTotalLot: true,
           recoveryTriggerPips: 60.0,
           tpPips: 120.0,
           slPlusLockPips: 25.0,
@@ -121,18 +119,16 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
     },
     params: {
       MOD_GILINGAN_RECOVERY: {
-        baseLot: 0.02,
+        baseLot: 0.01,
         timeframeMinutes: 1,
         rsiPeriod: 3,
         rsiBuyLevel: 51.0,
         rsiSellLevel: 49.0,
         layerStepUSD: 0.55,
-        lotMultiplier: 1.0,
+        recoveryLayerStepUSD: 1.1,
         maxLayers: 5,
         maxLot: 1.0,
         cutLossStepUSD: 1.1,
-        cutLossMoney: 0.0,
-        reopenSameTotalLot: true,
         recoveryTriggerPips: 6.0,
         tpPips: 10.0,
         slPlusLockPips: 2.0,
@@ -156,7 +152,7 @@ function createDefaultPairSlot(pairId) {
         id: 1,
         time: new Date().toISOString(),
         level: 'info',
-        message: `Slot ${label} v5.10 siap (Mode Awal Murni: 17 Parameter Inti Gilingan Recovery).`
+        message: `Slot ${label} v5.20 siap (Recovery Split Layer: 15 Parameter Inti).`
       }
     ]
   };
@@ -417,19 +413,17 @@ class StateStore {
         gr.rsiBuyLevel = clampNum(inc.rsiBuyLevel, 1.0, 99.0, gr.rsiBuyLevel);
         gr.rsiSellLevel = clampNum(inc.rsiSellLevel, 1.0, 99.0, gr.rsiSellLevel);
         gr.layerStepUSD = clampNum(inc.layerStepUSD, 0.05, 10000.0, gr.layerStepUSD);
-        gr.lotMultiplier = clampNum(inc.lotMultiplier, 1.0, 3.0, gr.lotMultiplier);
+        gr.recoveryLayerStepUSD = clampNum(inc.recoveryLayerStepUSD, 0.05, 10000.0, gr.recoveryLayerStepUSD);
         gr.maxLayers = clampInt(inc.maxLayers, 1, 30, gr.maxLayers);
         gr.maxLot = clampNum(inc.maxLot, 0.01, 100.0, gr.maxLot);
         if (gr.maxLot < gr.baseLot) gr.maxLot = gr.baseLot;
         gr.cutLossStepUSD = clampNum(inc.cutLossStepUSD, 0.0, 10000.0, gr.cutLossStepUSD);
-        gr.cutLossMoney = clampNum(inc.cutLossMoney, 0.0, 100000000.0, gr.cutLossMoney);
-        if (typeof inc.reopenSameTotalLot === 'boolean') gr.reopenSameTotalLot = inc.reopenSameTotalLot;
         gr.recoveryTriggerPips = clampNum(inc.recoveryTriggerPips, 1.0, 10000.0, gr.recoveryTriggerPips);
         gr.tpPips = clampNum(inc.tpPips, 0.0, 10000.0, gr.tpPips);
         gr.slPlusLockPips = clampNum(inc.slPlusLockPips, 0.5, 10000.0, gr.slPlusLockPips);
         gr.slPlusTrailPips = clampNum(inc.slPlusTrailPips, 0.0, 10000.0, gr.slPlusTrailPips);
         gr.cooldownSec = clampInt(inc.cooldownSec, 0, 300, gr.cooldownSec);
-        changes.push(`[${pairId}] TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel}, Step ${gr.layerStepUSD}, Max ${gr.maxLayers}L, Cut ${gr.cutLossStepUSD}, TP ${gr.tpPips}p, SL+ ${gr.slPlusLockPips}/${gr.slPlusTrailPips}p)`);
+        changes.push(`[${pairId}] TUNE Gilingan Recovery disimpan (Lot ${gr.baseLot}, M${gr.timeframeMinutes} RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel}, Step ${gr.layerStepUSD}/Rec ${gr.recoveryLayerStepUSD}, Max ${gr.maxLayers}L, Cut ${gr.cutLossStepUSD}, TP ${gr.tpPips}p, SL+ ${gr.slPlusLockPips}/${gr.slPlusTrailPips}p)`);
       }
     }
 

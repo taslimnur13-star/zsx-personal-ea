@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
-//|         ZS-X GILINGAN RECOVERY EA v5.10 (Pure Baseline)          |
-//|   Mode Awal Murni: 17 Parameter Inti + Multi-Pair XAUUSD/BTCUSD  |
+//|         ZS-X GILINGAN RECOVERY EA v5.20 (Split Layer)            |
+//|  Recovery Split Layers: 15 Core Params + Multi-Pair XAU/BTC      |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "5.10"
-#property description "ZS-X Gilingan Recovery Mode Awal Murni (17 Parameter Inti: RSI + Layer Menggiling + Cut Loss Reopen Lot Sama + TP/SL+ Post-Recovery)."
+#property version   "5.20"
+#property description "ZS-X Gilingan Recovery v5.20 (15 Parameter Inti: Cut Loss total lot dibagi rata per maxLayers saat Recovery + jarak recovery lebih lebar + reset bila lewat Max Lot)."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -38,20 +38,18 @@ input int                   InpUtcOffsetHours     = 7;                    // Zon
 input string                InpScheduleStart      = "07:00";              // Jam Mulai (HH:MM)
 input string                InpScheduleEnd        = "19:00";              // Jam Selesai (HH:MM)
 
-//--- 3. ZS-X Gilingan Recovery — Mode Awal Murni (17 Parameter Inti)
-input group "=== 3. ZS-X GILINGAN RECOVERY (MURNI) ==="
-input double InpGrBaseLot         = 0.02;  // Lot Awal Layer 1
+//--- 3. ZS-X Gilingan Recovery — Split Layer (15 Parameter Inti)
+input group "=== 3. ZS-X GILINGAN RECOVERY (SPLIT LAYER) ==="
+input double InpGrBaseLot         = 0.01;  // Lot Awal Layer 1 (Normal)
 input int    InpGrTfMin           = 1;     // Timeframe RSI (1=M1, 5=M5, 15=M15)
 input int    InpGrRsiPeriod       = 3;     // Periode RSI (default 3)
 input double InpGrRsiBuyLevel     = 51.0;  // Level RSI BUY (RSI >= 51 -> BUY)
 input double InpGrRsiSellLevel    = 49.0;  // Level RSI SELL (RSI <= 49 -> SELL)
-input double InpGrLayerStepUSD    = 0.55;  // Jarak Antar Layer (XAU: 0.55 USD | BTC: 60 USD)
-input double InpGrLotMultiplier   = 1.0;   // Pengali Lot Layer (1.0 = Lot Tetap, >1.0 = Martingale)
-input int    InpGrMaxLayers       = 5;     // Maksimal Layer Menggiling Sebelum Cut Loss
-input double InpGrMaxLot          = 1.00;  // Batas Aman Maksimal Lot (termasuk Lot Reopen)
+input double InpGrLayerStepUSD    = 0.55;  // Jarak Antar Layer Normal (XAU: 0.55 USD | BTC: 60 USD)
+input double InpGrRecLayerStepUSD = 1.10;  // Jarak Antar Layer Recovery (lebih lebar: XAU 1.10 | BTC 120 USD)
+input int    InpGrMaxLayers       = 5;     // Maksimal Layer & Pembagi Lot Recovery (default 5)
+input double InpGrMaxLot          = 1.00;  // Batas Aman Max Lot Recovery (lewat batas -> reset baseLot)
 input double InpGrCutLossStepUSD  = 1.10;  // Cut Loss Jarak setelah Max Layer (USD, 0 = OFF)
-input double InpGrCutLossMoney    = 0.0;   // Cut Loss Uang Floating Minus (0 = OFF)
-input bool   InpGrReopenSameTotal = true;  // ON = Reopen pakai TOTAL Lot Cut Loss | OFF = Lot Layer Terakhir
 input double InpGrRecTriggerPips  = 6.0;   // Trigger Muncul TP & SL+ di Atas BEP+Hutang (Pips)
 input double InpGrTpPips          = 10.0;  // Target TP Bersih di Atas BEP Recovery (Pips, 0 = Full Trail SL+)
 input double InpGrSlPlusLockPips  = 2.0;   // Kunci SL+ Minimal di Atas BEP Recovery (Pips)
@@ -112,35 +110,34 @@ void LoadDefaultConfigFromInputs()
    ZSX_ParseHHMM(InpScheduleStart, g_cfg.schedule.startHour, g_cfg.schedule.startMinute);
    ZSX_ParseHHMM(InpScheduleEnd,   g_cfg.schedule.endHour,   g_cfg.schedule.endMinute);
 
-   g_cfg.gilingRec.baseLot             = InpGrBaseLot;
-   g_cfg.gilingRec.timeframeMinutes    = InpGrTfMin;
-   g_cfg.gilingRec.rsiPeriod           = InpGrRsiPeriod;
-   g_cfg.gilingRec.rsiBuyLevel         = InpGrRsiBuyLevel;
-   g_cfg.gilingRec.rsiSellLevel        = InpGrRsiSellLevel;
-   g_cfg.gilingRec.layerStepUSD        = InpGrLayerStepUSD;
-   g_cfg.gilingRec.lotMultiplier       = InpGrLotMultiplier;
-   g_cfg.gilingRec.maxLayers           = InpGrMaxLayers;
-   g_cfg.gilingRec.maxLot              = InpGrMaxLot;
-   g_cfg.gilingRec.cutLossStepUSD      = InpGrCutLossStepUSD;
-   g_cfg.gilingRec.cutLossMoney        = InpGrCutLossMoney;
-   g_cfg.gilingRec.reopenSameTotalLot  = InpGrReopenSameTotal;
-   g_cfg.gilingRec.recoveryTriggerPips = InpGrRecTriggerPips;
-   g_cfg.gilingRec.tpPips              = InpGrTpPips;
-   g_cfg.gilingRec.slPlusLockPips      = InpGrSlPlusLockPips;
-   g_cfg.gilingRec.slPlusTrailPips     = InpGrSlPlusTrailPips;
-   g_cfg.gilingRec.cooldownSec         = InpGrCooldownSec;
+   g_cfg.gilingRec.baseLot              = InpGrBaseLot;
+   g_cfg.gilingRec.timeframeMinutes     = InpGrTfMin;
+   g_cfg.gilingRec.rsiPeriod            = InpGrRsiPeriod;
+   g_cfg.gilingRec.rsiBuyLevel          = InpGrRsiBuyLevel;
+   g_cfg.gilingRec.rsiSellLevel         = InpGrRsiSellLevel;
+   g_cfg.gilingRec.layerStepUSD         = InpGrLayerStepUSD;
+   g_cfg.gilingRec.recoveryLayerStepUSD = InpGrRecLayerStepUSD;
+   g_cfg.gilingRec.maxLayers            = InpGrMaxLayers;
+   g_cfg.gilingRec.maxLot               = InpGrMaxLot;
+   g_cfg.gilingRec.cutLossStepUSD       = InpGrCutLossStepUSD;
+   g_cfg.gilingRec.recoveryTriggerPips  = InpGrRecTriggerPips;
+   g_cfg.gilingRec.tpPips               = InpGrTpPips;
+   g_cfg.gilingRec.slPlusLockPips       = InpGrSlPlusLockPips;
+   g_cfg.gilingRec.slPlusTrailPips      = InpGrSlPlusTrailPips;
+   g_cfg.gilingRec.cooldownSec          = InpGrCooldownSec;
 
    // Pengaman skala otomatis saat dipasang di chart BTCUSD (1 Pip BTC = 1.00 USD)
    if(InpAutoBtcPreset && ZSX_IsBtcSymbol(_Symbol))
    {
-      g_cfg.maxSpreadPoints               = 6000.0;
-      g_cfg.gilingRec.baseLot             = 0.01;
-      g_cfg.gilingRec.layerStepUSD        = 60.0;
-      g_cfg.gilingRec.cutLossStepUSD      = 120.0;
-      g_cfg.gilingRec.recoveryTriggerPips = 60.0;
-      g_cfg.gilingRec.tpPips              = 120.0;
-      g_cfg.gilingRec.slPlusLockPips      = 25.0;
-      g_cfg.gilingRec.slPlusTrailPips     = 45.0;
+      g_cfg.maxSpreadPoints                = 6000.0;
+      g_cfg.gilingRec.baseLot              = 0.01;
+      g_cfg.gilingRec.layerStepUSD         = 60.0;
+      g_cfg.gilingRec.recoveryLayerStepUSD = 120.0;
+      g_cfg.gilingRec.cutLossStepUSD       = 120.0;
+      g_cfg.gilingRec.recoveryTriggerPips  = 60.0;
+      g_cfg.gilingRec.tpPips               = 120.0;
+      g_cfg.gilingRec.slPlusLockPips       = 25.0;
+      g_cfg.gilingRec.slPlusTrailPips      = 45.0;
    }
 
    g_cfg.pendingCommandId   = 0;
@@ -296,7 +293,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Gilingan Recovery EA v5.10 (Mode Awal Murni - 17 Param) aktif pada %s (1p=%.2f) | Magic: %I64d",
+   PrintFormat("[ZS-X] Gilingan Recovery EA v5.20 (Split Layer - 15 Param) aktif pada %s (1p=%.2f) | Magic: %I64d",
                _Symbol, ZSX_PipSize(_Symbol), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }

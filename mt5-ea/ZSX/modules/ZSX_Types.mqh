@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //|                                                    ZSX_Types.mqh |
-//|           ZS-X Personal MT5 Master EA v5.10 - Shared Types       |
-//|         Pure Baseline: GILINGAN RECOVERY (17 Core Params)        |
+//|           ZS-X Personal MT5 Master EA v5.20 - Shared Types       |
+//|    Recovery Split Layers (15 Core Params + Global Protections)   |
 //+------------------------------------------------------------------+
 #ifndef __ZSX_TYPES_MQH__
 #define __ZSX_TYPES_MQH__
@@ -9,7 +9,7 @@
 // Nilai integer 11 dipertahankan agar kompatibel dengan state lama
 enum ENUM_ZSX_MODULE
 {
-   MOD_GILINGAN_RECOVERY = 11  // Fokus Tunggal: ZS-X Gilingan Recovery (Mode Awal Murni)
+   MOD_GILINGAN_RECOVERY = 11  // Fokus Tunggal: ZS-X Gilingan Recovery (Split Layer)
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -35,27 +35,26 @@ enum ENUM_ZSX_GUARD_ACTION
    GUARD_HARD_LOCK_ONLY = 1  // Hapus pending & kunci tanpa close posisi
 };
 
-// Engine Utama Mode Awal Murni (17 Parameter Inti):
-// RSI 3 [49/51] + Layer 0.55 USD + Cut Loss Langsung Reopen Lot Sama + Recovery dulu baru muncul TP & SL+ Trailing
+// Engine Utama Recovery Split Layer (15 Parameter Inti):
+// Normal: baseLot x maxLayers (step layerStepUSD) -> Cut Loss -> Total lot dibagi rata maxLayers saat Recovery (step recoveryLayerStepUSD)
+// Reset ke baseLot jika melewati maxLot. TP & SL+ hanya muncul setelah recovery BEP + trigger.
 struct ZSXGilingRecParams
 {
-   double baseLot;             // Lot awal normal Layer 1 (default 0.02 XAU / 0.01 BTC)
-   int    timeframeMinutes;    // Timeframe RSI (default 1 = M1, bisa M5/M15)
-   int    rsiPeriod;           // Periode RSI (default 3)
-   double rsiBuyLevel;         // Level RSI BUY (default 51.0 -> RSI >= 51 BUY)
-   double rsiSellLevel;        // Level RSI SELL (default 49.0 -> RSI <= 49 SELL)
-   double layerStepUSD;        // Jarak antar layer (XAU 0.55 USD | BTC 60.0 USD)
-   double lotMultiplier;       // Pengali lot layer (1.0 = Lot Tetap rata, >1.0 = Martingale)
-   int    maxLayers;           // Maksimal layer menggiling sebelum zona Cut Loss (default 5)
-   double maxLot;              // Batas aman maksimal lot per entry (termasuk lot ulang Cut Loss)
-   double cutLossStepUSD;      // Cut Loss otomatis jika sudah Max Layer & lawan arah X USD (0 = OFF)
-   double cutLossMoney;        // Cut Loss otomatis jika floating sisi <= -X uang akun (0 = OFF)
-   bool   reopenSameTotalLot;  // ON = Reopen pakai TOTAL lot yg di-cut loss | OFF = pakai lot layer terakhir
-   double recoveryTriggerPips; // Pemicu muncul TP & SL+ di atas BEP+Hutang (pips)
-   double tpPips;              // Target TP bersih di atas BEP Recovery (pips, 0 = Full Trail SL+)
-   double slPlusLockPips;      // Kunci SL+ minimal di atas BEP Recovery (pips)
-   double slPlusTrailPips;     // Jarak Trailing SL+ mengikuti harga (pips, 0 = OFF)
-   int    cooldownSec;         // Jeda detik setelah tutup profit (setelah Cut Loss langsung reopen instan!)
+   double baseLot;              // Lot awal normal Layer 1 (default 0.01 XAU / 0.01 BTC)
+   int    timeframeMinutes;     // Timeframe RSI (default 1 = M1, bisa M5/M15)
+   int    rsiPeriod;            // Periode RSI (default 3)
+   double rsiBuyLevel;          // Level RSI BUY (default 51.0 -> RSI >= 51 BUY)
+   double rsiSellLevel;         // Level RSI SELL (default 49.0 -> RSI <= 49 SELL)
+   double layerStepUSD;         // Jarak antar layer normal (XAU 0.55 USD | BTC 60.0 USD)
+   double recoveryLayerStepUSD; // Jarak antar layer saat mode Recovery (lebih lebar: XAU 1.10 | BTC 120.0 USD)
+   int    maxLayers;            // Maksimal layer menggiling & pembagi lot recovery (default 5)
+   double maxLot;               // Batas aman maksimal lot recovery (jika lewat, reset ke baseLot)
+   double cutLossStepUSD;       // Cut Loss otomatis jika sudah Max Layer & lawan arah X USD (0 = OFF)
+   double recoveryTriggerPips;  // Pemicu muncul TP & SL+ di atas BEP+Hutang (pips)
+   double tpPips;               // Target TP bersih di atas BEP Recovery (pips, 0 = Full Trail SL+)
+   double slPlusLockPips;       // Kunci SL+ minimal di atas BEP Recovery (pips)
+   double slPlusTrailPips;      // Jarak Trailing SL+ mengikuti harga (pips, 0 = OFF)
+   int    cooldownSec;          // Jeda detik setelah tutup profit (setelah Cut Loss langsung reopen instan!)
 };
 
 struct ZSXScheduleConfig

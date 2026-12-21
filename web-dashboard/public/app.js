@@ -138,7 +138,7 @@ async function sendCommand(type) {
 
 function summarizeActiveParams(cfg) {
   const gr = cfg.params.MOD_GILINGAN_RECOVERY;
-  return `Lot ${gr.baseLot} • M${gr.timeframeMinutes} Step ${gr.layerStepUSD} • RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel} • Max ${gr.maxLayers}L • TP ${gr.tpPips}p`;
+  return `Lot ${gr.baseLot} • Step ${gr.layerStepUSD} / Rec ${gr.recoveryLayerStepUSD} • RSI(${gr.rsiPeriod}) ${gr.rsiSellLevel}/${gr.rsiBuyLevel} • Max ${gr.maxLayers}L • TP ${gr.tpPips}p`;
 }
 
 function renderPairSwitcher(data) {
@@ -328,13 +328,12 @@ function openTuneModal() {
   const pipHint = isBtc ? 'Skala BTCUSD: 1 Pip = 1.00 USD' : 'Skala XAUUSD: 1 Pip = 0.10 USD';
   const cfg = currentState.config;
   const gr = cfg.params.MOD_GILINGAN_RECOVERY;
-  const currency = currentState.telemetry?.accountCurrency || 'USC';
 
-  openModal(`TUNE [${pairId}] • GILINGAN RECOVERY (MURNI)`, `
+  openModal(`TUNE [${pairId}] • GILINGAN RECOVERY (SPLIT v5.20)`, `
     <form id="tune-form" class="modal-body">
       <div class="form-grid-2">
         <div>
-          <label class="field-label">BASE LOT (LAYER 1)</label>
+          <label class="field-label">BASE LOT (LAYER 1 NORMAL)</label>
           <input type="number" step="any" min="0.01" max="50" class="input-dark" name="baseLot" value="${gr.baseLot}" required />
         </div>
         <div>
@@ -356,28 +355,24 @@ function openTuneModal() {
           <input type="number" step="any" min="1" max="99" class="input-dark" name="rsiSellLevel" value="${gr.rsiSellLevel}" required />
         </div>
         <div>
-          <label class="field-label">JARAK LAYER (USD${isBtc ? ', BTC cth: 60' : ', XAU cth: 0.55'})</label>
+          <label class="field-label">JARAK LAYER NORMAL (USD${isBtc ? ', BTC: 60' : ', XAU: 0.55'})</label>
           <input type="number" step="any" min="0.05" max="10000" class="input-dark" name="layerStepUSD" value="${gr.layerStepUSD}" required />
         </div>
         <div>
-          <label class="field-label">MULTIPLIER LOT (1.0=TETAP / &gt;1 MARTI)</label>
-          <input type="number" step="any" min="1" max="3" class="input-dark" name="lotMultiplier" value="${gr.lotMultiplier}" required />
+          <label class="field-label">JARAK LAYER RECOVERY (USD${isBtc ? ', BTC: 120' : ', XAU: 1.10'})</label>
+          <input type="number" step="any" min="0.05" max="10000" class="input-dark" name="recoveryLayerStepUSD" value="${gr.recoveryLayerStepUSD}" required />
         </div>
         <div>
-          <label class="field-label">MAX LAYER MENGGILING</label>
+          <label class="field-label">MAX LAYER &amp; PEMBAGI RECOVERY</label>
           <input type="number" step="1" min="1" max="30" class="input-dark" name="maxLayers" value="${gr.maxLayers}" required />
         </div>
         <div>
-          <label class="field-label">BATAS AMAN MAX LOT (CAP REOPEN)</label>
+          <label class="field-label">MAX LOT RECOVERY (RESET BILA LEWAT)</label>
           <input type="number" step="any" min="0.01" max="100" class="input-dark" name="maxLot" value="${gr.maxLot}" required />
         </div>
         <div>
           <label class="field-label">CUT LOSS JARAK STLH MAX LAYER (USD, 0=OFF)</label>
           <input type="number" step="any" min="0" max="10000" class="input-dark" name="cutLossStepUSD" value="${gr.cutLossStepUSD}" required />
-        </div>
-        <div>
-          <label class="field-label">CUT LOSS UANG FLOATING (${currency}, 0=OFF)</label>
-          <input type="number" step="any" min="0" max="100000000" class="input-dark" name="cutLossMoney" value="${gr.cutLossMoney}" required />
         </div>
         <div>
           <label class="field-label">TRIGGER RECOVERY -&gt; MUNCUL TP/SL+ (PIPS)</label>
@@ -399,18 +394,14 @@ function openTuneModal() {
           <label class="field-label">JEDA SETELAH PROFIT (DTK)</label>
           <input type="number" step="1" min="0" max="300" class="input-dark" name="cooldownSec" value="${gr.cooldownSec}" required />
         </div>
+        <div>
+          <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
+          <input type="number" step="1" min="0" max="50000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
+        </div>
       </div>
-      <div>
-        <label class="field-label">MAX SPREAD GLOBAL (PTS)</label>
-        <input type="number" step="1" min="0" max="50000" class="input-dark" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required />
-      </div>
-      <label class="toggle-row">
-        <span>Reopen Cut Loss = Jumlah Total Lot Semua Layer Terbuka (cth: ${gr.maxLayers}x${gr.baseLot} = ${(gr.baseLot * gr.maxLayers).toFixed(2)} lot)</span>
-        <input type="checkbox" name="reopenSameTotalLot" ${gr.reopenSameTotalLot ? 'checked' : ''} />
-      </label>
       <p class="helper-note">
-        <strong>[${pairId} • ${pipHint} • Mode Awal Murni]</strong><br/>
-        Entry murni RSI(${gr.rsiPeriod}) [&ge;${gr.rsiBuyLevel} BUY / &le;${gr.rsiSellLevel} SELL] tanpa TP/SL awal &rarr; menggiling tiap <strong>${gr.layerStepUSD} USD</strong> &rarr; setelah Cut Loss langsung reopen lot sama &rarr; setelah recovery lunas (+${gr.recoveryTriggerPips}p) baru muncul TP (+${gr.tpPips}p) &amp; SL+ Trailing!
+        <strong>[${pairId} • ${pipHint} • Recovery Split Layer v5.20]</strong><br/>
+        Normal: <strong>${gr.maxLayers} &times; ${gr.baseLot} lot</strong> (jarak ${gr.layerStepUSD} USD) &rarr; Cut Loss: total <strong>${(gr.baseLot * gr.maxLayers).toFixed(2)} lot</strong> dibagi rata ${gr.maxLayers} layer (<strong>${(gr.baseLot).toFixed(2)}/layer</strong>, jarak lebih lebar <strong>${gr.recoveryLayerStepUSD} USD</strong>). Reset ke ${gr.baseLot} bila lewat Max Lot (${gr.maxLot}).
       </p>
       <div class="modal-actions">
         <button type="button" class="btn-cancel" id="m-cancel">BATAL</button>
@@ -432,12 +423,10 @@ function openTuneModal() {
             rsiBuyLevel: Number(f.get('rsiBuyLevel')),
             rsiSellLevel: Number(f.get('rsiSellLevel')),
             layerStepUSD: Number(f.get('layerStepUSD')),
-            lotMultiplier: Number(f.get('lotMultiplier')),
+            recoveryLayerStepUSD: Number(f.get('recoveryLayerStepUSD')),
             maxLayers: Number(f.get('maxLayers')),
             maxLot: Number(f.get('maxLot')),
             cutLossStepUSD: Number(f.get('cutLossStepUSD')),
-            cutLossMoney: Number(f.get('cutLossMoney')),
-            reopenSameTotalLot: Boolean(f.get('reopenSameTotalLot')),
             recoveryTriggerPips: Number(f.get('recoveryTriggerPips')),
             tpPips: Number(f.get('tpPips')),
             slPlusLockPips: Number(f.get('slPlusLockPips')),
@@ -602,7 +591,7 @@ function openConnectModal() {
         1. Buka <code>Tools &rarr; Options &rarr; Expert Advisors</code>.<br/>
         2. Centang <strong>Allow Algorithmic Trading</strong> &amp; <strong>Allow WebRequest for listed URL</strong>.<br/>
         3. Tambahkan URL <code>${info.serverUrl}</code> ke daftar.<br/>
-        4. Pasang <code>ZSX_MasterEA.ex5</code> (v5.10 Mode Awal Murni) di chart <strong>XAUUSDm/c</strong> dan/atau <strong>BTCUSDm/c</strong> memakai URL &amp; API Key yang sama!
+        4. Pasang <code>ZSX_MasterEA.ex5</code> (v5.20 Recovery Split Layer) di chart <strong>XAUUSDm/c</strong> dan/atau <strong>BTCUSDm/c</strong> memakai URL &amp; API Key yang sama!
       </div>
       <button type="button" class="btn-cancel" id="m-cancel">TUTUP</button>
     </div>

@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //|                                                      ZSX_Hud.mqh |
-//|           Clean On-Chart Status Display for ZS-X EA v5.10        |
-//|         Pure Baseline: GILINGAN RECOVERY (17 Core Params)        |
+//|           Clean On-Chart Status Display for ZS-X EA v5.20        |
+//|         Recovery Split Layers (15 Core Params)                   |
 //+------------------------------------------------------------------+
 #ifndef __ZSX_HUD_MQH__
 #define __ZSX_HUD_MQH__
@@ -30,7 +30,7 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
 
    string hud = "";
    hud += "========================================\n";
-   hud += "  ZS-X GILINGAN RECOVERY v5.10 (MURNI)  \n";
+   hud += "  ZS-X GILINGAN RECOVERY v5.20 (SPLIT)  \n";
    hud += "========================================\n";
    hud += StringFormat("Status     : %s\n", StateToLabel(t.state));
    if(t.stateReason != "")
@@ -46,10 +46,10 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
    hud += StringFormat("Open BUY   : %d pos (%.2f lot)\n", t.openBuyCount, t.openBuyLots);
    hud += StringFormat("Open SELL  : %d pos (%.2f lot)\n", t.openSellCount, t.openSellLots);
    hud += StringFormat("Pending    : %d orders\n", t.pendingCount);
-   hud += StringFormat("Giling Rec : M%d RSI(%d) [%.0f/%.0f] | Step %.2f USD | Max %dL (x%.2f)\n",
+   hud += StringFormat("Giling Rec : M%d RSI(%d) [%.0f/%.0f] | Step %.2f / Rec %.2f | Max %dL\n",
                        cfg.gilingRec.timeframeMinutes, cfg.gilingRec.rsiPeriod,
                        cfg.gilingRec.rsiSellLevel, cfg.gilingRec.rsiBuyLevel,
-                       cfg.gilingRec.layerStepUSD, cfg.gilingRec.maxLayers, cfg.gilingRec.lotMultiplier);
+                       cfg.gilingRec.layerStepUSD, cfg.gilingRec.recoveryLayerStepUSD, cfg.gilingRec.maxLayers);
    hud += StringFormat("Rec TP/SL+ : Trig +%.1fp | TP +%.1fp | SL+ +%.1fp (Trail %.1fp)\n",
                        cfg.gilingRec.recoveryTriggerPips, cfg.gilingRec.tpPips,
                        cfg.gilingRec.slPlusLockPips, cfg.gilingRec.slPlusTrailPips);
