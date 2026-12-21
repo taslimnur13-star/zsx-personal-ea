@@ -311,35 +311,11 @@ private:
          return false;
       }
 
-      // Close instan hanya jika Trailing SL+ dimatikan (slPlusTrailPips == 0)
-      datetime now = TimeCurrent();
-      if(trailDist <= 0.0 && tpDist > 0.0 && gainAboveRec >= tpDist && s.totalPL > debtNeed)
-      {
-         m_tpSlActive   = false;
-         m_eaTpPending  = true;
-         m_eaTpExpected = s.count;
-         m_eaTpSeen     = 0;
-         m_eaTpNetPL    = 0.0;
-         m_eaTpDeadline = now + 2;
-         int cls = CloseSideGuaranteed(trade, side);
-         if(cls <= 0) m_eaTpPending = false;
-         else if(m_eaTpPending)
-         {
-            m_eaTpExpected = cls;
-            if(m_eaTpSeen >= m_eaTpExpected) FlushEaTp();
-         }
-         PrintFormat("[ZS-X Gilingan Rec] TARGET TP RECOVERY TERCAPAI! Tutup %d layer | Net +%.2f (Hutang %.2f)",
-                     cls, s.totalPL, debtNeed);
-         m_lastProfitClose = now;
-         m_hudPhase        = "TP PROFIT TERCAPAI!";
-         return true;
-      }
-
-      // FASE RECOVERY LULUS -> TP & SL+ IKUT BERGERAK SEARAH PROFIT!
-      // BUY  -> TP geser ke ATAS mengikuti Bid | SL+ ikut naik mengunci profit
-      // SELL -> TP geser ke BAWAH mengikuti Ask | SL+ ikut turun mengunci profit
+      // FASE RECOVERY LULUS -> TP & SL+ SELALU IKUT BERGERAK SEARAH PROFIT!
+      // BUY  -> TP terus geser ke ATAS mengikuti Bid | SL+ ikut naik mengunci profit
+      // SELL -> TP terus geser ke BAWAH mengikuti Ask | SL+ ikut turun mengunci profit
       m_tpSlActive = true;
-      m_hudPhase   = (side == POSITION_TYPE_BUY) ? "TRAIL TP & SL+ NAIK (BUY)" : "TRAIL TP & SL+ TURUN (SELL)";
+      m_hudPhase   = (side == POSITION_TYPE_BUY) ? "TP & SL+ IKUT NAIK (BUY)" : "TP & SL+ IKUT TURUN (SELL)";
 
       double targetTP = 0.0;
       double candSL   = 0.0;
@@ -361,7 +337,7 @@ private:
          {
             double baseTP = recBepPx + tpDist;
             double dynTP  = bid + tpDist;
-            targetTP = (trailDist > 0.0) ? MathMax(baseTP, dynTP) : baseTP;
+            targetTP = MathMax(baseTP, dynTP);
             if(targetTP < bid + minDist) targetTP = bid + minDist;
             targetTP = ZSX_NormalizePrice(m_symbol, targetTP);
          }
@@ -383,7 +359,7 @@ private:
          {
             double baseTP = recBepPx - tpDist;
             double dynTP  = ask - tpDist;
-            targetTP = (trailDist > 0.0) ? MathMin(baseTP, dynTP) : baseTP;
+            targetTP = MathMin(baseTP, dynTP);
             if(targetTP > ask - minDist) targetTP = ask - minDist;
             targetTP = ZSX_NormalizePrice(m_symbol, targetTP);
          }
