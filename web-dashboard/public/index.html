@@ -67,6 +67,11 @@
         <button type="button" id="btn-reset-guard" class="btn-hud danger sm">RESET</button>
       </div>
 
+      <!-- STATUS / SPREAD / UPDATE WARNING BANNER -->
+      <div id="diag-banner" class="diag-banner hidden">
+        <span id="diag-banner-text">INFO</span>
+      </div>
+
       <!-- TODAY P/L & EQUITY CURVE -->
       <div class="hud-row split-2 border-t">
         <div class="cell pl-cell">
@@ -115,6 +120,10 @@
         <div class="kv-row mt-8">
           <span class="kv-label">Risk per trade</span>
           <span id="val-risk-trade" class="kv-val">Fixed · 0.01 lot</span>
+        </div>
+        <div class="kv-row mt-8">
+          <span class="kv-label">Live spread</span>
+          <span id="val-spread" class="kv-val">-- pts</span>
         </div>
       </section>
 

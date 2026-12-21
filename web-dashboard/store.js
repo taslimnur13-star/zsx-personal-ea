@@ -234,7 +234,13 @@ class StateStore {
         loaded.pairs.XAUUSD.config.targetModule = DEFAULT_MODULE_ID;
         loaded.pairs.BTCUSD.config.targetModule = DEFAULT_MODULE_ID;
       }
-      this._saveRaw(loaded);
+      // Pengaman BTCUSD: jika maxSpreadPoints tersisa < 1000 (skala XAU 400), otomatis naikkan ke 6000
+      if (loaded.pairs.BTCUSD.config.maxSpreadPoints < 1000) {
+        loaded.pairs.BTCUSD.config.maxSpreadPoints = 6000;
+        this._saveRaw(loaded);
+      } else {
+        this._saveRaw(loaded);
+      }
       return loaded;
     } catch (err) {
       console.error('[Store] Gagal membaca state.json, memuat default:', err.message);

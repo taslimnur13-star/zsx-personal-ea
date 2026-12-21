@@ -28,6 +28,11 @@ function fmtSigned(val, dec = 2) {
   return `${n > 0 ? '+' : ''}${n.toFixed(dec)}`;
 }
 
+function parseNum(val, fallback = 0) {
+  const n = Number(String(val ?? '').trim().replace(',', '.'));
+  return Number.isFinite(n) ? n : fallback;
+}
+
 async function apiFetch(url, options = {}) {
   const res = await fetch(url, {
     credentials: 'same-origin',
@@ -197,6 +202,33 @@ function renderDashboard(data) {
   // Guard alert
   $('guard-alert').classList.toggle('hidden', !guardOn);
   if (guardOn) $('guard-alert-reason').textContent = tel?.stateReason || 'Batas Max DD tercapai.';
+
+  // Spread & Diagnostic Banner (deteksi otomatis EA lama / spread tinggi / switch engine)
+  const spNow = tel ? Number(tel.spreadPoints || 0) : 0;
+  const spMax = Number(cfg.maxSpreadPoints || 0);
+  const spBlocked = Boolean(tel && spMax > 0 && spNow > spMax);
+  const spEl = $('val-spread');
+  if (spEl) {
+    spEl.textContent = tel ? `${spNow.toFixed(0)} / ${spMax > 0 ? spMax.toFixed(0) : 'OFF'} pts` : '-- pts';
+    spEl.className = `kv-val ${spBlocked ? 'coral' : ''}`;
+  }
+  const diagEl = $('diag-banner');
+  const diagTxt = $('diag-banner-text');
+  if (diagEl && diagTxt) {
+    const oldEa = Boolean(eaOnline && tel && !tel.startDate);
+    if (spBlocked) {
+      diagEl.className = 'diag-banner danger';
+      diagTxt.textContent = `SPREAD TINGGI (${spNow.toFixed(0)} > ${spMax.toFixed(0)}) — ORDER DITAHAN!`;
+    } else if (oldEa) {
+      diagEl.className = 'diag-banner';
+      diagTxt.textContent = 'MT5 MASIH EA LAMA — UPDATE & F7 COMPILE V6.00';
+    } else if (cfg.targetModule !== activeMod) {
+      diagEl.className = 'diag-banner';
+      diagTxt.textContent = `MENUNGGU SWITCH KE ${cfg.targetModule === 'MOD_STOP_BREAKOUT' ? 'BUY/SELL STOP' : 'GILINGAN RECOVERY'}`;
+    } else {
+      diagEl.className = 'diag-banner hidden';
+    }
+  }
 
   // Today P/L & Equity Curve
   const todayPL = tel ? Number(tel.todayProfit || 0) : 0;
@@ -377,7 +409,7 @@ function openSettingsModal(initialTab = 'engine') {
       bodyHtml = `
         <form id="f-guard" class="modal-body" style="padding:0">
           <div class="form-grid-2">
-            <div><label class="field-label">MAX SPREAD (PTS)</label><input type="number" step="1" min="0" class="input-hud" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required /></div>
+            <div><label class="field-label">MAX SPREAD (PTS · BTC:6000)</label><input type="number" step="1" min="0" class="input-hud" name="maxSpreadPoints" value="${cfg.maxSpreadPoints}" required /></div>
             <div><label class="field-label">TARGET HARIAN</label><input type="number" step="any" min="10" class="input-hud" name="targetUSC" value="${cfg.dailyTarget.targetUSC}" required /></div>
             <div><label class="field-label">MAX DD GUARD (%)</label><input type="number" step="any" min="1" max="95" class="input-hud" name="maxDDPct" value="${cfg.equityGuard.maxDDPct}" required /></div>
             <div><label class="field-label">AKSI GUARD</label><select class="select-hud" name="action"><option value="CLOSE_AND_LOCK" ${cfg.equityGuard.action === 'CLOSE_AND_LOCK' ? 'selected' : ''}>CLOSE &amp; LOCK</option><option value="HARD_LOCK_ONLY" ${cfg.equityGuard.action === 'HARD_LOCK_ONLY' ? 'selected' : ''}>LOCK ONLY</option></select></div>
@@ -409,16 +441,16 @@ function openSettingsModal(initialTab = 'engine') {
           const patch = {
             params: {
               MOD_STOP_BREAKOUT: {
-                lotSize: Number(f.get('lotSize')),
-                entryOffsetPips: Number(f.get('entryOffsetPips')),
-                stopLossPips: Number(f.get('stopLossPips')),
-                takeProfitPips: Number(f.get('takeProfitPips')),
-                trailStartPips: Number(f.get('trailStartPips')),
-                beLockPips: Number(f.get('beLockPips')),
-                trailStepPips: Number(f.get('trailStepPips')),
-                cooldownSec: Number(f.get('cooldownSec')),
-                maxTradesPerDay: Number(f.get('maxTradesPerDay')),
-                maxPendingAgeSec: Number(f.get('maxPendingAgeSec')),
+                lotSize: parseNum(f.get('lotSize'), sb.lotSize),
+                entryOffsetPips: parseNum(f.get('entryOffsetPips'), sb.entryOffsetPips),
+                stopLossPips: parseNum(f.get('stopLossPips'), sb.stopLossPips),
+                takeProfitPips: parseNum(f.get('takeProfitPips'), sb.takeProfitPips),
+                trailStartPips: parseNum(f.get('trailStartPips'), sb.trailStartPips),
+                beLockPips: parseNum(f.get('beLockPips'), sb.beLockPips),
+                trailStepPips: parseNum(f.get('trailStepPips'), sb.trailStepPips),
+                cooldownSec: Math.round(parseNum(f.get('cooldownSec'), sb.cooldownSec)),
+                maxTradesPerDay: Math.round(parseNum(f.get('maxTradesPerDay'), sb.maxTradesPerDay)),
+                maxPendingAgeSec: Math.round(parseNum(f.get('maxPendingAgeSec'), sb.maxPendingAgeSec)),
                 ocoEnabled: Boolean(f.get('ocoEnabled')),
                 followPrice: Boolean(f.get('followPrice'))
               }
@@ -438,20 +470,20 @@ function openSettingsModal(initialTab = 'engine') {
           const patch = {
             params: {
               MOD_GILINGAN_RECOVERY: {
-                baseLot: Number(f.get('baseLot')),
-                timeframeMinutes: Number(f.get('timeframeMinutes')),
-                rsiPeriod: Number(f.get('rsiPeriod')),
-                maxLayers: Number(f.get('maxLayers')),
-                rsiBuyLevel: Number(f.get('rsiBuyLevel')),
-                rsiSellLevel: Number(f.get('rsiSellLevel')),
-                layerStepUSD: Number(f.get('layerStepUSD')),
-                recoveryLayerStepUSD: Number(f.get('recoveryLayerStepUSD')),
-                maxLot: Number(f.get('maxLot')),
-                cutLossStepUSD: Number(f.get('cutLossStepUSD')),
-                recoveryTriggerPips: Number(f.get('recoveryTriggerPips')),
-                tpPips: Number(f.get('tpPips')),
-                slPlusLockPips: Number(f.get('slPlusLockPips')),
-                slPlusTrailPips: Number(f.get('slPlusTrailPips')),
+                baseLot: parseNum(f.get('baseLot'), gr.baseLot),
+                timeframeMinutes: Math.round(parseNum(f.get('timeframeMinutes'), gr.timeframeMinutes)),
+                rsiPeriod: Math.round(parseNum(f.get('rsiPeriod'), gr.rsiPeriod)),
+                maxLayers: Math.round(parseNum(f.get('maxLayers'), gr.maxLayers)),
+                rsiBuyLevel: parseNum(f.get('rsiBuyLevel'), gr.rsiBuyLevel),
+                rsiSellLevel: parseNum(f.get('rsiSellLevel'), gr.rsiSellLevel),
+                layerStepUSD: parseNum(f.get('layerStepUSD'), gr.layerStepUSD),
+                recoveryLayerStepUSD: parseNum(f.get('recoveryLayerStepUSD'), gr.recoveryLayerStepUSD),
+                maxLot: parseNum(f.get('maxLot'), gr.maxLot),
+                cutLossStepUSD: parseNum(f.get('cutLossStepUSD'), gr.cutLossStepUSD),
+                recoveryTriggerPips: parseNum(f.get('recoveryTriggerPips'), gr.recoveryTriggerPips),
+                tpPips: parseNum(f.get('tpPips'), gr.tpPips),
+                slPlusLockPips: parseNum(f.get('slPlusLockPips'), gr.slPlusLockPips),
+                slPlusTrailPips: parseNum(f.get('slPlusTrailPips'), gr.slPlusTrailPips),
                 cooldownSec: gr.cooldownSec
               }
             }
@@ -468,9 +500,9 @@ function openSettingsModal(initialTab = 'engine') {
           ev.preventDefault();
           const f = new FormData(fgd);
           await patchConfig({
-            maxSpreadPoints: Number(f.get('maxSpreadPoints')),
-            dailyTarget: { enabled: Boolean(f.get('targetOn')), targetUSC: Number(f.get('targetUSC')) },
-            equityGuard: { enabled: Boolean(f.get('guardOn')), maxDDPct: Number(f.get('maxDDPct')), action: String(f.get('action')) },
+            maxSpreadPoints: Math.round(parseNum(f.get('maxSpreadPoints'), cfg.maxSpreadPoints)),
+            dailyTarget: { enabled: Boolean(f.get('targetOn')), targetUSC: parseNum(f.get('targetUSC'), cfg.dailyTarget.targetUSC) },
+            equityGuard: { enabled: Boolean(f.get('guardOn')), maxDDPct: parseNum(f.get('maxDDPct'), cfg.equityGuard.maxDDPct), action: String(f.get('action')) },
             schedule: { enabled: Boolean(f.get('schedOn')), startTime: String(f.get('startTime')), endTime: String(f.get('endTime')), utcOffsetHours: cfg.schedule.utcOffsetHours }
           }, `[${pairId}] Risk & Jadwal disimpan!`);
           closeModal();
