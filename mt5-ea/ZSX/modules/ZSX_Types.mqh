@@ -72,7 +72,7 @@ struct ZSXLimitBounceParams
    int    maxPendingAgeSec; // Auto-refresh pending jika diam terlalu lama (detik, 0 = OFF)
 };
 
-// Engine v6.40: RSI 99-9 (Re-Entry Cycle + Trailing TP ketika semua profit)
+// Engine v6.50: RSI 99-9 (Hook Confirmation + Progressive Step + Layer Cooldown + Trailing TP)
 struct ZSXRsi999Params
 {
    double baseLot;             // Lot per posisi
@@ -83,7 +83,11 @@ struct ZSXRsi999Params
    double rsiResetLevel;       // Level reset/re-arm di tengah (default 50.0)
    double rsiSellLevel;        // Entry SELL pertama (default 95.0)
    double rsiSellReentryLevel; // Re-entry SELL setelah reset (default 99.0)
+   double rsiHookDelta;        // Konfirmasi pantulan RSI sebelum buka (0 = langsung)
    int    maxLayers;           // Maksimal layer open (default 5)
+   double layerStepUSD;        // Jarak minimal awal antar layer (XAU 0.55 | BTC 60 USD)
+   double stepMultiplier;      // Pengali jarak layer makin melebar (default 1.5x)
+   int    layerCooldownSec;    // Jeda detik minimal antar layer (default 60 dtk)
    double trailStartPips;      // Profit pemicu Trailing TP/SL+ (XAU 10p | BTC 100p)
    double trailDistancePips;   // Jarak Trailing TP/SL+ mengikuti profit (XAU 5p | BTC 50p)
    int    cooldownSec;         // Jeda detik setelah semua posisi close (default 3)

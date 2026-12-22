@@ -1,11 +1,10 @@
 //+------------------------------------------------------------------+
 //|                                               ZSX_ModRsi999.mqh  |
-//|     ZS-X RSI 99-9 ENGINE v6.40 (Re-Entry Cycle + Trailing TP)    |
-//|  - BUY  : RSI <= 5 entry -> naik >= 50 (reset) -> turun <= 1     |
-//|           langsung re-entry BUY lagi (ulang terus s/d maxLayers) |
-//|  - SELL : RSI >= 95 entry -> turun <= 50 (reset) -> naik >= 99   |
-//|           langsung re-entry SELL lagi (ulang terus s/d maxLayers)|
-//|  - EXIT : Jika SEMUA posisi profit & >= trailStartPips dari BEP, |
+//|    ZS-X RSI 99-9 ENGINE v6.50 (Hook + Progressive + Cooldown)    |
+//|  - BUY  : RSI <= 5 tunggu pantul (+hook) -> reset >= 50 ->       |
+//|           RSI <= 1 tunggu pantul (+hook) + step melebar + jeda   |
+//|  - SELL : Cermin persis (95 -> 50 -> 99)                         |
+//|  - EXIT : Saat SEMUA posisi profit & >= trailStartPips dari BEP, |
 //|           TP & SL+ aktif mengikuti profit (jarak trailDistance)  |
 //+------------------------------------------------------------------+
 #ifndef __ZSX_MOD_RSI_999_MQH__
@@ -25,9 +24,13 @@ private:
    int             m_cRsiPer;
    datetime        m_lastCloseTime;
    datetime        m_lastEntryTime;
-   bool            m_buyArmed;       // True setelah RSI naik >= rsiResetLevel saat pegang BUY
-   bool            m_sellArmed;      // True setelah RSI turun <= rsiResetLevel saat pegang SELL
-   bool            m_trailingActive; // True saat semua posisi profit & Trailing TP/SL+ aktif
+   bool            m_buyArmed;
+   bool            m_sellArmed;
+   bool            m_buyDipSeen;
+   double          m_minRsiBuy;
+   bool            m_sellPeakSeen;
+   double          m_maxRsiSell;
+   bool            m_trailingActive;
    double          m_hudRsi;
    string          m_hudPhase;
 
@@ -51,12 +54,36 @@ private:
       return (m_rsiH != INVALID_HANDLE);
    }
 
-   void ScanSide(const ENUM_POSITION_TYPE side, int &posCount, double &totalLots, double &avgPrice, double &totalPL)
+   void ResetSignals()
    {
-      posCount  = 0;
-      totalLots = 0.0;
-      avgPrice  = 0.0;
-      totalPL   = 0.0;
+      m_buyDipSeen   = false;
+      m_minRsiBuy    = 100.0;
+      m_sellPeakSeen = false;
+      m_maxRsiSell   = 0.0;
+   }
+
+   double CalcProgressiveStep(const int existingCount, const double baseStep, const double stepMult) const
+   {
+      double step = MathMax(0.05, baseStep);
+      double mult = MathMax(1.0, MathMin(3.0, stepMult));
+      int    exp  = MathMax(0, existingCount - 1);
+      return step * MathPow(mult, exp);
+   }
+
+   void ScanSide(const ENUM_POSITION_TYPE side,
+                 int &posCount,
+                 double &totalLots,
+                 double &avgPrice,
+                 double &totalPL,
+                 double &lowestOpen,
+                 double &highestOpen)
+   {
+      posCount    = 0;
+      totalLots   = 0.0;
+      avgPrice    = 0.0;
+      totalPL     = 0.0;
+      lowestOpen  = 0.0;
+      highestOpen = 0.0;
       double weightedSum = 0.0;
 
       int total = PositionsTotal();
@@ -71,6 +98,17 @@ private:
          double vol = PositionGetDouble(POSITION_VOLUME);
          double px  = PositionGetDouble(POSITION_PRICE_OPEN);
          double pl  = PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
+
+         if(posCount == 0)
+         {
+            lowestOpen  = px;
+            highestOpen = px;
+         }
+         else
+         {
+            if(px < lowestOpen)  lowestOpen  = px;
+            if(px > highestOpen) highestOpen = px;
+         }
 
          posCount++;
          totalLots   += vol;
@@ -164,7 +202,6 @@ private:
 
       double gainDist = (side == POSITION_TYPE_BUY) ? (bid - avgPrice) : (avgPrice - ask);
 
-      // Wajib SEMUA posisi gabungan sudah profit bersih sebelum Trailing TP/SL+ aktif
       if(!m_trailingActive && (totalPL <= 0.0 || gainDist < startDist))
          return;
 
@@ -202,12 +239,54 @@ private:
       ApplyTrailingStops(trade, side, bid, ask, pt, minDist, candSL, targetTP);
    }
 
+   bool CheckBuyHook(const double rsiVal, const double triggerLevel, const double hookDelta)
+   {
+      if(hookDelta <= 0.0)
+         return (rsiVal <= triggerLevel);
+
+      if(rsiVal <= triggerLevel)
+      {
+         m_buyDipSeen = true;
+         if(rsiVal < m_minRsiBuy) m_minRsiBuy = rsiVal;
+         return false;
+      }
+      if(m_buyDipSeen)
+      {
+         if(rsiVal < m_minRsiBuy) m_minRsiBuy = rsiVal;
+         if(rsiVal >= m_minRsiBuy + hookDelta)
+            return true;
+      }
+      return false;
+   }
+
+   bool CheckSellHook(const double rsiVal, const double triggerLevel, const double hookDelta)
+   {
+      if(hookDelta <= 0.0)
+         return (rsiVal >= triggerLevel);
+
+      if(rsiVal >= triggerLevel)
+      {
+         m_sellPeakSeen = true;
+         if(rsiVal > m_maxRsiSell) m_maxRsiSell = rsiVal;
+         return false;
+      }
+      if(m_sellPeakSeen)
+      {
+         if(rsiVal > m_maxRsiSell) m_maxRsiSell = rsiVal;
+         if(rsiVal <= m_maxRsiSell - hookDelta)
+            return true;
+      }
+      return false;
+   }
+
 public:
    CModRsi999()
       : m_symbol(""), m_magic(0), m_rsiH(INVALID_HANDLE), m_cTF(PERIOD_M1), m_cRsiPer(0),
         m_lastCloseTime(0), m_lastEntryTime(0),
-        m_buyArmed(false), m_sellArmed(false), m_trailingActive(false),
-        m_hudRsi(50.0), m_hudPhase("STANDBY")
+        m_buyArmed(false), m_sellArmed(false),
+        m_buyDipSeen(false), m_minRsiBuy(100.0),
+        m_sellPeakSeen(false), m_maxRsiSell(0.0),
+        m_trailingActive(false), m_hudRsi(50.0), m_hudPhase("STANDBY")
    {
    }
 
@@ -220,6 +299,7 @@ public:
       m_buyArmed       = false;
       m_sellArmed      = false;
       m_trailingActive = false;
+      ResetSignals();
       m_hudRsi         = 50.0;
       m_hudPhase       = "READY";
    }
@@ -236,6 +316,7 @@ public:
       m_buyArmed       = false;
       m_sellArmed      = false;
       m_trailingActive = false;
+      ResetSignals();
       m_hudPhase       = "RESET";
    }
 
@@ -268,12 +349,16 @@ public:
 
       int    buyCnt = 0, sellCnt = 0;
       double buyLots = 0.0, sellLots = 0.0, buyAvg = 0.0, sellAvg = 0.0, buyPL = 0.0, sellPL = 0.0;
-      ScanSide(POSITION_TYPE_BUY,  buyCnt,  buyLots,  buyAvg,  buyPL);
-      ScanSide(POSITION_TYPE_SELL, sellCnt, sellLots, sellAvg, sellPL);
+      double buyLow = 0.0, buyHigh = 0.0, sellLow = 0.0, sellHigh = 0.0;
+      ScanSide(POSITION_TYPE_BUY,  buyCnt,  buyLots,  buyAvg,  buyPL,  buyLow,  buyHigh);
+      ScanSide(POSITION_TYPE_SELL, sellCnt, sellLots, sellAvg, sellPL, sellLow, sellHigh);
 
       datetime now = TimeCurrent();
+      double bid = SymbolInfoDouble(m_symbol, SYMBOL_BID);
+      double ask = SymbolInfoDouble(m_symbol, SYMBOL_ASK);
+      if(bid <= 0.0 || ask <= 0.0)
+         return;
 
-      // Reset state jika semua posisi sudah tertutup
       if(buyCnt == 0 && sellCnt == 0)
       {
          m_buyArmed       = false;
@@ -294,70 +379,94 @@ public:
          return;
       }
 
-      int    maxLay = MathMax(1, MathMin(30, p.maxLayers));
-      double lot    = ZSX_NormalizeLots(m_symbol, MathMax(0.01, p.baseLot));
+      int    maxLay    = MathMax(1, MathMin(30, p.maxLayers));
+      double lot       = ZSX_NormalizeLots(m_symbol, MathMax(0.01, p.baseLot));
+      double hookDelta = MathMax(0.0, p.rsiHookDelta);
+      int    layCD     = MathMax(0, p.layerCooldownSec);
 
-      // 2. SIKLUS RE-ENTRY BUY:
-      //    Setelah posisi BUY terbuka -> tunggu RSI naik >= rsiResetLevel (50) -> re-arm -> turun <= rsiBuyReentryLevel (1) buka lagi!
+      // 2. SIKLUS RE-ENTRY BUY (Reset >= 50 -> Hook RSI <= 1 -> Step Melebar + Jeda Waktu)
       if(buyCnt > 0)
       {
          if(rsiVal >= p.rsiResetLevel)
-            m_buyArmed = true;
-
-         if(!m_trailingActive && m_buyArmed && buyCnt < maxLay &&
-            spreadOk && now >= m_lastEntryTime + 1 && rsiVal <= p.rsiBuyReentryLevel)
          {
-            if(trade.Buy(lot, m_symbol, 0.0, 0.0, 0.0, StringFormat("ZSX-999-B%d", buyCnt + 1)))
+            m_buyArmed   = true;
+            m_buyDipSeen = false;
+            m_minRsiBuy  = 100.0;
+         }
+
+         if(!m_trailingActive && m_buyArmed && buyCnt < maxLay && spreadOk)
+         {
+            double reqStep = CalcProgressiveStep(buyCnt, p.layerStepUSD, p.stepMultiplier);
+            bool   distOk  = (ask <= buyLow - reqStep);
+            bool   timeOk  = (now >= m_lastEntryTime + layCD);
+
+            if(distOk && timeOk && CheckBuyHook(rsiVal, p.rsiBuyReentryLevel, hookDelta))
             {
-               m_buyArmed      = false;
-               m_lastEntryTime = now;
-               ClearSideStops(trade, POSITION_TYPE_BUY);
-               PrintFormat("[ZS-X RSI 99-9] RE-ENTRY BUY #%d/%d! RSI(%d)=%.1f <= %.1f | Lot %.2f",
-                           buyCnt + 1, maxLay, p.rsiPeriod, rsiVal, p.rsiBuyReentryLevel, lot);
+               if(trade.Buy(lot, m_symbol, 0.0, 0.0, 0.0, StringFormat("ZSX-999-B%d", buyCnt + 1)))
+               {
+                  m_buyArmed      = false;
+                  m_lastEntryTime = now;
+                  ResetSignals();
+                  ClearSideStops(trade, POSITION_TYPE_BUY);
+                  PrintFormat("[ZS-X RSI 99-9] RE-ENTRY BUY #%d/%d! RSI=%.1f (min=%.1f+%.1f) | Step %.2f USD",
+                              buyCnt + 1, maxLay, rsiVal, m_minRsiBuy, hookDelta, reqStep);
+               }
+               return;
             }
+            if(!m_trailingActive)
+               m_hudPhase = m_buyDipSeen
+                            ? StringFormat("BUY %dL TUNGGU PANTUL (+%.1f)", buyCnt, hookDelta)
+                            : StringFormat("BUY %dL ARMED (Step %.2f)", buyCnt, reqStep);
             return;
          }
 
          if(!m_trailingActive)
-         {
-            m_hudPhase = m_buyArmed
-                         ? StringFormat("BUY %dL ARMED -> TUNGGU <=%.0f", buyCnt, p.rsiBuyReentryLevel)
-                         : StringFormat("BUY %dL -> RESET >=%.0f", buyCnt, p.rsiResetLevel);
-         }
+            m_hudPhase = StringFormat("BUY %dL -> RESET >=%.0f", buyCnt, p.rsiResetLevel);
          return;
       }
 
-      // 3. SIKLUS RE-ENTRY SELL:
-      //    Setelah posisi SELL terbuka -> tunggu RSI turun <= rsiResetLevel (50) -> re-arm -> naik >= rsiSellReentryLevel (99) buka lagi!
+      // 3. SIKLUS RE-ENTRY SELL (Reset <= 50 -> Hook RSI >= 99 -> Step Melebar + Jeda Waktu)
       if(sellCnt > 0)
       {
          if(rsiVal <= p.rsiResetLevel)
-            m_sellArmed = true;
-
-         if(!m_trailingActive && m_sellArmed && sellCnt < maxLay &&
-            spreadOk && now >= m_lastEntryTime + 1 && rsiVal >= p.rsiSellReentryLevel)
          {
-            if(trade.Sell(lot, m_symbol, 0.0, 0.0, 0.0, StringFormat("ZSX-999-S%d", sellCnt + 1)))
+            m_sellArmed    = true;
+            m_sellPeakSeen = false;
+            m_maxRsiSell   = 0.0;
+         }
+
+         if(!m_trailingActive && m_sellArmed && sellCnt < maxLay && spreadOk)
+         {
+            double reqStep = CalcProgressiveStep(sellCnt, p.layerStepUSD, p.stepMultiplier);
+            bool   distOk  = (bid >= sellHigh + reqStep);
+            bool   timeOk  = (now >= m_lastEntryTime + layCD);
+
+            if(distOk && timeOk && CheckSellHook(rsiVal, p.rsiSellReentryLevel, hookDelta))
             {
-               m_sellArmed     = false;
-               m_lastEntryTime = now;
-               ClearSideStops(trade, POSITION_TYPE_SELL);
-               PrintFormat("[ZS-X RSI 99-9] RE-ENTRY SELL #%d/%d! RSI(%d)=%.1f >= %.1f | Lot %.2f",
-                           sellCnt + 1, maxLay, p.rsiPeriod, rsiVal, p.rsiSellReentryLevel, lot);
+               if(trade.Sell(lot, m_symbol, 0.0, 0.0, 0.0, StringFormat("ZSX-999-S%d", sellCnt + 1)))
+               {
+                  m_sellArmed     = false;
+                  m_lastEntryTime = now;
+                  ResetSignals();
+                  ClearSideStops(trade, POSITION_TYPE_SELL);
+                  PrintFormat("[ZS-X RSI 99-9] RE-ENTRY SELL #%d/%d! RSI=%.1f (max=%.1f-%.1f) | Step %.2f USD",
+                              sellCnt + 1, maxLay, rsiVal, m_maxRsiSell, hookDelta, reqStep);
+               }
+               return;
             }
+            if(!m_trailingActive)
+               m_hudPhase = m_sellPeakSeen
+                            ? StringFormat("SELL %dL TUNGGU TURUN (-%.1f)", sellCnt, hookDelta)
+                            : StringFormat("SELL %dL ARMED (Step %.2f)", sellCnt, reqStep);
             return;
          }
 
          if(!m_trailingActive)
-         {
-            m_hudPhase = m_sellArmed
-                         ? StringFormat("SELL %dL ARMED -> TUNGGU >=%.0f", sellCnt, p.rsiSellReentryLevel)
-                         : StringFormat("SELL %dL -> RESET <=%.0f", sellCnt, p.rsiResetLevel);
-         }
+            m_hudPhase = StringFormat("SELL %dL -> RESET <=%.0f", sellCnt, p.rsiResetLevel);
          return;
       }
 
-      // 4. ENTRY PERTAMA (0 posisi terbuka — real-time tick, tanpa tunggu close candle!)
+      // 4. ENTRY PERTAMA (0 posisi terbuka — Konfirmasi Hook RSI berbalik!)
       if(!spreadOk)
       {
          m_hudPhase = "SPREAD TINGGI";
@@ -370,7 +479,7 @@ public:
          return;
       }
 
-      if(rsiVal <= p.rsiBuyLevel)
+      if(CheckBuyHook(rsiVal, p.rsiBuyLevel, hookDelta))
       {
          if(trade.Buy(lot, m_symbol, 0.0, 0.0, 0.0, "ZSX-999-B1"))
          {
@@ -378,14 +487,15 @@ public:
             m_sellArmed      = false;
             m_trailingActive = false;
             m_lastEntryTime  = now;
+            ResetSignals();
             m_hudPhase       = "BUY #1 AKTIF";
-            PrintFormat("[ZS-X RSI 99-9] ENTRY BUY #1! RSI(%d)=%.1f <= %.1f | Lot %.2f",
-                        p.rsiPeriod, rsiVal, p.rsiBuyLevel, lot);
+            PrintFormat("[ZS-X RSI 99-9] ENTRY BUY #1 (HOOK)! RSI(%d)=%.1f | Lot %.2f",
+                        p.rsiPeriod, rsiVal, lot);
          }
          return;
       }
 
-      if(rsiVal >= p.rsiSellLevel)
+      if(CheckSellHook(rsiVal, p.rsiSellLevel, hookDelta))
       {
          if(trade.Sell(lot, m_symbol, 0.0, 0.0, 0.0, "ZSX-999-S1"))
          {
@@ -393,14 +503,20 @@ public:
             m_sellArmed      = false;
             m_trailingActive = false;
             m_lastEntryTime  = now;
+            ResetSignals();
             m_hudPhase       = "SELL #1 AKTIF";
-            PrintFormat("[ZS-X RSI 99-9] ENTRY SELL #1! RSI(%d)=%.1f >= %.1f | Lot %.2f",
-                        p.rsiPeriod, rsiVal, p.rsiSellLevel, lot);
+            PrintFormat("[ZS-X RSI 99-9] ENTRY SELL #1 (HOOK)! RSI(%d)=%.1f | Lot %.2f",
+                        p.rsiPeriod, rsiVal, lot);
          }
          return;
       }
 
-      m_hudPhase = StringFormat("TUNGGU RSI (<=%.0f BUY | >=%.0f SELL)", p.rsiBuyLevel, p.rsiSellLevel);
+      if(m_buyDipSeen)
+         m_hudPhase = StringFormat("DIP %.1f -> TUNGGU PANTUL +%.1f", m_minRsiBuy, hookDelta);
+      else if(m_sellPeakSeen)
+         m_hudPhase = StringFormat("PEAK %.1f -> TUNGGU TURUN -%.1f", m_maxRsiSell, hookDelta);
+      else
+         m_hudPhase = StringFormat("TUNGGU RSI (<=%.0f BUY | >=%.0f SELL)", p.rsiBuyLevel, p.rsiSellLevel);
    }
 };
 

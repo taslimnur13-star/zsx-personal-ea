@@ -163,7 +163,11 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.rsi999.rsiResetLevel       = ZSX_JsonGetDouble(r9Obj, "rsiResetLevel", cfg.rsi999.rsiResetLevel);
          cfg.rsi999.rsiSellLevel        = ZSX_JsonGetDouble(r9Obj, "rsiSellLevel", cfg.rsi999.rsiSellLevel);
          cfg.rsi999.rsiSellReentryLevel = ZSX_JsonGetDouble(r9Obj, "rsiSellReentryLevel", cfg.rsi999.rsiSellReentryLevel);
+         cfg.rsi999.rsiHookDelta        = ZSX_JsonGetDouble(r9Obj, "rsiHookDelta", cfg.rsi999.rsiHookDelta);
          cfg.rsi999.maxLayers           = ZSX_JsonGetInt(r9Obj, "maxLayers", cfg.rsi999.maxLayers);
+         cfg.rsi999.layerStepUSD        = ZSX_JsonGetDouble(r9Obj, "layerStepUSD", cfg.rsi999.layerStepUSD);
+         cfg.rsi999.stepMultiplier      = ZSX_JsonGetDouble(r9Obj, "stepMultiplier", cfg.rsi999.stepMultiplier);
+         cfg.rsi999.layerCooldownSec    = ZSX_JsonGetInt(r9Obj, "layerCooldownSec", cfg.rsi999.layerCooldownSec);
          cfg.rsi999.trailStartPips      = ZSX_JsonGetDouble(r9Obj, "trailStartPips", cfg.rsi999.trailStartPips);
          cfg.rsi999.trailDistancePips   = ZSX_JsonGetDouble(r9Obj, "trailDistancePips", cfg.rsi999.trailDistancePips);
          cfg.rsi999.cooldownSec         = ZSX_JsonGetInt(r9Obj, "cooldownSec", cfg.rsi999.cooldownSec);

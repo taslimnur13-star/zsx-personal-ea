@@ -133,7 +133,11 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         rsiResetLevel: 50.0,
         rsiSellLevel: 95.0,
         rsiSellReentryLevel: 99.0,
+        rsiHookDelta: 2.0,
         maxLayers: 5,
+        layerStepUSD: isBtc ? 60.0 : 0.55,
+        stepMultiplier: 1.5,
+        layerCooldownSec: 60,
         trailStartPips: isBtc ? 100.0 : 10.0,
         trailDistancePips: isBtc ? 50.0 : 5.0,
         cooldownSec: 3
@@ -485,7 +489,11 @@ class StateStore {
         r9.rsiResetLevel = clampNum(inc.rsiResetLevel, 1.0, 99.0, r9.rsiResetLevel);
         r9.rsiSellLevel = clampNum(inc.rsiSellLevel, 1.0, 99.0, r9.rsiSellLevel);
         r9.rsiSellReentryLevel = clampNum(inc.rsiSellReentryLevel, 1.0, 99.9, r9.rsiSellReentryLevel);
+        r9.rsiHookDelta = clampNum(inc.rsiHookDelta, 0.0, 20.0, r9.rsiHookDelta);
         r9.maxLayers = clampInt(inc.maxLayers, 1, 30, r9.maxLayers);
+        r9.layerStepUSD = clampNum(inc.layerStepUSD, 0.05, 10000.0, r9.layerStepUSD);
+        r9.stepMultiplier = clampNum(inc.stepMultiplier, 1.0, 3.0, r9.stepMultiplier);
+        r9.layerCooldownSec = clampInt(inc.layerCooldownSec, 0, 600, r9.layerCooldownSec);
         r9.trailStartPips = clampNum(inc.trailStartPips, 1.0, 5000.0, r9.trailStartPips);
         r9.trailDistancePips = clampNum(inc.trailDistancePips, 1.0, 5000.0, r9.trailDistancePips);
         r9.cooldownSec = clampInt(inc.cooldownSec, 0, 300, r9.cooldownSec);

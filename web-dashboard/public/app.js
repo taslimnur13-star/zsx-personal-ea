@@ -481,11 +481,15 @@ function openSettingsModal(initialTab = 'engine') {
             <div><label class="field-label">JEDA CLOSE (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="cooldownSec" value="${r9.cooldownSec}" required /></div>
             <div><label class="field-label">RSI SELL #1 (&ge; 95)</label><input type="number" step="any" min="1" max="99" class="input-hud" name="rsiSellLevel" value="${r9.rsiSellLevel}" required /></div>
             <div><label class="field-label">RSI SELL #2 (&ge; 99)</label><input type="number" step="any" min="1" max="99.9" class="input-hud" name="rsiSellReentryLevel" value="${r9.rsiSellReentryLevel ?? 99}" required /></div>
+            <div><label class="field-label">HOOK PANTUL (RSI)</label><input type="number" step="any" min="0" max="20" class="input-hud" name="rsiHookDelta" value="${r9.rsiHookDelta ?? 2}" required /></div>
+            <div><label class="field-label">JEDA LAYER (DTK)</label><input type="number" step="1" min="0" max="600" class="input-hud" name="layerCooldownSec" value="${r9.layerCooldownSec ?? 60}" required /></div>
+            <div><label class="field-label">STEP AWAL (USD)</label><input type="number" step="any" min="0.05" class="input-hud" name="layerStepUSD" value="${r9.layerStepUSD ?? 0.55}" required /></div>
+            <div><label class="field-label">PENGALI STEP (x)</label><input type="number" step="any" min="1" max="3" class="input-hud" name="stepMultiplier" value="${r9.stepMultiplier ?? 1.5}" required /></div>
             <div><label class="field-label">MULAI TRAIL (PIPS)</label><input type="number" step="any" min="1" class="input-hud" name="trailStartPips" value="${r9.trailStartPips ?? 10}" required /></div>
             <div><label class="field-label">JARAK TRAIL (PIPS)</label><input type="number" step="any" min="1" class="input-hud" name="trailDistancePips" value="${r9.trailDistancePips ?? 5}" required /></div>
           </div>
           <p class="helper-note">
-            <strong>BUY:</strong> RSI &le; ${r9.rsiBuyLevel} entry &rarr; naik &ge; ${r9.rsiResetLevel ?? 50} (reset) &rarr; turun &le; ${r9.rsiBuyReentryLevel ?? 1} re-entry lagi. <strong>SELL:</strong> sebaliknya (${r9.rsiSellLevel} &rarr; ${r9.rsiResetLevel ?? 50} &rarr; ${r9.rsiSellReentryLevel ?? 99}). Saat semua posisi profit (+${r9.trailStartPips ?? 10}p), TP &amp; SL+ ikut profit dengan jarak <strong>${r9.trailDistancePips ?? 5}p</strong>.
+            <strong>v6.50:</strong> Tunggu pantulan <strong>+${r9.rsiHookDelta ?? 2}</strong> RSI, jarak melebar <strong>${r9.layerStepUSD ?? 0.55} USD (&times;${r9.stepMultiplier ?? 1.5})</strong>, jeda <strong>${r9.layerCooldownSec ?? 60} dtk</strong> antar layer. Profit +${r9.trailStartPips ?? 10}p &rarr; TP &amp; SL+ trail ${r9.trailDistancePips ?? 5}p.
           </p>
           <div class="modal-actions">
             <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
@@ -626,6 +630,10 @@ function openSettingsModal(initialTab = 'engine') {
                 rsiResetLevel: parseNum(f.get('rsiResetLevel'), r9.rsiResetLevel ?? 50),
                 rsiSellLevel: parseNum(f.get('rsiSellLevel'), r9.rsiSellLevel),
                 rsiSellReentryLevel: parseNum(f.get('rsiSellReentryLevel'), r9.rsiSellReentryLevel ?? 99),
+                rsiHookDelta: parseNum(f.get('rsiHookDelta'), r9.rsiHookDelta ?? 2),
+                layerStepUSD: parseNum(f.get('layerStepUSD'), r9.layerStepUSD ?? 0.55),
+                stepMultiplier: parseNum(f.get('stepMultiplier'), r9.stepMultiplier ?? 1.5),
+                layerCooldownSec: Math.round(parseNum(f.get('layerCooldownSec'), r9.layerCooldownSec ?? 60)),
                 trailStartPips: parseNum(f.get('trailStartPips'), r9.trailStartPips ?? 10),
                 trailDistancePips: parseNum(f.get('trailDistancePips'), r9.trailDistancePips ?? 5),
                 cooldownSec: Math.round(parseNum(f.get('cooldownSec'), r9.cooldownSec))
