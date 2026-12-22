@@ -72,17 +72,21 @@ struct ZSXLimitBounceParams
    int    maxPendingAgeSec; // Auto-refresh pending jika diam terlalu lama (detik, 0 = OFF)
 };
 
-// Engine v6.30: RSI 99-9 (Minimal 8 Parameter)
+// Engine v6.40: RSI 99-9 (Re-Entry Cycle + Trailing TP ketika semua profit)
 struct ZSXRsi999Params
 {
-   double baseLot;          // Lot per posisi (market + limit)
-   int    timeframeMinutes; // Timeframe RSI (default 1 = M1)
-   int    rsiPeriod;        // Periode RSI (default 3)
-   double rsiBuyLevel;      // Level RSI BUY & TP SELL (default 9.0)
-   double rsiSellLevel;     // Level RSI SELL & TP BUY (default 99.0)
-   int    limitLayers;      // Jumlah Buy Limit / Sell Limit (default 5)
-   double layerStepUSD;     // Jarak antar limit layer (XAU 0.55 USD | BTC 60.0 USD)
-   int    cooldownSec;      // Jeda detik setelah TP close (default 3)
+   double baseLot;             // Lot per posisi
+   int    timeframeMinutes;    // Timeframe RSI (default 1 = M1)
+   int    rsiPeriod;           // Periode RSI (default 3)
+   double rsiBuyLevel;         // Entry BUY pertama (default 5.0)
+   double rsiBuyReentryLevel;  // Re-entry BUY setelah reset (default 1.0)
+   double rsiResetLevel;       // Level reset/re-arm di tengah (default 50.0)
+   double rsiSellLevel;        // Entry SELL pertama (default 95.0)
+   double rsiSellReentryLevel; // Re-entry SELL setelah reset (default 99.0)
+   int    maxLayers;           // Maksimal layer open (default 5)
+   double trailStartPips;      // Profit pemicu Trailing TP/SL+ (XAU 10p | BTC 100p)
+   double trailDistancePips;   // Jarak Trailing TP/SL+ mengikuti profit (XAU 5p | BTC 50p)
+   int    cooldownSec;         // Jeda detik setelah semua posisi close (default 3)
 };
 
 // Engine Cadangan: Gilingan Recovery Split Layer (16 Parameter Inti)

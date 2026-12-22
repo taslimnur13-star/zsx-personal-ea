@@ -128,10 +128,14 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         baseLot: 0.01,
         timeframeMinutes: 1,
         rsiPeriod: 3,
-        rsiBuyLevel: 9.0,
-        rsiSellLevel: 99.0,
-        limitLayers: 5,
-        layerStepUSD: isBtc ? 60.0 : 0.55,
+        rsiBuyLevel: 5.0,
+        rsiBuyReentryLevel: 1.0,
+        rsiResetLevel: 50.0,
+        rsiSellLevel: 95.0,
+        rsiSellReentryLevel: 99.0,
+        maxLayers: 5,
+        trailStartPips: isBtc ? 100.0 : 10.0,
+        trailDistancePips: isBtc ? 50.0 : 5.0,
         cooldownSec: 3
       },
       MOD_GILINGAN_RECOVERY: {
@@ -477,11 +481,15 @@ class StateStore {
         }
         r9.rsiPeriod = clampInt(inc.rsiPeriod, 2, 100, r9.rsiPeriod);
         r9.rsiBuyLevel = clampNum(inc.rsiBuyLevel, 1.0, 99.0, r9.rsiBuyLevel);
+        r9.rsiBuyReentryLevel = clampNum(inc.rsiBuyReentryLevel, 0.1, 99.0, r9.rsiBuyReentryLevel);
+        r9.rsiResetLevel = clampNum(inc.rsiResetLevel, 1.0, 99.0, r9.rsiResetLevel);
         r9.rsiSellLevel = clampNum(inc.rsiSellLevel, 1.0, 99.0, r9.rsiSellLevel);
-        r9.limitLayers = clampInt(inc.limitLayers, 0, 30, r9.limitLayers);
-        r9.layerStepUSD = clampNum(inc.layerStepUSD, 0.05, 10000.0, r9.layerStepUSD);
+        r9.rsiSellReentryLevel = clampNum(inc.rsiSellReentryLevel, 1.0, 99.9, r9.rsiSellReentryLevel);
+        r9.maxLayers = clampInt(inc.maxLayers, 1, 30, r9.maxLayers);
+        r9.trailStartPips = clampNum(inc.trailStartPips, 1.0, 5000.0, r9.trailStartPips);
+        r9.trailDistancePips = clampNum(inc.trailDistancePips, 1.0, 5000.0, r9.trailDistancePips);
         r9.cooldownSec = clampInt(inc.cooldownSec, 0, 300, r9.cooldownSec);
-        changes.push(`[${pairId}] RSI 99-9 disimpan (Lot ${r9.baseLot}, M${r9.timeframeMinutes} RSI(${r9.rsiPeriod}) ${r9.rsiBuyLevel}/${r9.rsiSellLevel}, ${r9.limitLayers}L @ ${r9.layerStepUSD})`);
+        changes.push(`[${pairId}] RSI 99-9 disimpan (BUY ${r9.rsiBuyLevel}->${r9.rsiResetLevel}->${r9.rsiBuyReentryLevel}, SELL ${r9.rsiSellLevel}->${r9.rsiResetLevel}->${r9.rsiSellReentryLevel}, Trail ${r9.trailStartPips}/${r9.trailDistancePips}p)`);
       }
 
       if (patch.params.MOD_GILINGAN_RECOVERY && typeof patch.params.MOD_GILINGAN_RECOVERY === 'object') {

@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
-//|   ZS-X MASTER EA v6.30 — Stop + Limit + Gilingan + RSI 99-9      |
+//|   ZS-X MASTER EA v6.40 — Stop + Limit + Gilingan + RSI 99-9      |
 //|  1) STOP | 2) LIMIT | 3) GILINGAN RECOVERY | 4) RSI 99-9         |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "6.30"
-#property description "ZS-X v6.30: Buy/Sell Stop, Buy/Sell Limit, Gilingan Recovery, dan RSI 99-9 (Entry+5 Limit di RSI 9/99, TP di sisi lawan)."
+#property version   "6.40"
+#property description "ZS-X v6.40: Buy/Sell Stop, Buy/Sell Limit, Gilingan Recovery, dan RSI 99-9 (Siklus Re-Entry 5->50->1 + Trailing TP/SL+)."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -92,16 +92,20 @@ input double InpGrSlPlusLockPips    = 2.0;   // Kunci SL+ Minimal di Atas BEP Re
 input double InpGrSlPlusTrailPips   = 4.0;   // Jarak Trailing SL+ Mengikuti Harga (Pips)
 input int    InpGrCooldownSec       = 3;     // Jeda Detik Setelah Profit
 
-//--- 6. RSI 99-9 (Minimal 8 Parameter)
-input group "=== 6. MODUL RSI 99-9 (LIMIT 5 LAYER) ==="
-input double InpR9BaseLot      = 0.01;  // Lot per posisi (market + limit)
-input int    InpR9TfMin        = 1;     // Timeframe RSI (1=M1, 5=M5, 15=M15)
-input int    InpR9RsiPeriod    = 3;     // Periode RSI (default 3)
-input double InpR9RsiBuyLevel  = 9.0;   // Entry BUY / TP SELL (default 9)
-input double InpR9RsiSellLevel = 99.0;  // Entry SELL / TP BUY (default 99)
-input int    InpR9LimitLayers  = 5;     // Jumlah Buy Limit / Sell Limit (default 5)
-input double InpR9LayerStepUSD = 0.55;  // Jarak antar limit layer (XAU: 0.55 | BTC: 60 USD)
-input int    InpR9CooldownSec  = 3;     // Jeda detik setelah TP
+//--- 6. RSI 99-9 (Re-Entry Cycle + Trailing TP)
+input group "=== 6. MODUL RSI 99-9 (RE-ENTRY + TRAIL TP) ==="
+input double InpR9BaseLot        = 0.01;  // Lot per posisi
+input int    InpR9TfMin          = 1;     // Timeframe RSI (1=M1, 5=M5, 15=M15)
+input int    InpR9RsiPeriod      = 3;     // Periode RSI (default 3)
+input double InpR9RsiBuyLevel    = 5.0;   // Entry BUY pertama (default 5)
+input double InpR9RsiBuyReentry  = 1.0;   // Re-entry BUY setelah reset (default 1)
+input double InpR9RsiResetLevel  = 50.0;  // Level Reset/Re-arm di tengah (default 50)
+input double InpR9RsiSellLevel   = 95.0;  // Entry SELL pertama (default 95)
+input double InpR9RsiSellReentry = 99.0;  // Re-entry SELL setelah reset (default 99)
+input int    InpR9MaxLayers      = 5;     // Maksimal layer open (default 5)
+input double InpR9TrailStartPips = 10.0;  // Profit pemicu Trailing TP/SL+ (XAU: 10p | BTC: 100p)
+input double InpR9TrailDistPips  = 5.0;   // Jarak Trailing TP/SL+ (XAU: 5p | BTC: 50p)
+input int    InpR9CooldownSec    = 3;     // Jeda detik setelah semua posisi close
 
 //--- Global Objects & State
 CTrade                g_trade;
@@ -267,14 +271,18 @@ void LoadDefaultConfigFromInputs()
    g_cfg.limitBounce.maxTradesPerDay  = InpLbMaxTradesPerDay;
    g_cfg.limitBounce.maxPendingAgeSec = InpLbMaxPendingAgeSec;
 
-   g_cfg.rsi999.baseLot          = InpR9BaseLot;
-   g_cfg.rsi999.timeframeMinutes = InpR9TfMin;
-   g_cfg.rsi999.rsiPeriod        = InpR9RsiPeriod;
-   g_cfg.rsi999.rsiBuyLevel      = InpR9RsiBuyLevel;
-   g_cfg.rsi999.rsiSellLevel     = InpR9RsiSellLevel;
-   g_cfg.rsi999.limitLayers      = InpR9LimitLayers;
-   g_cfg.rsi999.layerStepUSD     = InpR9LayerStepUSD;
-   g_cfg.rsi999.cooldownSec      = InpR9CooldownSec;
+   g_cfg.rsi999.baseLot             = InpR9BaseLot;
+   g_cfg.rsi999.timeframeMinutes    = InpR9TfMin;
+   g_cfg.rsi999.rsiPeriod           = InpR9RsiPeriod;
+   g_cfg.rsi999.rsiBuyLevel         = InpR9RsiBuyLevel;
+   g_cfg.rsi999.rsiBuyReentryLevel  = InpR9RsiBuyReentry;
+   g_cfg.rsi999.rsiResetLevel       = InpR9RsiResetLevel;
+   g_cfg.rsi999.rsiSellLevel        = InpR9RsiSellLevel;
+   g_cfg.rsi999.rsiSellReentryLevel = InpR9RsiSellReentry;
+   g_cfg.rsi999.maxLayers           = InpR9MaxLayers;
+   g_cfg.rsi999.trailStartPips      = InpR9TrailStartPips;
+   g_cfg.rsi999.trailDistancePips   = InpR9TrailDistPips;
+   g_cfg.rsi999.cooldownSec         = InpR9CooldownSec;
 
    g_cfg.gilingRec.baseLot              = InpGrBaseLot;
    g_cfg.gilingRec.timeframeMinutes     = InpGrTfMin;
@@ -308,7 +316,8 @@ void LoadDefaultConfigFromInputs()
       g_cfg.limitBounce.trailStartPips     = 120.0;
       g_cfg.limitBounce.beLockPips         = 30.0;
       g_cfg.limitBounce.trailStepPips      = 80.0;
-      g_cfg.rsi999.layerStepUSD            = 60.0;
+      g_cfg.rsi999.trailStartPips          = 100.0;
+      g_cfg.rsi999.trailDistancePips       = 50.0;
       g_cfg.gilingRec.baseLot              = 0.01;
       g_cfg.gilingRec.pendingOffsetPips    = 50.0;
       g_cfg.gilingRec.layerStepUSD         = 60.0;

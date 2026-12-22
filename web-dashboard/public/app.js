@@ -474,14 +474,18 @@ function openSettingsModal(initialTab = 'engine') {
             <div><label class="field-label">LOT PER POSISI</label><input type="number" step="any" min="0.01" class="input-hud" name="baseLot" value="${r9.baseLot}" required /></div>
             <div><label class="field-label">TF RSI (MENIT)</label><select class="select-hud" name="timeframeMinutes">${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${r9.timeframeMinutes === tf ? 'selected' : ''}>M${tf}</option>`).join('')}</select></div>
             <div><label class="field-label">PERIODE RSI</label><input type="number" step="1" min="2" class="input-hud" name="rsiPeriod" value="${r9.rsiPeriod}" required /></div>
-            <div><label class="field-label">LIMIT LAYER</label><input type="number" step="1" min="0" max="30" class="input-hud" name="limitLayers" value="${r9.limitLayers}" required /></div>
-            <div><label class="field-label">RSI BUY / TP SELL</label><input type="number" step="any" min="1" max="99" class="input-hud" name="rsiBuyLevel" value="${r9.rsiBuyLevel}" required /></div>
-            <div><label class="field-label">RSI SELL / TP BUY</label><input type="number" step="any" min="1" max="99" class="input-hud" name="rsiSellLevel" value="${r9.rsiSellLevel}" required /></div>
-            <div><label class="field-label">JARAK LIMIT (USD)</label><input type="number" step="any" min="0.05" class="input-hud" name="layerStepUSD" value="${r9.layerStepUSD}" required /></div>
-            <div><label class="field-label">JEDA SETELAH TP (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="cooldownSec" value="${r9.cooldownSec}" required /></div>
+            <div><label class="field-label">MAKS LAYER</label><input type="number" step="1" min="1" max="30" class="input-hud" name="maxLayers" value="${r9.maxLayers ?? 5}" required /></div>
+            <div><label class="field-label">RSI BUY #1 (&le; 5)</label><input type="number" step="any" min="1" max="99" class="input-hud" name="rsiBuyLevel" value="${r9.rsiBuyLevel}" required /></div>
+            <div><label class="field-label">RSI BUY #2 (&le; 1)</label><input type="number" step="any" min="0.1" max="99" class="input-hud" name="rsiBuyReentryLevel" value="${r9.rsiBuyReentryLevel ?? 1}" required /></div>
+            <div><label class="field-label">RSI RESET (50)</label><input type="number" step="any" min="1" max="99" class="input-hud" name="rsiResetLevel" value="${r9.rsiResetLevel ?? 50}" required /></div>
+            <div><label class="field-label">JEDA CLOSE (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="cooldownSec" value="${r9.cooldownSec}" required /></div>
+            <div><label class="field-label">RSI SELL #1 (&ge; 95)</label><input type="number" step="any" min="1" max="99" class="input-hud" name="rsiSellLevel" value="${r9.rsiSellLevel}" required /></div>
+            <div><label class="field-label">RSI SELL #2 (&ge; 99)</label><input type="number" step="any" min="1" max="99.9" class="input-hud" name="rsiSellReentryLevel" value="${r9.rsiSellReentryLevel ?? 99}" required /></div>
+            <div><label class="field-label">MULAI TRAIL (PIPS)</label><input type="number" step="any" min="1" class="input-hud" name="trailStartPips" value="${r9.trailStartPips ?? 10}" required /></div>
+            <div><label class="field-label">JARAK TRAIL (PIPS)</label><input type="number" step="any" min="1" class="input-hud" name="trailDistancePips" value="${r9.trailDistancePips ?? 5}" required /></div>
           </div>
           <p class="helper-note">
-            <strong>RSI 99-9:</strong> RSI &le; <strong>${r9.rsiBuyLevel}</strong> &rarr; Entry BUY + pasang <strong>${r9.limitLayers} BUY LIMIT</strong> (jarak ${r9.layerStepUSD} USD), TP semua saat RSI &ge; <strong>${r9.rsiSellLevel}</strong>. Begitu sebaliknya untuk SELL.
+            <strong>BUY:</strong> RSI &le; ${r9.rsiBuyLevel} entry &rarr; naik &ge; ${r9.rsiResetLevel ?? 50} (reset) &rarr; turun &le; ${r9.rsiBuyReentryLevel ?? 1} re-entry lagi. <strong>SELL:</strong> sebaliknya (${r9.rsiSellLevel} &rarr; ${r9.rsiResetLevel ?? 50} &rarr; ${r9.rsiSellReentryLevel ?? 99}). Saat semua posisi profit (+${r9.trailStartPips ?? 10}p), TP &amp; SL+ ikut profit dengan jarak <strong>${r9.trailDistancePips ?? 5}p</strong>.
           </p>
           <div class="modal-actions">
             <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
@@ -616,10 +620,14 @@ function openSettingsModal(initialTab = 'engine') {
                 baseLot: parseNum(f.get('baseLot'), r9.baseLot),
                 timeframeMinutes: Math.round(parseNum(f.get('timeframeMinutes'), r9.timeframeMinutes)),
                 rsiPeriod: Math.round(parseNum(f.get('rsiPeriod'), r9.rsiPeriod)),
-                limitLayers: Math.round(parseNum(f.get('limitLayers'), r9.limitLayers)),
+                maxLayers: Math.round(parseNum(f.get('maxLayers'), r9.maxLayers ?? 5)),
                 rsiBuyLevel: parseNum(f.get('rsiBuyLevel'), r9.rsiBuyLevel),
+                rsiBuyReentryLevel: parseNum(f.get('rsiBuyReentryLevel'), r9.rsiBuyReentryLevel ?? 1),
+                rsiResetLevel: parseNum(f.get('rsiResetLevel'), r9.rsiResetLevel ?? 50),
                 rsiSellLevel: parseNum(f.get('rsiSellLevel'), r9.rsiSellLevel),
-                layerStepUSD: parseNum(f.get('layerStepUSD'), r9.layerStepUSD),
+                rsiSellReentryLevel: parseNum(f.get('rsiSellReentryLevel'), r9.rsiSellReentryLevel ?? 99),
+                trailStartPips: parseNum(f.get('trailStartPips'), r9.trailStartPips ?? 10),
+                trailDistancePips: parseNum(f.get('trailDistancePips'), r9.trailDistancePips ?? 5),
                 cooldownSec: Math.round(parseNum(f.get('cooldownSec'), r9.cooldownSec))
               }
             }
