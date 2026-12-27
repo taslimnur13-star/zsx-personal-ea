@@ -121,6 +121,10 @@
         </div>
         <div id="dd-bars" class="dd-bars" aria-label="Bar drawdown"></div>
         <div class="kv-row mt-8">
+          <span class="kv-label">Max DD hari ini</span>
+          <span id="val-dd-peak" class="kv-val">0.0%</span>
+        </div>
+        <div class="kv-row mt-8">
           <span class="kv-label">Risiko per order</span>
           <span id="val-risk-trade" class="kv-val">Tetap · 0.01 lot</span>
         </div>
@@ -199,6 +203,18 @@
         </div>
       </section>
 
+      <!-- RIWAYAT PROFIT & DRAWDOWN HARIAN -->
+      <section class="hud-section border-t">
+        <div class="sec-head">
+          <span class="sec-title">RIWAYAT · PROFIT &amp; DD HARIAN</span>
+          <span class="sec-line"></span>
+          <button type="button" id="btn-open-history" class="link-mini cyan-link">SEMUA &rarr;</button>
+        </div>
+        <div id="daily-history-list" class="daily-list">
+          <div class="daily-empty">Belum ada riwayat harian tercatat.</div>
+        </div>
+      </section>
+
       <!-- TOMBOL BAWAH -->
       <footer class="hud-footer border-t">
         <div class="action-grid">
@@ -208,9 +224,10 @@
         <div class="foot-meta">
           <span id="conn-status" class="conn-text"><span class="conn-dot"></span>MENUNGGU MT5</span>
           <span class="foot-actions">
+            <button type="button" id="btn-foot-history" class="link-mini">RIWAYAT</button>
             <button type="button" id="btn-open-connect" class="link-mini">SINKRON</button>
             <button type="button" id="btn-logout" class="link-mini">KELUAR</button>
-            <span class="ver-tag">V6.6</span>
+            <span class="ver-tag">V6.7</span>
           </span>
         </div>
       </footer>

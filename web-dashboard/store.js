@@ -174,6 +174,7 @@ function createDefaultPairSlot(pairId) {
     config: createDefaultConfig(pid),
     telemetry: null,
     equityCurve: [],
+    dailyHistory: [],
     pendingCommand: null,
     commandSeq: 0,
     activityLog: [
@@ -237,10 +238,28 @@ function sanitizeSlot(pairId, rawSlot) {
     ? rawSlot.equityCurve.filter((n) => Number.isFinite(Number(n))).map(Number).slice(-48)
     : [];
 
+  const dailyHistory = Array.isArray(rawSlot.dailyHistory)
+    ? rawSlot.dailyHistory
+        .filter((d) => d && typeof d === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(d.date || '')))
+        .map((d) => ({
+          date: String(d.date),
+          profit: Number(d.profit) || 0,
+          trades: Math.max(0, Math.round(Number(d.trades) || 0)),
+          wins: Math.max(0, Math.round(Number(d.wins) || 0)),
+          maxDrawdownPct: Math.max(0, Number(d.maxDrawdownPct) || 0),
+          maxFloatingLoss: Math.min(0, Number(d.maxFloatingLoss) || 0),
+          balance: Number(d.balance) || 0,
+          updatedAt: String(d.updatedAt || '')
+        }))
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 60)
+    : [];
+
   return {
     config: cfg,
     telemetry: tel,
     equityCurve: curve,
+    dailyHistory,
     pendingCommand: rawSlot.pendingCommand || null,
     commandSeq: Number.isFinite(rawSlot.commandSeq) ? rawSlot.commandSeq : 0,
     activityLog: Array.isArray(rawSlot.activityLog) ? rawSlot.activityLog.slice(0, 60) : defSlot.activityLog
@@ -362,6 +381,9 @@ class StateStore {
     const now = Date.now();
     const lastSeenSec = tel && tel.receivedAt ? Math.max(0, Math.round((now - tel.receivedAt) / 1000)) : null;
     const eaOnline = lastSeenSec !== null && lastSeenSec <= 15;
+    const todayDate = getLocalDateKey(now, slot.config?.schedule?.utcOffsetHours);
+    const dailyHistory = Array.isArray(slot.dailyHistory) ? slot.dailyHistory : [];
+    const todayEntry = dailyHistory.find((d) => d.date === todayDate) || null;
 
     return {
       pairId,
@@ -371,6 +393,10 @@ class StateStore {
       config: slot.config,
       telemetry: tel,
       equityCurve: slot.equityCurve || [],
+      dailyHistory,
+      todayDate,
+      todayMaxDrawdownPct: todayEntry ? todayEntry.maxDrawdownPct : 0,
+      todayMaxFloatingLoss: todayEntry ? todayEntry.maxFloatingLoss : 0,
       eaOnline,
       eaLastSeenSec: lastSeenSec,
       pendingCommand: slot.pendingCommand,
@@ -649,6 +675,40 @@ class StateStore {
     }
 
     slot.telemetry = clean;
+
+    // Catat riwayat Profit & Drawdown puncak harian (maks 60 hari)
+    if (!Array.isArray(slot.dailyHistory)) slot.dailyHistory = [];
+    const dateKey = getLocalDateKey(now, slot.config?.schedule?.utcOffsetHours);
+    let dayRow = slot.dailyHistory.find((d) => d.date === dateKey);
+    if (!dayRow) {
+      dayRow = {
+        date: dateKey,
+        profit: 0,
+        trades: 0,
+        wins: 0,
+        maxDrawdownPct: 0,
+        maxFloatingLoss: 0,
+        balance: clean.balance,
+        updatedAt: new Date(now).toISOString()
+      };
+      slot.dailyHistory.unshift(dayRow);
+    }
+    dayRow.profit = clean.todayProfit;
+    dayRow.trades = clean.todayTrades;
+    dayRow.wins = clean.todayWins;
+    dayRow.balance = clean.balance;
+    if (clean.drawdownPct > dayRow.maxDrawdownPct) {
+      dayRow.maxDrawdownPct = Math.round(clean.drawdownPct * 100) / 100;
+    }
+    if (clean.floatingPL < dayRow.maxFloatingLoss) {
+      dayRow.maxFloatingLoss = Math.round(clean.floatingPL * 100) / 100;
+    }
+    dayRow.updatedAt = new Date(now).toISOString();
+    slot.dailyHistory.sort((a, b) => b.date.localeCompare(a.date));
+    if (slot.dailyHistory.length > 60) {
+      slot.dailyHistory.length = 60;
+    }
+
     this.save();
 
     return {
@@ -659,6 +719,15 @@ class StateStore {
       pendingCommand: slot.pendingCommand
     };
   }
+}
+
+function getLocalDateKey(msTimestamp, utcOffsetHours = 7) {
+  const offset = Number.isFinite(Number(utcOffsetHours)) ? Number(utcOffsetHours) : 7;
+  const local = new Date(msTimestamp + offset * 3600 * 1000);
+  const y = local.getUTCFullYear();
+  const m = String(local.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(local.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 function clampNum(val, min, max, fallback) {

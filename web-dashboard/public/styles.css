@@ -647,3 +647,75 @@ html, body {
   word-break: break-all;
 }
 .modal-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 4px; }
+
+/* Daily Profit & Drawdown History */
+.cyan-link { color: var(--cyan); font-weight: 700; white-space: nowrap; }
+.daily-list { display: flex; flex-direction: column; gap: 5px; }
+.daily-head,
+.daily-row {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr 0.8fr 0.85fr;
+  gap: 6px;
+  align-items: center;
+  font-family: var(--font-mono);
+}
+.daily-head {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding: 0 8px 3px;
+  border-bottom: 1px solid var(--line);
+}
+.daily-head span:not(:first-child),
+.daily-row span:not(:first-child) { text-align: right; }
+.daily-row {
+  background: var(--bg-box);
+  border: 1px solid var(--line);
+  padding: 7px 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.daily-row.today {
+  border-color: rgba(77, 228, 255, 0.55);
+  background: rgba(77, 228, 255, 0.07);
+}
+.daily-date { color: var(--text); font-size: 10.5px; }
+.daily-dd { color: var(--amber); font-size: 10.5px; }
+.daily-dd.high { color: var(--coral); }
+.daily-dd.zero { color: var(--text-muted); }
+.daily-meta { color: var(--text-muted); font-size: 10px; font-weight: 600; }
+.daily-empty {
+  background: var(--bg-box);
+  border: 1px dashed var(--line);
+  padding: 11px 12px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-dim);
+  text-align: center;
+}
+.daily-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.daily-sum-box {
+  background: var(--bg-box);
+  border: 1px solid var(--line);
+  padding: 8px 9px;
+}
+.daily-sum-box strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+.daily-modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 52vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+

@@ -301,6 +301,16 @@ function renderDashboard(data) {
   const egOn = Boolean(cfg.equityGuard?.enabled);
   $('val-dd-text').textContent = `${dd.toFixed(1)}% / ${egOn ? `${maxDD}%` : 'NONAKTIF'}`;
   renderDdBars(dd, maxDD, egOn);
+  const peakDD = Math.max(dd, Number(data.todayMaxDrawdownPct || 0));
+  const peakLoss = Number(data.todayMaxFloatingLoss || 0);
+  const peakEl = $('val-dd-peak');
+  if (peakEl) {
+    const lossStr = peakLoss < 0 ? ` (${fmtSignedMoney(peakLoss, cur.decimals)} ${cur.code})` : '';
+    peakEl.textContent = `${peakDD.toFixed(1)}%${lossStr}`;
+    peakEl.className = `kv-val ${peakDD >= maxDD * 0.8 ? 'coral' : (peakDD > 0 ? 'mint' : '')}`;
+    if (peakDD > 0 && peakDD < maxDD * 0.8) peakEl.style.color = 'var(--amber)';
+    else peakEl.style.color = '';
+  }
   const lotLabel = activeMod === 'MOD_STOP_BREAKOUT'
     ? `Tetap · ${fmt(cfg.params.MOD_STOP_BREAKOUT.lotSize, 2)} lot`
     : (activeMod === 'MOD_LIMIT_BOUNCE'
@@ -376,6 +386,89 @@ function renderDashboard(data) {
   const conn = $('conn-status');
   conn.className = `conn-text ${eaOnline ? 'online' : ''}`;
   conn.innerHTML = `<span class="conn-dot"></span>${eaOnline ? `MT5 AKTIF (${eaLastSeenSec}d)` : (tel ? `OFFLINE (${eaLastSeenSec}d)` : 'MENUNGGU MT5')}`;
+
+  // Riwayat Profit & Drawdown Harian (ringkas 5 hari terbaru)
+  renderDailyHistory(data.dailyHistory || [], data.todayDate || '', cur, maxDD);
+}
+
+function fmtShortDate(isoDate) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ''));
+  if (!m) return String(isoDate || '--');
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const mo = Math.max(0, Math.min(11, Number(m[2]) - 1));
+  return `${m[3]} ${months[mo]}`;
+}
+
+function buildDailyRowsHtml(items, todayDate, cur, maxDD) {
+  const head = `<div class="daily-head"><span>TANGGAL</span><span>PROFIT</span><span>MAX DD</span><span>ORDER/WR</span></div>`;
+  const rows = items.map((d) => {
+    const isToday = d.date === todayDate;
+    const pl = Number(d.profit || 0);
+    const plCls = pl > 0 ? 'pos' : (pl < 0 ? 'neg' : 'neutral');
+    const ddVal = Number(d.maxDrawdownPct || 0);
+    const ddCls = ddVal <= 0 ? 'zero' : (ddVal >= maxDD * 0.8 ? 'high' : '');
+    const tr = Number(d.trades || 0);
+    const wr = tr > 0 ? Math.round((Number(d.wins || 0) / tr) * 100) : 0;
+    const label = isToday ? `${fmtShortDate(d.date)} · HR INI` : fmtShortDate(d.date);
+    return `<div class="daily-row ${isToday ? 'today' : ''}">
+      <span class="daily-date">${label}</span>
+      <span class="${plCls}">${fmtSignedMoney(pl, cur.decimals)}</span>
+      <span class="daily-dd ${ddCls}">${ddVal.toFixed(1)}%</span>
+      <span class="daily-meta">${tr} · ${wr}%</span>
+    </div>`;
+  }).join('');
+  return head + rows;
+}
+
+function renderDailyHistory(history, todayDate, cur, maxDD) {
+  const wrap = $('daily-history-list');
+  if (!wrap) return;
+  if (!Array.isArray(history) || history.length === 0) {
+    wrap.innerHTML = `<div class="daily-empty">Belum ada riwayat harian. Data otomatis tercatat saat MT5 terhubung.</div>`;
+    return;
+  }
+  wrap.innerHTML = buildDailyRowsHtml(history.slice(0, 5), todayDate, cur, maxDD);
+}
+
+function openHistoryModal() {
+  if (!currentState) return;
+  const pairId = currentState.pairId || activePairId;
+  const history = Array.isArray(currentState.dailyHistory) ? currentState.dailyHistory : [];
+  const todayDate = currentState.todayDate || '';
+  const cur = getCurrencyInfo(currentState.telemetry?.accountCurrency);
+  const maxDD = Number(currentState.config?.equityGuard?.maxDDPct || 25);
+
+  const totalProfit = history.reduce((acc, d) => acc + (Number(d.profit) || 0), 0);
+  const peakDD = history.reduce((acc, d) => Math.max(acc, Number(d.maxDrawdownPct) || 0), 0);
+  const winDays = history.filter((d) => Number(d.profit || 0) > 0).length;
+  const plCls = totalProfit > 0 ? 'pos' : (totalProfit < 0 ? 'neg' : 'neutral');
+
+  const body = history.length === 0
+    ? `<div class="daily-empty">Belum ada riwayat harian tercatat untuk <strong>${pairId}</strong>.<br/>Data profit &amp; drawdown puncak otomatis disimpan setiap hari saat MT5 aktif.</div>`
+    : `
+      <div class="daily-summary">
+        <div class="daily-sum-box">
+          <span class="label-xs">TOTAL (${history.length} HARI)</span>
+          <strong class="${plCls}">${fmtSignedMoney(totalProfit, cur.decimals)}</strong>
+        </div>
+        <div class="daily-sum-box">
+          <span class="label-xs">HARI PROFIT</span>
+          <strong class="mint">${winDays}/${history.length}</strong>
+        </div>
+        <div class="daily-sum-box">
+          <span class="label-xs">DD TERTINGGI</span>
+          <strong class="${peakDD >= maxDD * 0.8 ? 'coral' : ''}" style="${peakDD > 0 && peakDD < maxDD * 0.8 ? 'color:var(--amber)' : ''}">${peakDD.toFixed(1)}%</strong>
+        </div>
+      </div>
+      <div class="daily-modal-list">${buildDailyRowsHtml(history, todayDate, cur, maxDD)}</div>
+      <p class="helper-note">
+        Satuan profit: <strong>${cur.code}</strong>. <strong>MAX DD</strong> mencatat puncak drawdown floating (%) terburuk yang pernah terjadi pada hari tersebut (maks 60 hari terakhir).
+      </p>
+    `;
+
+  openModal(`RIWAYAT HARIAN · ${pairId}`, `${body}<button type="button" class="btn-hud" id="m-cancel">TUTUP</button>`, (b) => {
+    b.querySelector('#m-cancel').onclick = closeModal;
+  });
 }
 
 /* ---------- MODAL PENGATURAN ---------- */
@@ -760,6 +853,8 @@ $('status-toggle-btn').addEventListener('click', () => {
 });
 $('btn-open-settings').addEventListener('click', () => openSettingsModal('engine'));
 $('btn-open-close-all').addEventListener('click', openCloseAllModal);
+if ($('btn-open-history')) $('btn-open-history').addEventListener('click', openHistoryModal);
+if ($('btn-foot-history')) $('btn-foot-history').addEventListener('click', openHistoryModal);
 $('btn-open-connect').addEventListener('click', openConnectModal);
 $('btn-reset-guard').addEventListener('click', () => sendCommand('RESET_GUARD'));
 $('btn-logout').addEventListener('click', async () => {
