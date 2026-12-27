@@ -67,6 +67,13 @@ const MODULE_META = [
     name: 'GILINGAN RECOVERY',
     shortTag: 'SPLIT LAYER • RSI 3 (20/75)',
     description: 'Cut Loss total lot dibagi rata per maxLayers saat Recovery dengan jarak layer lebih lebar.'
+  },
+  {
+    id: 'MOD_OB_STAR',
+    code: '05',
+    name: 'OB STAR (SMC)',
+    shortTag: 'BOS/CHoCH • FVG • SWEEP',
+    description: 'Order Block limit entry dengan skor bintang (1-3), target likuiditas PDH/PDL/Swing, dan risk % balance.'
   }
 ];
 
@@ -162,6 +169,19 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         slPlusLockPips: isBtc ? 25.0 : 2.0,
         slPlusTrailPips: isBtc ? 45.0 : 4.0,
         cooldownSec: 3
+      },
+      MOD_OB_STAR: {
+        timeframeMinutes: 15,
+        swingLen: 5,
+        lookbackBars: 200,
+        minStars: 2,
+        riskPct: 1.0,
+        fixedLot: 0.0,
+        minRR: 2.0,
+        slBufferATR: 0.1,
+        expiryBars: 32,
+        beAtRR: 1.0,
+        rrFallback: true
       }
     }
   };
@@ -559,6 +579,25 @@ class StateStore {
         gr.slPlusTrailPips = clampNum(inc.slPlusTrailPips, 0.0, 10000.0, gr.slPlusTrailPips);
         gr.cooldownSec = clampInt(inc.cooldownSec, 0, 300, gr.cooldownSec);
         changes.push(`[${pairId}] GILINGAN RECOVERY disimpan (Lot ${gr.baseLot}, Step ${gr.layerStepUSD}/Rec ${gr.recoveryLayerStepUSD}, Max ${gr.maxLayers}L)`);
+      }
+
+      if (patch.params.MOD_OB_STAR && typeof patch.params.MOD_OB_STAR === 'object') {
+        const ob = cfg.params.MOD_OB_STAR;
+        const inc = patch.params.MOD_OB_STAR;
+        if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
+          ob.timeframeMinutes = Number(inc.timeframeMinutes);
+        }
+        ob.swingLen = clampInt(inc.swingLen, 1, 20, ob.swingLen);
+        ob.lookbackBars = clampInt(inc.lookbackBars, 50, 500, ob.lookbackBars);
+        ob.minStars = clampInt(inc.minStars, 1, 3, ob.minStars);
+        ob.riskPct = clampNum(inc.riskPct, 0.1, 10.0, ob.riskPct);
+        ob.fixedLot = clampNum(inc.fixedLot, 0.0, 50.0, ob.fixedLot);
+        ob.minRR = clampNum(inc.minRR, 0.5, 10.0, ob.minRR);
+        ob.slBufferATR = clampNum(inc.slBufferATR, 0.0, 2.0, ob.slBufferATR);
+        ob.expiryBars = clampInt(inc.expiryBars, 1, 200, ob.expiryBars);
+        ob.beAtRR = clampNum(inc.beAtRR, 0.0, 10.0, ob.beAtRR);
+        if (typeof inc.rrFallback === 'boolean') ob.rrFallback = inc.rrFallback;
+        changes.push(`[${pairId}] OB STAR disimpan (M${ob.timeframeMinutes}, *>=${ob.minStars}, RR>=${ob.minRR}, ${ob.fixedLot > 0 ? `Lot ${ob.fixedLot}` : `Risk ${ob.riskPct}%`})`);
       }
     }
 

@@ -196,6 +196,22 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.gilingRec.slPlusTrailPips      = ZSX_JsonGetDouble(grObj, "slPlusTrailPips", cfg.gilingRec.slPlusTrailPips);
          cfg.gilingRec.cooldownSec          = ZSX_JsonGetInt(grObj, "cooldownSec", cfg.gilingRec.cooldownSec);
       }
+
+      string obObj = ZSX_JsonGetObject(paramsObj, "MOD_OB_STAR");
+      if(obObj != "")
+      {
+         cfg.obStar.timeframeMinutes = ZSX_JsonGetInt(obObj, "timeframeMinutes", cfg.obStar.timeframeMinutes);
+         cfg.obStar.swingLen         = ZSX_JsonGetInt(obObj, "swingLen", cfg.obStar.swingLen);
+         cfg.obStar.lookbackBars     = ZSX_JsonGetInt(obObj, "lookbackBars", cfg.obStar.lookbackBars);
+         cfg.obStar.minStars         = ZSX_JsonGetInt(obObj, "minStars", cfg.obStar.minStars);
+         cfg.obStar.riskPct          = ZSX_JsonGetDouble(obObj, "riskPct", cfg.obStar.riskPct);
+         cfg.obStar.fixedLot         = ZSX_JsonGetDouble(obObj, "fixedLot", cfg.obStar.fixedLot);
+         cfg.obStar.minRR            = ZSX_JsonGetDouble(obObj, "minRR", cfg.obStar.minRR);
+         cfg.obStar.slBufferATR      = ZSX_JsonGetDouble(obObj, "slBufferATR", cfg.obStar.slBufferATR);
+         cfg.obStar.expiryBars       = ZSX_JsonGetInt(obObj, "expiryBars", cfg.obStar.expiryBars);
+         cfg.obStar.beAtRR           = ZSX_JsonGetDouble(obObj, "beAtRR", cfg.obStar.beAtRR);
+         cfg.obStar.rrFallback       = ZSX_JsonGetBool(obObj, "rrFallback", cfg.obStar.rrFallback);
+      }
    }
 
    // Pending emergency command

@@ -267,7 +267,8 @@ function renderDashboard(data) {
       diagEl.className = 'diag-banner';
       const targetName = cfg.targetModule === 'MOD_STOP_BREAKOUT' ? 'BUY/SELL STOP'
         : (cfg.targetModule === 'MOD_LIMIT_BOUNCE' ? 'BUY/SELL LIMIT'
-          : (cfg.targetModule === 'MOD_RSI_99_9' ? 'RSI 99-9' : 'GILINGAN RECOVERY'));
+          : (cfg.targetModule === 'MOD_RSI_99_9' ? 'RSI 99-9'
+            : (cfg.targetModule === 'MOD_OB_STAR' ? 'OB STAR (SMC)' : 'GILINGAN RECOVERY')));
       diagTxt.textContent = `MENUNGGU PINDAH KE ${targetName}`;
     } else {
       diagEl.className = 'diag-banner hidden';
@@ -311,13 +312,16 @@ function renderDashboard(data) {
     if (peakDD > 0 && peakDD < maxDD * 0.8) peakEl.style.color = 'var(--amber)';
     else peakEl.style.color = '';
   }
+  const obCfg = cfg.params.MOD_OB_STAR || {};
   const lotLabel = activeMod === 'MOD_STOP_BREAKOUT'
     ? `Tetap · ${fmt(cfg.params.MOD_STOP_BREAKOUT.lotSize, 2)} lot`
     : (activeMod === 'MOD_LIMIT_BOUNCE'
       ? `Limit · ${fmt(cfg.params.MOD_LIMIT_BOUNCE.lotSize, 2)} lot`
       : (activeMod === 'MOD_RSI_99_9'
         ? `RSI99-9 · ${fmt(cfg.params.MOD_RSI_99_9.baseLot, 2)} lot`
-        : `Bagi · ${fmt(cfg.params.MOD_GILINGAN_RECOVERY.baseLot, 2)} lot`));
+        : (activeMod === 'MOD_OB_STAR'
+          ? (Number(obCfg.fixedLot || 0) > 0 ? `OB · ${fmt(obCfg.fixedLot, 2)} lot` : `OB · Risk ${fmt(obCfg.riskPct ?? 1, 1)}%`)
+          : `Bagi · ${fmt(cfg.params.MOD_GILINGAN_RECOVERY.baseLot, 2)} lot`)));
   $('val-risk-trade').textContent = lotLabel;
 
   // Total Profit
@@ -341,16 +345,18 @@ function renderDashboard(data) {
   const isStopMod = activeMod === 'MOD_STOP_BREAKOUT';
   const isLimitMod = activeMod === 'MOD_LIMIT_BOUNCE';
   const isR9Mod = activeMod === 'MOD_RSI_99_9';
+  const isObMod = activeMod === 'MOD_OB_STAR';
   $('engine-title').textContent = isStopMod
     ? 'MESIN ORDER · BUY/SELL STOP'
     : (isLimitMod ? 'MESIN ORDER · BUY/SELL LIMIT'
-      : (isR9Mod ? 'MESIN ORDER · RSI 99-9' : 'MESIN ORDER · GILINGAN SPLIT'));
-  $('pending-grid').classList.toggle('hidden', !isStopMod && !isLimitMod);
-  if (isStopMod || isLimitMod) {
-    if ($('lbl-pending-buy')) $('lbl-pending-buy').textContent = isLimitMod ? 'BUY LIMIT' : 'BUY STOP';
-    if ($('lbl-pending-sell')) $('lbl-pending-sell').textContent = isLimitMod ? 'SELL LIMIT' : 'SELL STOP';
-    const bp = Number(isLimitMod ? (tel?.buyLimitPrice || 0) : (tel?.buyStopPrice || 0));
-    const sp = Number(isLimitMod ? (tel?.sellLimitPrice || 0) : (tel?.sellStopPrice || 0));
+      : (isR9Mod ? 'MESIN ORDER · RSI 99-9'
+        : (isObMod ? 'MESIN ORDER · OB STAR (SMC)' : 'MESIN ORDER · GILINGAN SPLIT')));
+  $('pending-grid').classList.toggle('hidden', !isStopMod && !isLimitMod && !isObMod);
+  if (isStopMod || isLimitMod || isObMod) {
+    if ($('lbl-pending-buy')) $('lbl-pending-buy').textContent = (isLimitMod || isObMod) ? 'BUY LIMIT' : 'BUY STOP';
+    if ($('lbl-pending-sell')) $('lbl-pending-sell').textContent = (isLimitMod || isObMod) ? 'SELL LIMIT' : 'SELL STOP';
+    const bp = Number((isLimitMod || isObMod) ? (tel?.buyLimitPrice || 0) : (tel?.buyStopPrice || 0));
+    const sp = Number((isLimitMod || isObMod) ? (tel?.sellLimitPrice || 0) : (tel?.sellStopPrice || 0));
     const bsEl = $('val-buy-stop');
     const ssEl = $('val-sell-stop');
     bsEl.textContent = bp > 0 ? fmt(bp, 2) : '-';
@@ -488,6 +494,11 @@ function openSettingsModal(initialTab = 'engine') {
   const lb = cfg.params.MOD_LIMIT_BOUNCE;
   const r9 = cfg.params.MOD_RSI_99_9;
   const gr = cfg.params.MOD_GILINGAN_RECOVERY;
+  const ob = cfg.params.MOD_OB_STAR || {
+    timeframeMinutes: 15, swingLen: 5, lookbackBars: 200, minStars: 2,
+    riskPct: 1.0, fixedLot: 0.0, minRR: 2.0, slBufferATR: 0.1,
+    expiryBars: 32, beAtRR: 1.0, rrFallback: true
+  };
   const cur = getCurrencyInfo(currentState.telemetry?.accountCurrency);
 
   const renderTab = (tab) => {
@@ -496,6 +507,7 @@ function openSettingsModal(initialTab = 'engine') {
         <button type="button" class="m-tab ${tab === 'engine' ? 'active' : ''}" data-t="engine">STOP</button>
         <button type="button" class="m-tab ${tab === 'limit' ? 'active' : ''}" data-t="limit">LIMIT</button>
         <button type="button" class="m-tab ${tab === 'r9' ? 'active' : ''}" data-t="r9">99-9</button>
+        <button type="button" class="m-tab ${tab === 'ob' ? 'active' : ''}" data-t="ob">OB</button>
         <button type="button" class="m-tab ${tab === 'giling' ? 'active' : ''}" data-t="giling">REC</button>
         <button type="button" class="m-tab ${tab === 'guard' ? 'active' : ''}" data-t="guard">RISIKO</button>
       </div>
@@ -584,6 +596,35 @@ function openSettingsModal(initialTab = 'engine') {
           </div>
           <p class="helper-note">
             <strong>v6.60:</strong> Jalur 1 tunggu pantulan <strong>+${r9.rsiHookDelta ?? 2}</strong> RSI (step <strong>${r9.layerStepUSD ?? 0.55} &times;${r9.stepMultiplier ?? 1.5}</strong>). Jalur 2 Deep Averaging tiap <strong>${r9.deepStepUSD ?? 2.5} USD</strong> tanpa tunggu reset. Jeda <strong>${r9.layerCooldownSec ?? 60} dtk</strong>. Profit +${r9.trailStartPips ?? 10}p &rarr; trail ${r9.trailDistancePips ?? 5}p.
+          </p>
+          <div class="modal-actions">
+            <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
+            <button type="submit" class="btn-hud primary">SIMPAN</button>
+          </div>
+        </form>
+      `;
+    } else if (tab === 'ob') {
+      bodyHtml = `
+        <form id="f-ob" class="modal-body" style="padding:0">
+          <label class="toggle-row">
+            <span>Jadikan OB STAR (SMC) Mesin Utama</span>
+            <input type="checkbox" name="useOb" ${cfg.targetModule === 'MOD_OB_STAR' ? 'checked' : ''} />
+          </label>
+          <div class="form-grid-2">
+            <div><label class="field-label">TF ANALISIS</label><select class="select-hud" name="timeframeMinutes">${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${ob.timeframeMinutes === tf ? 'selected' : ''}>M${tf}</option>`).join('')}</select></div>
+            <div><label class="field-label">MIN BINTANG (1-3)</label><input type="number" step="1" min="1" max="3" class="input-hud" name="minStars" value="${ob.minStars ?? 2}" required /></div>
+            <div><label class="field-label">PANJANG SWING</label><input type="number" step="1" min="1" max="20" class="input-hud" name="swingLen" value="${ob.swingLen ?? 5}" required /></div>
+            <div><label class="field-label">LOOKBACK BAR</label><input type="number" step="1" min="50" max="500" class="input-hud" name="lookbackBars" value="${ob.lookbackBars ?? 200}" required /></div>
+            <div><label class="field-label">RISK (% BALANCE)</label><input type="number" step="any" min="0.1" max="10" class="input-hud" name="riskPct" value="${ob.riskPct ?? 1}" required /></div>
+            <div><label class="field-label">FIXED LOT (0=RISK%)</label><input type="number" step="any" min="0" class="input-hud" name="fixedLot" value="${ob.fixedLot ?? 0}" required /></div>
+            <div><label class="field-label">MIN RR TARGET</label><input type="number" step="any" min="0.5" max="10" class="input-hud" name="minRR" value="${ob.minRR ?? 2}" required /></div>
+            <div><label class="field-label">SL BUFFER (x ATR)</label><input type="number" step="any" min="0" max="2" class="input-hud" name="slBufferATR" value="${ob.slBufferATR ?? 0.1}" required /></div>
+            <div><label class="field-label">EXPIRE (BAR)</label><input type="number" step="1" min="1" max="200" class="input-hud" name="expiryBars" value="${ob.expiryBars ?? 32}" required /></div>
+            <div><label class="field-label">BE+ SAAT R (0=OFF)</label><input type="number" step="any" min="0" max="10" class="input-hud" name="beAtRR" value="${ob.beAtRR ?? 1}" required /></div>
+          </div>
+          <label class="toggle-row"><span>Fallback TP minRR saat ATH / tanpa likuiditas</span><input type="checkbox" name="rrFallback" ${ob.rrFallback !== false ? 'checked' : ''} /></label>
+          <p class="helper-note">
+            <strong>SMC Order Block:</strong> Skor bintang = 1 dasar + FVG + Liquidity Sweep. Entry <strong>Limit</strong> di tepi OB, SL buffer ATR, TP likuiditas (PDH/PDL/Swing &ge; ${ob.minRR ?? 2}R).
           </p>
           <div class="modal-actions">
             <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
@@ -746,6 +787,34 @@ function openSettingsModal(initialTab = 'engine') {
         };
       }
 
+      const fob = body.querySelector('#f-ob');
+      if (fob) {
+        fob.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const f = new FormData(fob);
+          const patch = {
+            params: {
+              MOD_OB_STAR: {
+                timeframeMinutes: Math.round(parseNum(f.get('timeframeMinutes'), ob.timeframeMinutes)),
+                minStars: Math.round(parseNum(f.get('minStars'), ob.minStars ?? 2)),
+                swingLen: Math.round(parseNum(f.get('swingLen'), ob.swingLen ?? 5)),
+                lookbackBars: Math.round(parseNum(f.get('lookbackBars'), ob.lookbackBars ?? 200)),
+                riskPct: parseNum(f.get('riskPct'), ob.riskPct ?? 1),
+                fixedLot: parseNum(f.get('fixedLot'), ob.fixedLot ?? 0),
+                minRR: parseNum(f.get('minRR'), ob.minRR ?? 2),
+                slBufferATR: parseNum(f.get('slBufferATR'), ob.slBufferATR ?? 0.1),
+                expiryBars: Math.round(parseNum(f.get('expiryBars'), ob.expiryBars ?? 32)),
+                beAtRR: parseNum(f.get('beAtRR'), ob.beAtRR ?? 1),
+                rrFallback: Boolean(f.get('rrFallback'))
+              }
+            }
+          };
+          if (f.get('useOb')) patch.targetModule = 'MOD_OB_STAR';
+          await patchConfig(patch, `[${pairId}] Pengaturan OB STAR (SMC) disimpan!`);
+          closeModal();
+        };
+      }
+
       const fg = body.querySelector('#f-giling');
       if (fg) {
         fg.onsubmit = async (ev) => {
@@ -809,7 +878,7 @@ function openConnectModal() {
   openModal('PENGATURAN SINKRON MT5', `
     <div><label class="field-label">InpServerUrl</label><div class="code-block">${info.serverUrl}</div></div>
     <div><label class="field-label">InpApiKey</label><div class="code-block">${info.maskedApiKey}</div></div>
-    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v6.60</strong>.</p>
+    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v6.80</strong>.</p>
     <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
   `, (b) => { b.querySelector('#m-cancel').onclick = closeModal; });
 }
