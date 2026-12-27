@@ -384,7 +384,9 @@ public:
       double hookDelta = MathMax(0.0, p.rsiHookDelta);
       int    layCD     = MathMax(0, p.layerCooldownSec);
 
-      // 2. SIKLUS RE-ENTRY BUY (Reset >= 50 -> Hook RSI <= 1 -> Step Melebar + Jeda Waktu)
+      // 2. SIKLUS RE-ENTRY BUY:
+      //    Jalur 1 (RSI)  : Reset >= 50 -> Hook RSI <= BUY #2 -> Step Melebar + Jeda Waktu
+      //    Jalur 2 (DEEP) : Harga turun >= deepStepUSD (melebar) + Jeda Waktu (tanpa tunggu RSI reset 50)
       if(buyCnt > 0)
       {
          if(rsiVal >= p.rsiResetLevel)
@@ -394,38 +396,66 @@ public:
             m_minRsiBuy  = 100.0;
          }
 
-         if(!m_trailingActive && m_buyArmed && buyCnt < maxLay && spreadOk)
+         if(!m_trailingActive && buyCnt < maxLay && spreadOk)
          {
-            double reqStep = CalcProgressiveStep(buyCnt, p.layerStepUSD, p.stepMultiplier);
-            bool   distOk  = (ask <= buyLow - reqStep);
-            bool   timeOk  = (now >= m_lastEntryTime + layCD);
+            bool timeOk = (now >= m_lastEntryTime + layCD);
 
-            if(distOk && timeOk && CheckBuyHook(rsiVal, p.rsiBuyReentryLevel, hookDelta))
+            // Jalur 2: Deep Averaging pengaman saat harga jatuh terus
+            if(p.deepStepUSD > 0.0 && timeOk)
             {
-               if(trade.Buy(lot, m_symbol, 0.0, 0.0, 0.0, StringFormat("ZSX-999-B%d", buyCnt + 1)))
+               double deepStep = CalcProgressiveStep(buyCnt, p.deepStepUSD, p.stepMultiplier);
+               if(ask <= buyLow - deepStep)
                {
-                  m_buyArmed      = false;
-                  m_lastEntryTime = now;
-                  ResetSignals();
-                  ClearSideStops(trade, POSITION_TYPE_BUY);
-                  PrintFormat("[ZS-X RSI 99-9] RE-ENTRY BUY #%d/%d! RSI=%.1f (min=%.1f+%.1f) | Step %.2f USD",
-                              buyCnt + 1, maxLay, rsiVal, m_minRsiBuy, hookDelta, reqStep);
+                  if(trade.Buy(lot, m_symbol, 0.0, 0.0, 0.0, StringFormat("ZSX-999-BD%d", buyCnt + 1)))
+                  {
+                     m_buyArmed      = false;
+                     m_lastEntryTime = now;
+                     ResetSignals();
+                     ClearSideStops(trade, POSITION_TYPE_BUY);
+                     PrintFormat("[ZS-X RSI 99-9] DEEP BUY #%d/%d! Jarak %.2f USD (tanpa tunggu reset) | RSI=%.1f",
+                                 buyCnt + 1, maxLay, deepStep, rsiVal);
+                  }
+                  return;
                }
+            }
+
+            // Jalur 1: Re-entry RSI normal setelah reset
+            if(m_buyArmed)
+            {
+               double reqStep = CalcProgressiveStep(buyCnt, p.layerStepUSD, p.stepMultiplier);
+               bool   distOk  = (ask <= buyLow - reqStep);
+
+               if(distOk && timeOk && CheckBuyHook(rsiVal, p.rsiBuyReentryLevel, hookDelta))
+               {
+                  if(trade.Buy(lot, m_symbol, 0.0, 0.0, 0.0, StringFormat("ZSX-999-B%d", buyCnt + 1)))
+                  {
+                     m_buyArmed      = false;
+                     m_lastEntryTime = now;
+                     ResetSignals();
+                     ClearSideStops(trade, POSITION_TYPE_BUY);
+                     PrintFormat("[ZS-X RSI 99-9] RE-ENTRY BUY #%d/%d! RSI=%.1f (min=%.1f+%.1f) | Step %.2f USD",
+                                 buyCnt + 1, maxLay, rsiVal, m_minRsiBuy, hookDelta, reqStep);
+                  }
+                  return;
+               }
+               if(!m_trailingActive)
+                  m_hudPhase = m_buyDipSeen
+                               ? StringFormat("BUY %dL TUNGGU PANTUL (+%.1f)", buyCnt, hookDelta)
+                               : StringFormat("BUY %dL ARMED (Step %.2f)", buyCnt, reqStep);
                return;
             }
-            if(!m_trailingActive)
-               m_hudPhase = m_buyDipSeen
-                            ? StringFormat("BUY %dL TUNGGU PANTUL (+%.1f)", buyCnt, hookDelta)
-                            : StringFormat("BUY %dL ARMED (Step %.2f)", buyCnt, reqStep);
-            return;
          }
 
          if(!m_trailingActive)
-            m_hudPhase = StringFormat("BUY %dL -> RESET >=%.0f", buyCnt, p.rsiResetLevel);
+            m_hudPhase = (p.deepStepUSD > 0.0 && buyCnt < maxLay)
+                         ? StringFormat("BUY %dL -> RST>=%.0f / DEEP %.2f", buyCnt, p.rsiResetLevel, CalcProgressiveStep(buyCnt, p.deepStepUSD, p.stepMultiplier))
+                         : StringFormat("BUY %dL -> RESET >=%.0f", buyCnt, p.rsiResetLevel);
          return;
       }
 
-      // 3. SIKLUS RE-ENTRY SELL (Reset <= 50 -> Hook RSI >= 99 -> Step Melebar + Jeda Waktu)
+      // 3. SIKLUS RE-ENTRY SELL:
+      //    Jalur 1 (RSI)  : Reset <= 50 -> Hook RSI >= SELL #2 -> Step Melebar + Jeda Waktu
+      //    Jalur 2 (DEEP) : Harga naik >= deepStepUSD (melebar) + Jeda Waktu (tanpa tunggu RSI reset 50)
       if(sellCnt > 0)
       {
          if(rsiVal <= p.rsiResetLevel)
@@ -435,34 +465,60 @@ public:
             m_maxRsiSell   = 0.0;
          }
 
-         if(!m_trailingActive && m_sellArmed && sellCnt < maxLay && spreadOk)
+         if(!m_trailingActive && sellCnt < maxLay && spreadOk)
          {
-            double reqStep = CalcProgressiveStep(sellCnt, p.layerStepUSD, p.stepMultiplier);
-            bool   distOk  = (bid >= sellHigh + reqStep);
-            bool   timeOk  = (now >= m_lastEntryTime + layCD);
+            bool timeOk = (now >= m_lastEntryTime + layCD);
 
-            if(distOk && timeOk && CheckSellHook(rsiVal, p.rsiSellReentryLevel, hookDelta))
+            // Jalur 2: Deep Averaging pengaman saat harga naik terus
+            if(p.deepStepUSD > 0.0 && timeOk)
             {
-               if(trade.Sell(lot, m_symbol, 0.0, 0.0, 0.0, StringFormat("ZSX-999-S%d", sellCnt + 1)))
+               double deepStep = CalcProgressiveStep(sellCnt, p.deepStepUSD, p.stepMultiplier);
+               if(bid >= sellHigh + deepStep)
                {
-                  m_sellArmed     = false;
-                  m_lastEntryTime = now;
-                  ResetSignals();
-                  ClearSideStops(trade, POSITION_TYPE_SELL);
-                  PrintFormat("[ZS-X RSI 99-9] RE-ENTRY SELL #%d/%d! RSI=%.1f (max=%.1f-%.1f) | Step %.2f USD",
-                              sellCnt + 1, maxLay, rsiVal, m_maxRsiSell, hookDelta, reqStep);
+                  if(trade.Sell(lot, m_symbol, 0.0, 0.0, 0.0, StringFormat("ZSX-999-SD%d", sellCnt + 1)))
+                  {
+                     m_sellArmed     = false;
+                     m_lastEntryTime = now;
+                     ResetSignals();
+                     ClearSideStops(trade, POSITION_TYPE_SELL);
+                     PrintFormat("[ZS-X RSI 99-9] DEEP SELL #%d/%d! Jarak %.2f USD (tanpa tunggu reset) | RSI=%.1f",
+                                 sellCnt + 1, maxLay, deepStep, rsiVal);
+                  }
+                  return;
                }
+            }
+
+            // Jalur 1: Re-entry RSI normal setelah reset
+            if(m_sellArmed)
+            {
+               double reqStep = CalcProgressiveStep(sellCnt, p.layerStepUSD, p.stepMultiplier);
+               bool   distOk  = (bid >= sellHigh + reqStep);
+
+               if(distOk && timeOk && CheckSellHook(rsiVal, p.rsiSellReentryLevel, hookDelta))
+               {
+                  if(trade.Sell(lot, m_symbol, 0.0, 0.0, 0.0, StringFormat("ZSX-999-S%d", sellCnt + 1)))
+                  {
+                     m_sellArmed     = false;
+                     m_lastEntryTime = now;
+                     ResetSignals();
+                     ClearSideStops(trade, POSITION_TYPE_SELL);
+                     PrintFormat("[ZS-X RSI 99-9] RE-ENTRY SELL #%d/%d! RSI=%.1f (max=%.1f-%.1f) | Step %.2f USD",
+                                 sellCnt + 1, maxLay, rsiVal, m_maxRsiSell, hookDelta, reqStep);
+                  }
+                  return;
+               }
+               if(!m_trailingActive)
+                  m_hudPhase = m_sellPeakSeen
+                               ? StringFormat("SELL %dL TUNGGU TURUN (-%.1f)", sellCnt, hookDelta)
+                               : StringFormat("SELL %dL ARMED (Step %.2f)", sellCnt, reqStep);
                return;
             }
-            if(!m_trailingActive)
-               m_hudPhase = m_sellPeakSeen
-                            ? StringFormat("SELL %dL TUNGGU TURUN (-%.1f)", sellCnt, hookDelta)
-                            : StringFormat("SELL %dL ARMED (Step %.2f)", sellCnt, reqStep);
-            return;
          }
 
          if(!m_trailingActive)
-            m_hudPhase = StringFormat("SELL %dL -> RESET <=%.0f", sellCnt, p.rsiResetLevel);
+            m_hudPhase = (p.deepStepUSD > 0.0 && sellCnt < maxLay)
+                         ? StringFormat("SELL %dL -> RST<=%.0f / DEEP %.2f", sellCnt, p.rsiResetLevel, CalcProgressiveStep(sellCnt, p.deepStepUSD, p.stepMultiplier))
+                         : StringFormat("SELL %dL -> RESET <=%.0f", sellCnt, p.rsiResetLevel);
          return;
       }
 

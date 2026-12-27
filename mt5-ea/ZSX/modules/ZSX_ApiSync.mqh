@@ -87,8 +87,10 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
    string dailyObj = ZSX_JsonGetObject(cfgObj, "dailyTarget");
    if(dailyObj != "")
    {
-      cfg.dailyTargetEnabled = ZSX_JsonGetBool(dailyObj, "enabled", cfg.dailyTargetEnabled);
-      cfg.dailyTargetUSC     = ZSX_JsonGetDouble(dailyObj, "targetUSC", cfg.dailyTargetUSC);
+      cfg.dailyTargetEnabled  = ZSX_JsonGetBool(dailyObj, "enabled", cfg.dailyTargetEnabled);
+      cfg.dailyTargetUSC      = ZSX_JsonGetDouble(dailyObj, "targetUSC", cfg.dailyTargetUSC);
+      cfg.layerCloseMinLayers = ZSX_JsonGetInt(dailyObj, "layerCloseMinLayers", cfg.layerCloseMinLayers);
+      cfg.layerClosePct       = ZSX_JsonGetDouble(dailyObj, "layerClosePct", cfg.layerClosePct);
    }
 
    // Equity Guard
@@ -167,6 +169,7 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.rsi999.maxLayers           = ZSX_JsonGetInt(r9Obj, "maxLayers", cfg.rsi999.maxLayers);
          cfg.rsi999.layerStepUSD        = ZSX_JsonGetDouble(r9Obj, "layerStepUSD", cfg.rsi999.layerStepUSD);
          cfg.rsi999.stepMultiplier      = ZSX_JsonGetDouble(r9Obj, "stepMultiplier", cfg.rsi999.stepMultiplier);
+         cfg.rsi999.deepStepUSD         = ZSX_JsonGetDouble(r9Obj, "deepStepUSD", cfg.rsi999.deepStepUSD);
          cfg.rsi999.layerCooldownSec    = ZSX_JsonGetInt(r9Obj, "layerCooldownSec", cfg.rsi999.layerCooldownSec);
          cfg.rsi999.trailStartPips      = ZSX_JsonGetDouble(r9Obj, "trailStartPips", cfg.rsi999.trailStartPips);
          cfg.rsi999.trailDistancePips   = ZSX_JsonGetDouble(r9Obj, "trailDistancePips", cfg.rsi999.trailDistancePips);

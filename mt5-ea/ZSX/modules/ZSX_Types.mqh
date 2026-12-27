@@ -87,6 +87,7 @@ struct ZSXRsi999Params
    int    maxLayers;           // Maksimal layer open (default 5)
    double layerStepUSD;        // Jarak minimal awal antar layer (XAU 0.55 | BTC 60 USD)
    double stepMultiplier;      // Pengali jarak layer makin melebar (default 1.5x)
+   double deepStepUSD;         // Jalur 2: Deep Averaging tanpa tunggu RSI reset (XAU 2.5 | BTC 250, 0=OFF)
    int    layerCooldownSec;    // Jeda detik minimal antar layer (default 60 dtk)
    double trailStartPips;      // Profit pemicu Trailing TP/SL+ (XAU 10p | BTC 100p)
    double trailDistancePips;   // Jarak Trailing TP/SL+ mengikuti profit (XAU 5p | BTC 50p)
@@ -133,6 +134,8 @@ struct ZSXRemoteConfig
    double                maxSpreadPoints;
    bool                  dailyTargetEnabled;
    double                dailyTargetUSC;
+   int                   layerCloseMinLayers;
+   double                layerClosePct;
    bool                  equityGuardEnabled;
    double                equityGuardMaxDDPct;
    ENUM_ZSX_GUARD_ACTION equityGuardAction;

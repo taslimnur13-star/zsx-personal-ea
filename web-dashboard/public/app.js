@@ -485,11 +485,12 @@ function openSettingsModal(initialTab = 'engine') {
             <div><label class="field-label">JEDA LAYER (DTK)</label><input type="number" step="1" min="0" max="600" class="input-hud" name="layerCooldownSec" value="${r9.layerCooldownSec ?? 60}" required /></div>
             <div><label class="field-label">STEP AWAL (USD)</label><input type="number" step="any" min="0.05" class="input-hud" name="layerStepUSD" value="${r9.layerStepUSD ?? 0.55}" required /></div>
             <div><label class="field-label">PENGALI STEP (x)</label><input type="number" step="any" min="1" max="3" class="input-hud" name="stepMultiplier" value="${r9.stepMultiplier ?? 1.5}" required /></div>
+            <div><label class="field-label">DEEP STEP (USD, 0=OFF)</label><input type="number" step="any" min="0" class="input-hud" name="deepStepUSD" value="${r9.deepStepUSD ?? 2.5}" required /></div>
             <div><label class="field-label">MULAI TRAIL (PIPS)</label><input type="number" step="any" min="1" class="input-hud" name="trailStartPips" value="${r9.trailStartPips ?? 10}" required /></div>
             <div><label class="field-label">JARAK TRAIL (PIPS)</label><input type="number" step="any" min="1" class="input-hud" name="trailDistancePips" value="${r9.trailDistancePips ?? 5}" required /></div>
           </div>
           <p class="helper-note">
-            <strong>v6.50:</strong> Tunggu pantulan <strong>+${r9.rsiHookDelta ?? 2}</strong> RSI, jarak melebar <strong>${r9.layerStepUSD ?? 0.55} USD (&times;${r9.stepMultiplier ?? 1.5})</strong>, jeda <strong>${r9.layerCooldownSec ?? 60} dtk</strong> antar layer. Profit +${r9.trailStartPips ?? 10}p &rarr; TP &amp; SL+ trail ${r9.trailDistancePips ?? 5}p.
+            <strong>v6.60:</strong> Jalur 1 tunggu pantulan <strong>+${r9.rsiHookDelta ?? 2}</strong> RSI (step <strong>${r9.layerStepUSD ?? 0.55} &times;${r9.stepMultiplier ?? 1.5}</strong>). Jalur 2 Deep Averaging tiap <strong>${r9.deepStepUSD ?? 2.5} USD</strong> tanpa tunggu reset. Jeda <strong>${r9.layerCooldownSec ?? 60} dtk</strong>. Profit +${r9.trailStartPips ?? 10}p &rarr; trail ${r9.trailDistancePips ?? 5}p.
           </p>
           <div class="modal-actions">
             <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
@@ -535,9 +536,14 @@ function openSettingsModal(initialTab = 'engine') {
             <div><label class="field-label">TARGET HARIAN (${cur.code})</label><input type="number" step="any" min="10" class="input-hud" name="targetUSC" value="${cfg.dailyTarget.targetUSC}" required /></div>
             <div><label class="field-label">MAKS DD RISIKO (%)</label><input type="number" step="any" min="1" max="95" class="input-hud" name="maxDDPct" value="${cfg.equityGuard.maxDDPct}" required /></div>
             <div><label class="field-label">AKSI PROTEKSI</label><select class="select-hud" name="action"><option value="CLOSE_AND_LOCK" ${cfg.equityGuard.action === 'CLOSE_AND_LOCK' ? 'selected' : ''}>TUTUP &amp; KUNCI</option><option value="HARD_LOCK_ONLY" ${cfg.equityGuard.action === 'HARD_LOCK_ONLY' ? 'selected' : ''}>KUNCI SAJA</option></select></div>
+            <div><label class="field-label">QUICK-CLOSE MIN LAYER</label><input type="number" step="1" min="0" max="30" class="input-hud" name="layerCloseMinLayers" value="${cfg.dailyTarget.layerCloseMinLayers ?? 5}" required /></div>
+            <div><label class="field-label">QUICK-CLOSE (% TARGET)</label><input type="number" step="any" min="0" max="100" class="input-hud" name="layerClosePct" value="${cfg.dailyTarget.layerClosePct ?? 10}" required /></div>
             <div><label class="field-label">JAM MULAI</label><input type="time" class="input-hud" name="startTime" value="${cfg.schedule.startTime}" required /></div>
             <div><label class="field-label">JAM SELESAI</label><input type="time" class="input-hud" name="endTime" value="${cfg.schedule.endTime}" required /></div>
           </div>
+          <p class="helper-note">
+            <strong>Quick-Close:</strong> Saat <strong>&ge; ${cfg.dailyTarget.layerCloseMinLayers ?? 5} layer</strong> terbuka &amp; profit floating mencapai <strong>${cfg.dailyTarget.layerClosePct ?? 10}%</strong> dari target harian (<strong>${fmt((cfg.dailyTarget.targetUSC || 0) * ((cfg.dailyTarget.layerClosePct ?? 10) / 100), cur.decimals)} ${cur.code}</strong>), semua posisi langsung close (EA tetap jalan).
+          </p>
           <label class="toggle-row"><span>Aktifkan Proteksi Risiko (Maks DD)</span><input type="checkbox" name="guardOn" ${cfg.equityGuard.enabled ? 'checked' : ''} /></label>
           <label class="toggle-row"><span>Aktifkan Target Profit Harian</span><input type="checkbox" name="targetOn" ${cfg.dailyTarget.enabled ? 'checked' : ''} /></label>
           <label class="toggle-row"><span>Aktifkan Filter Jadwal Sesi</span><input type="checkbox" name="schedOn" ${cfg.schedule.enabled ? 'checked' : ''} /></label>
@@ -633,6 +639,7 @@ function openSettingsModal(initialTab = 'engine') {
                 rsiHookDelta: parseNum(f.get('rsiHookDelta'), r9.rsiHookDelta ?? 2),
                 layerStepUSD: parseNum(f.get('layerStepUSD'), r9.layerStepUSD ?? 0.55),
                 stepMultiplier: parseNum(f.get('stepMultiplier'), r9.stepMultiplier ?? 1.5),
+                deepStepUSD: parseNum(f.get('deepStepUSD'), r9.deepStepUSD ?? 2.5),
                 layerCooldownSec: Math.round(parseNum(f.get('layerCooldownSec'), r9.layerCooldownSec ?? 60)),
                 trailStartPips: parseNum(f.get('trailStartPips'), r9.trailStartPips ?? 10),
                 trailDistancePips: parseNum(f.get('trailDistancePips'), r9.trailDistancePips ?? 5),
@@ -686,7 +693,12 @@ function openSettingsModal(initialTab = 'engine') {
           const f = new FormData(fgd);
           await patchConfig({
             maxSpreadPoints: Math.round(parseNum(f.get('maxSpreadPoints'), cfg.maxSpreadPoints)),
-            dailyTarget: { enabled: Boolean(f.get('targetOn')), targetUSC: parseNum(f.get('targetUSC'), cfg.dailyTarget.targetUSC) },
+            dailyTarget: {
+              enabled: Boolean(f.get('targetOn')),
+              targetUSC: parseNum(f.get('targetUSC'), cfg.dailyTarget.targetUSC),
+              layerCloseMinLayers: Math.round(parseNum(f.get('layerCloseMinLayers'), cfg.dailyTarget.layerCloseMinLayers ?? 5)),
+              layerClosePct: parseNum(f.get('layerClosePct'), cfg.dailyTarget.layerClosePct ?? 10)
+            },
             equityGuard: { enabled: Boolean(f.get('guardOn')), maxDDPct: parseNum(f.get('maxDDPct'), cfg.equityGuard.maxDDPct), action: String(f.get('action')) },
             schedule: { enabled: Boolean(f.get('schedOn')), startTime: String(f.get('startTime')), endTime: String(f.get('endTime')), utcOffsetHours: cfg.schedule.utcOffsetHours }
           }, `[${pairId}] Proteksi risiko & jadwal disimpan!`);
@@ -704,7 +716,7 @@ function openConnectModal() {
   openModal('PENGATURAN SINKRON MT5', `
     <div><label class="field-label">InpServerUrl</label><div class="code-block">${info.serverUrl}</div></div>
     <div><label class="field-label">InpApiKey</label><div class="code-block">${info.maskedApiKey}</div></div>
-    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v6.10</strong>.</p>
+    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v6.60</strong>.</p>
     <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
   `, (b) => { b.querySelector('#m-cancel').onclick = closeModal; });
 }

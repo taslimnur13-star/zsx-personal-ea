@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
-//|   ZS-X MASTER EA v6.50 — Stop + Limit + Gilingan + RSI 99-9      |
+//|   ZS-X MASTER EA v6.60 — Stop + Limit + Gilingan + RSI 99-9      |
 //|  1) STOP | 2) LIMIT | 3) GILINGAN RECOVERY | 4) RSI 99-9         |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "6.50"
-#property description "ZS-X v6.50: RSI 99-9 dilengkapi Konfirmasi Pantul (Hook), Jarak Layer Melebar (Progressive Step), Jeda Antar Layer, dan Trailing TP/SL+."
+#property version   "6.60"
+#property description "ZS-X v6.60: RSI 99-9 Deep Averaging (deepStepUSD) + Quick-Close Otomatis (5 layer & profit >= 10% target harian)."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -33,9 +33,11 @@ input bool                  InpAutoBtcPreset      = true;                 // Aut
 input double                InpMaxSpreadPoints    = 400.0;                // Max Spread Global (XAU: 400 | BTC otomatis 6000)
 input int                   InpSlippagePoints     = 30;                   // Max Slippage (points)
 input double                InpStartBalance       = 0.0;                  // Start Balance All-Time (0 = otomatis saat EA mulai)
-input bool                  InpDailyTargetEnabled = true;                 // Aktifkan Target Profit Harian
-input double                InpDailyTargetUSC     = 1000.0;               // Target Profit Harian (satuan akun)
-input bool                  InpEquityGuardEnabled = true;                 // Aktifkan Equity Guard (Max Floating DD)
+input bool                  InpDailyTargetEnabled  = true;                 // Aktifkan Target Profit Harian
+input double                InpDailyTargetUSC      = 1000.0;               // Target Profit Harian (satuan akun)
+input int                   InpLayerCloseMinLayers = 5;                    // Quick-Close: Minimal layer terbuka (0 = OFF)
+input double                InpLayerClosePct       = 10.0;                 // Quick-Close: % dari Target Harian (default 10%)
+input bool                  InpEquityGuardEnabled  = true;                 // Aktifkan Equity Guard (Max Floating DD)
 input double                InpEquityGuardMaxDD   = 25.0;                 // Max Drawdown (%)
 input ENUM_ZSX_GUARD_ACTION InpEquityGuardAction  = GUARD_CLOSE_AND_LOCK; // Aksi saat Equity Guard aktif
 input bool                  InpScheduleEnabled    = false;                // Aktifkan Jadwal ON/OFF
@@ -106,6 +108,7 @@ input double InpR9HookDelta      = 2.0;   // Konfirmasi pantulan RSI (0 = langsu
 input int    InpR9MaxLayers      = 5;     // Maksimal layer open (default 5)
 input double InpR9LayerStepUSD   = 0.55;  // Jarak minimal awal antar layer (XAU: 0.55 | BTC: 60)
 input double InpR9StepMultiplier = 1.5;   // Pengali jarak layer makin melebar (default 1.5x)
+input double InpR9DeepStepUSD    = 2.5;   // Jalur 2 Deep Averaging tanpa reset (XAU: 2.5 | BTC: 250, 0=OFF)
 input int    InpR9LayerCooldown  = 60;    // Jeda detik minimal antar layer (default 60 dtk)
 input double InpR9TrailStartPips = 10.0;  // Profit pemicu Trailing TP/SL+ (XAU: 10p | BTC: 100p)
 input double InpR9TrailDistPips  = 5.0;   // Jarak Trailing TP/SL+ (XAU: 5p | BTC: 50p)
@@ -235,6 +238,8 @@ void LoadDefaultConfigFromInputs()
 
    g_cfg.dailyTargetEnabled  = InpDailyTargetEnabled;
    g_cfg.dailyTargetUSC      = InpDailyTargetUSC;
+   g_cfg.layerCloseMinLayers = InpLayerCloseMinLayers;
+   g_cfg.layerClosePct       = InpLayerClosePct;
 
    g_cfg.equityGuardEnabled  = InpEquityGuardEnabled;
    g_cfg.equityGuardMaxDDPct = InpEquityGuardMaxDD;
@@ -287,6 +292,7 @@ void LoadDefaultConfigFromInputs()
    g_cfg.rsi999.maxLayers           = InpR9MaxLayers;
    g_cfg.rsi999.layerStepUSD        = InpR9LayerStepUSD;
    g_cfg.rsi999.stepMultiplier      = InpR9StepMultiplier;
+   g_cfg.rsi999.deepStepUSD         = InpR9DeepStepUSD;
    g_cfg.rsi999.layerCooldownSec    = InpR9LayerCooldown;
    g_cfg.rsi999.trailStartPips      = InpR9TrailStartPips;
    g_cfg.rsi999.trailDistancePips   = InpR9TrailDistPips;
@@ -325,6 +331,7 @@ void LoadDefaultConfigFromInputs()
       g_cfg.limitBounce.beLockPips         = 30.0;
       g_cfg.limitBounce.trailStepPips      = 80.0;
       g_cfg.rsi999.layerStepUSD            = 60.0;
+      g_cfg.rsi999.deepStepUSD             = 250.0;
       g_cfg.rsi999.trailStartPips          = 100.0;
       g_cfg.rsi999.trailDistancePips       = 50.0;
       g_cfg.gilingRec.baseLot              = 0.01;
@@ -510,7 +517,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v6.30 aktif pada %s (Modul: %s) | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v6.60 aktif pada %s (Modul: %s) | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -682,6 +689,26 @@ void OnTick()
          g_stateReason = StringFormat("Target %.0f tercapai (Net %.2f)", g_cfg.dailyTargetUSC, g_tel.todayProfit);
          RenderHud();
          return;
+      }
+
+      // 2b. QUICK-CLOSE: Saat >= N layer terbuka & profit floating >= X% dari Target Harian
+      if(g_cfg.layerCloseMinLayers > 0 && g_cfg.layerClosePct > 0.0 && openPos >= g_cfg.layerCloseMinLayers)
+      {
+         double quickTarget = g_cfg.dailyTargetUSC * (g_cfg.layerClosePct / 100.0);
+         if(g_tel.floatingPL >= quickTarget)
+         {
+            int delOrd = ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
+            int clsPos = ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
+            g_modStop.ResetState();
+            g_modLimit.ResetState();
+            g_modRsi999.ResetState();
+            g_modGilingRec.ResetRecoveryState();
+            PrintFormat("[ZS-X QUICK CLOSE] %d layer terbuka & Floating +%.2f >= %.1f%% target harian (%.2f) -> Close All instan (%d pos, %d pnd).",
+                        openPos, g_tel.floatingPL, g_cfg.layerClosePct, quickTarget, clsPos, delOrd);
+            RefreshTelemetry();
+            RenderHud();
+            return;
+         }
       }
    }
 

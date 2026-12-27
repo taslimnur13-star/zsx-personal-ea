@@ -82,7 +82,9 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
     maxSpreadPoints: isBtc ? 6000 : 400,
     dailyTarget: {
       enabled: true,
-      targetUSC: 1000
+      targetUSC: 1000,
+      layerCloseMinLayers: 5,
+      layerClosePct: 10
     },
     equityGuard: {
       enabled: true,
@@ -137,6 +139,7 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         maxLayers: 5,
         layerStepUSD: isBtc ? 60.0 : 0.55,
         stepMultiplier: 1.5,
+        deepStepUSD: isBtc ? 250.0 : 2.5,
         layerCooldownSec: 60,
         trailStartPips: isBtc ? 100.0 : 10.0,
         trailDistancePips: isBtc ? 50.0 : 5.0,
@@ -415,7 +418,13 @@ class StateStore {
       if (patch.dailyTarget.targetUSC !== undefined) {
         cfg.dailyTarget.targetUSC = clampNum(patch.dailyTarget.targetUSC, 10, 100000000, cfg.dailyTarget.targetUSC);
       }
-      changes.push(`[${pairId}] Target harian: ${cfg.dailyTarget.enabled ? cfg.dailyTarget.targetUSC : 'OFF'}`);
+      if (patch.dailyTarget.layerCloseMinLayers !== undefined) {
+        cfg.dailyTarget.layerCloseMinLayers = clampInt(patch.dailyTarget.layerCloseMinLayers, 0, 30, cfg.dailyTarget.layerCloseMinLayers);
+      }
+      if (patch.dailyTarget.layerClosePct !== undefined) {
+        cfg.dailyTarget.layerClosePct = clampNum(patch.dailyTarget.layerClosePct, 0, 100, cfg.dailyTarget.layerClosePct);
+      }
+      changes.push(`[${pairId}] Target harian: ${cfg.dailyTarget.enabled ? cfg.dailyTarget.targetUSC : 'OFF'} (Quick-Close ${cfg.dailyTarget.layerCloseMinLayers}L @ ${cfg.dailyTarget.layerClosePct}%)`);
     }
 
     if (patch.equityGuard && typeof patch.equityGuard === 'object') {
@@ -493,6 +502,7 @@ class StateStore {
         r9.maxLayers = clampInt(inc.maxLayers, 1, 30, r9.maxLayers);
         r9.layerStepUSD = clampNum(inc.layerStepUSD, 0.05, 10000.0, r9.layerStepUSD);
         r9.stepMultiplier = clampNum(inc.stepMultiplier, 1.0, 3.0, r9.stepMultiplier);
+        r9.deepStepUSD = clampNum(inc.deepStepUSD, 0.0, 10000.0, r9.deepStepUSD);
         r9.layerCooldownSec = clampInt(inc.layerCooldownSec, 0, 600, r9.layerCooldownSec);
         r9.trailStartPips = clampNum(inc.trailStartPips, 1.0, 5000.0, r9.trailStartPips);
         r9.trailDistancePips = clampNum(inc.trailDistancePips, 1.0, 5000.0, r9.trailDistancePips);
