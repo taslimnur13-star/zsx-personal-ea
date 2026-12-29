@@ -124,16 +124,18 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
       if(sbObj != "")
       {
          cfg.stopBreakout.lotSize          = ZSX_JsonGetDouble(sbObj, "lotSize", cfg.stopBreakout.lotSize);
+         cfg.stopBreakout.layersPerSide    = ZSX_JsonGetInt(sbObj, "layersPerSide", cfg.stopBreakout.layersPerSide);
          cfg.stopBreakout.entryOffsetPips  = ZSX_JsonGetDouble(sbObj, "entryOffsetPips", cfg.stopBreakout.entryOffsetPips);
+         cfg.stopBreakout.gridStepPips     = ZSX_JsonGetDouble(sbObj, "gridStepPips", cfg.stopBreakout.gridStepPips);
          cfg.stopBreakout.stopLossPips     = ZSX_JsonGetDouble(sbObj, "stopLossPips", cfg.stopBreakout.stopLossPips);
          cfg.stopBreakout.takeProfitPips   = ZSX_JsonGetDouble(sbObj, "takeProfitPips", cfg.stopBreakout.takeProfitPips);
+         cfg.stopBreakout.basketTpMoney    = ZSX_JsonGetDouble(sbObj, "basketTpMoney", cfg.stopBreakout.basketTpMoney);
+         cfg.stopBreakout.basketSlMoney    = ZSX_JsonGetDouble(sbObj, "basketSlMoney", cfg.stopBreakout.basketSlMoney);
          cfg.stopBreakout.ocoEnabled       = ZSX_JsonGetBool(sbObj, "ocoEnabled", cfg.stopBreakout.ocoEnabled);
-         cfg.stopBreakout.followPrice      = ZSX_JsonGetBool(sbObj, "followPrice", cfg.stopBreakout.followPrice);
          cfg.stopBreakout.trailStartPips   = ZSX_JsonGetDouble(sbObj, "trailStartPips", cfg.stopBreakout.trailStartPips);
          cfg.stopBreakout.beLockPips       = ZSX_JsonGetDouble(sbObj, "beLockPips", cfg.stopBreakout.beLockPips);
          cfg.stopBreakout.trailStepPips    = ZSX_JsonGetDouble(sbObj, "trailStepPips", cfg.stopBreakout.trailStepPips);
          cfg.stopBreakout.cooldownSec      = ZSX_JsonGetInt(sbObj, "cooldownSec", cfg.stopBreakout.cooldownSec);
-         cfg.stopBreakout.maxTradesPerDay  = ZSX_JsonGetInt(sbObj, "maxTradesPerDay", cfg.stopBreakout.maxTradesPerDay);
          cfg.stopBreakout.maxPendingAgeSec = ZSX_JsonGetInt(sbObj, "maxPendingAgeSec", cfg.stopBreakout.maxPendingAgeSec);
       }
 

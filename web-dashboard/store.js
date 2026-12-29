@@ -43,9 +43,9 @@ const MODULE_META = [
   {
     id: 'MOD_STOP_BREAKOUT',
     code: '01',
-    name: 'BUY/SELL STOP',
-    shortTag: 'ORDER ENGINE • OCO • SMART TRAIL',
-    description: 'Pasang Buy Stop & Sell Stop otomatis mengapit harga, OCO hapus sisi lawan, BE + Trailing SL+, dan cooldown disiplin.'
+    name: 'BUY/SELL STOP GRID',
+    shortTag: '10+10 PYRAMID • OCO • BASKET TP',
+    description: 'Pasang 10 Buy Stop di atas & 10 Sell Stop di bawah harga berjarak rata, OCO hapus grid lawan, Basket TP/SL & BE/Trail SL+.'
   },
   {
     id: 'MOD_LIMIT_BOUNCE',
@@ -121,16 +121,18 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
     params: {
       MOD_STOP_BREAKOUT: {
         lotSize: 0.01,
-        entryOffsetPips: isBtc ? 150.0 : 15.0,
-        stopLossPips: isBtc ? 200.0 : 20.0,
-        takeProfitPips: isBtc ? 350.0 : 35.0,
+        layersPerSide: 10,
+        entryOffsetPips: isBtc ? 50.0 : 5.0,
+        gridStepPips: isBtc ? 30.0 : 3.0,
+        stopLossPips: 0.0,
+        takeProfitPips: 0.0,
+        basketTpMoney: 0.0,
+        basketSlMoney: 0.0,
         ocoEnabled: true,
-        followPrice: true,
-        trailStartPips: isBtc ? 120.0 : 12.0,
-        beLockPips: isBtc ? 30.0 : 3.0,
-        trailStepPips: isBtc ? 80.0 : 8.0,
-        cooldownSec: 15,
-        maxTradesPerDay: 0,
+        trailStartPips: isBtc ? 80.0 : 8.0,
+        beLockPips: isBtc ? 20.0 : 2.0,
+        trailStepPips: isBtc ? 40.0 : 4.0,
+        cooldownSec: 10,
         maxPendingAgeSec: 180
       },
       MOD_LIMIT_BOUNCE: {
@@ -350,7 +352,7 @@ class StateStore {
       let loaded;
       if (raw && raw.pairs && typeof raw.pairs === 'object') {
         loaded = {
-          schemaVersion: 6,
+          schemaVersion: 7,
           pairs: {
             XAUUSD: sanitizeSlot('XAUUSD', raw.pairs.XAUUSD),
             BTCUSD: sanitizeSlot('BTCUSD', raw.pairs.BTCUSD)
@@ -359,7 +361,7 @@ class StateStore {
       } else {
         const legacyPairId = resolvePairId(raw?.telemetry?.symbol || DEFAULT_PAIR_ID);
         loaded = {
-          schemaVersion: 6,
+          schemaVersion: 7,
           pairs: {
             XAUUSD: legacyPairId === 'XAUUSD' ? sanitizeSlot('XAUUSD', raw) : createDefaultPairSlot('XAUUSD'),
             BTCUSD: legacyPairId === 'BTCUSD' ? sanitizeSlot('BTCUSD', raw) : createDefaultPairSlot('BTCUSD')
@@ -370,6 +372,11 @@ class StateStore {
       if (!raw || Number(raw.schemaVersion || 0) < 6) {
         loaded.pairs.XAUUSD.config.targetModule = DEFAULT_MODULE_ID;
         loaded.pairs.BTCUSD.config.targetModule = DEFAULT_MODULE_ID;
+      }
+      // Saat upgrade dari schema < 7, migrasikan MOD_STOP_BREAKOUT ke default Stop Grid 10+10
+      if (!raw || Number(raw.schemaVersion || 0) < 7) {
+        loaded.pairs.XAUUSD.config.params.MOD_STOP_BREAKOUT = createDefaultConfig('XAUUSD').params.MOD_STOP_BREAKOUT;
+        loaded.pairs.BTCUSD.config.params.MOD_STOP_BREAKOUT = createDefaultConfig('BTCUSD').params.MOD_STOP_BREAKOUT;
       }
       // Pengaman BTCUSD: jika maxSpreadPoints tersisa < 1000 (skala XAU 400), otomatis naikkan ke 6000
       if (loaded.pairs.BTCUSD.config.maxSpreadPoints < 1000) {
@@ -547,18 +554,20 @@ class StateStore {
         const sb = cfg.params.MOD_STOP_BREAKOUT;
         const inc = patch.params.MOD_STOP_BREAKOUT;
         sb.lotSize = clampNum(inc.lotSize, 0.01, 50.0, sb.lotSize);
-        sb.entryOffsetPips = clampNum(inc.entryOffsetPips, 1.0, 5000.0, sb.entryOffsetPips);
+        sb.layersPerSide = clampInt(inc.layersPerSide, 1, 30, sb.layersPerSide);
+        sb.entryOffsetPips = clampNum(inc.entryOffsetPips, 0.5, 5000.0, sb.entryOffsetPips);
+        sb.gridStepPips = clampNum(inc.gridStepPips, 0.5, 5000.0, sb.gridStepPips);
         sb.stopLossPips = clampNum(inc.stopLossPips, 0.0, 5000.0, sb.stopLossPips);
         sb.takeProfitPips = clampNum(inc.takeProfitPips, 0.0, 10000.0, sb.takeProfitPips);
+        sb.basketTpMoney = clampNum(inc.basketTpMoney, 0.0, 100000000.0, sb.basketTpMoney);
+        sb.basketSlMoney = clampNum(inc.basketSlMoney, 0.0, 100000000.0, sb.basketSlMoney);
         if (typeof inc.ocoEnabled === 'boolean') sb.ocoEnabled = inc.ocoEnabled;
-        if (typeof inc.followPrice === 'boolean') sb.followPrice = inc.followPrice;
         sb.trailStartPips = clampNum(inc.trailStartPips, 0.0, 5000.0, sb.trailStartPips);
         sb.beLockPips = clampNum(inc.beLockPips, 0.0, 5000.0, sb.beLockPips);
         sb.trailStepPips = clampNum(inc.trailStepPips, 0.0, 5000.0, sb.trailStepPips);
         sb.cooldownSec = clampInt(inc.cooldownSec, 0, 3600, sb.cooldownSec);
-        sb.maxTradesPerDay = clampInt(inc.maxTradesPerDay, 0, 500, sb.maxTradesPerDay);
         sb.maxPendingAgeSec = clampInt(inc.maxPendingAgeSec, 0, 7200, sb.maxPendingAgeSec);
-        changes.push(`[${pairId}] BUY/SELL STOP disimpan (Lot ${sb.lotSize}, Offset ${sb.entryOffsetPips}p, SL ${sb.stopLossPips}p, TP ${sb.takeProfitPips}p)`);
+        changes.push(`[${pairId}] STOP GRID disimpan (${sb.layersPerSide}+${sb.layersPerSide}L, Lot ${sb.lotSize}, Offset ${sb.entryOffsetPips}p, Step ${sb.gridStepPips}p)`);
       }
 
       if (patch.params.MOD_LIMIT_BOUNCE && typeof patch.params.MOD_LIMIT_BOUNCE === 'object') {

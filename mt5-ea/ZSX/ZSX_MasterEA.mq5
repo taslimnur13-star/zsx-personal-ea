@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
-//|   ZS-X MASTER EA v7.00 — 7 Modul Trading Terpadu                 |
-//| STOP | LIMIT | GILINGAN | RSI 99-9 | OB | RSI ZONE | MACD ZONE   |
+//|   ZS-X MASTER EA v7.10 — 7 Modul Trading Terpadu                 |
+//| STOP GRID | LIMIT | GILINGAN | RSI 99-9 | OB | ZONE | MACD       |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "7.00"
-#property description "ZS-X v7.00: Modul 7 MACD Zone 5/10/85/90 (Market + Limit -> TP 50) + RSI Zone + OB Star + RSI 99-9."
+#property version   "7.10"
+#property description "ZS-X v7.10: Modul BUY/SELL STOP diganti Pyramid Grid Straddle (10+10 layer @ 0.30 USD, OCO lawan, Basket TP/SL & BE/Trail)."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -48,20 +48,22 @@ input int                   InpUtcOffsetHours     = 7;                    // Zon
 input string                InpScheduleStart      = "07:00";              // Jam Mulai (HH:MM)
 input string                InpScheduleEnd        = "19:00";              // Jam Selesai (HH:MM)
 
-//--- 3. Order Engine: BUY STOP & SELL STOP Straddle
-input group "=== 3. ORDER ENGINE (BUY STOP & SELL STOP) ==="
-input double InpSbLotSize          = 0.01;  // Fixed Lot per order
-input double InpSbEntryOffsetPips  = 15.0;  // Jarak Buy/Sell Stop dari harga (XAU: 15p | BTC: 150p)
-input double InpSbStopLossPips     = 20.0;  // Hard Stop Loss wajib (XAU: 20p | BTC: 200p)
-input double InpSbTakeProfitPips   = 35.0;  // Take Profit target (XAU: 35p | BTC: 350p)
-input bool   InpSbOcoEnabled       = true;  // OCO: 1 sisi aktif, sisi lawan langsung hapus
-input bool   InpSbFollowPrice      = true;  // Smart Pending Trailing mengikuti harga
-input double InpSbTrailStartPips   = 12.0;  // Profit pemicu BE + Trailing SL+ (pips)
-input double InpSbBeLockPips       = 3.0;   // Kunci SL+ minimal di atas entry (pips)
-input double InpSbTrailStepPips    = 8.0;   // Jarak Trailing SL+ di belakang harga (pips)
-input int    InpSbCooldownSec      = 15;    // Cooldown detik setelah posisi close
-input int    InpSbMaxTradesPerDay  = 0;     // Maksimal trade per hari (0 = unlimited)
-input int    InpSbMaxPendingAgeSec = 180;   // Auto-refresh pending jika diam X detik (0 = OFF)
+//--- 3. Order Engine: BUY/SELL STOP GRID STRADDLE (10+10 Pyramid)
+input group "=== 3. BUY/SELL STOP GRID STRADDLE ==="
+input double InpSbLotSize          = 0.01;  // Lot per order
+input int    InpSbLayersPerSide    = 10;    // Jumlah Buy Stop & Sell Stop per sisi (default 10)
+input double InpSbEntryOffsetPips  = 5.0;   // Jarak Stop #1 dari harga (XAU: 5p | BTC: 50p)
+input double InpSbGridStepPips     = 3.0;   // Jarak antar layer Stop (XAU: 3p=0.30 USD | BTC: 30p)
+input double InpSbStopLossPips     = 0.0;   // Hard SL per order (pips, 0 = OFF)
+input double InpSbTakeProfitPips   = 0.0;   // Hard TP per order (pips, 0 = OFF)
+input double InpSbBasketTpMoney    = 0.0;   // Target profit gabungan tutup semua (0 = OFF)
+input double InpSbBasketSlMoney    = 0.0;   // Stop loss gabungan tutup semua (0 = OFF)
+input bool   InpSbOcoEnabled       = true;  // OCO: 1 sisi aktif, grid lawan otomatis hapus
+input double InpSbTrailStartPips   = 8.0;   // Profit pemicu Trailing SL+ dari BEP (pips, 0=OFF)
+input double InpSbBeLockPips       = 2.0;   // Kunci SL+ minimal di atas/bawah BEP (pips)
+input double InpSbTrailStepPips    = 4.0;   // Jarak Trailing SL+ di belakang harga (pips)
+input int    InpSbCooldownSec      = 10;    // Cooldown detik setelah semua posisi close
+input int    InpSbMaxPendingAgeSec = 180;   // Auto-refresh grid pending jika diam X detik (0 = OFF)
 
 //--- 4. Order Engine: BUY LIMIT & SELL LIMIT Bounce
 input group "=== 4. ORDER ENGINE (BUY LIMIT & SELL LIMIT) ==="
@@ -311,16 +313,18 @@ void LoadDefaultConfigFromInputs()
    ZSX_ParseHHMM(InpScheduleEnd,   g_cfg.schedule.endHour,   g_cfg.schedule.endMinute);
 
    g_cfg.stopBreakout.lotSize          = InpSbLotSize;
+   g_cfg.stopBreakout.layersPerSide    = InpSbLayersPerSide;
    g_cfg.stopBreakout.entryOffsetPips  = InpSbEntryOffsetPips;
+   g_cfg.stopBreakout.gridStepPips     = InpSbGridStepPips;
    g_cfg.stopBreakout.stopLossPips     = InpSbStopLossPips;
    g_cfg.stopBreakout.takeProfitPips   = InpSbTakeProfitPips;
+   g_cfg.stopBreakout.basketTpMoney    = InpSbBasketTpMoney;
+   g_cfg.stopBreakout.basketSlMoney    = InpSbBasketSlMoney;
    g_cfg.stopBreakout.ocoEnabled       = InpSbOcoEnabled;
-   g_cfg.stopBreakout.followPrice      = InpSbFollowPrice;
    g_cfg.stopBreakout.trailStartPips   = InpSbTrailStartPips;
    g_cfg.stopBreakout.beLockPips       = InpSbBeLockPips;
    g_cfg.stopBreakout.trailStepPips    = InpSbTrailStepPips;
    g_cfg.stopBreakout.cooldownSec      = InpSbCooldownSec;
-   g_cfg.stopBreakout.maxTradesPerDay  = InpSbMaxTradesPerDay;
    g_cfg.stopBreakout.maxPendingAgeSec = InpSbMaxPendingAgeSec;
 
    g_cfg.limitBounce.lotSize          = InpLbLotSize;
@@ -418,12 +422,11 @@ void LoadDefaultConfigFromInputs()
    if(InpAutoBtcPreset && ZSX_IsBtcSymbol(_Symbol))
    {
       g_cfg.maxSpreadPoints                = 6000.0;
-      g_cfg.stopBreakout.entryOffsetPips   = 150.0;
-      g_cfg.stopBreakout.stopLossPips      = 200.0;
-      g_cfg.stopBreakout.takeProfitPips    = 350.0;
-      g_cfg.stopBreakout.trailStartPips    = 120.0;
-      g_cfg.stopBreakout.beLockPips        = 30.0;
-      g_cfg.stopBreakout.trailStepPips     = 80.0;
+      g_cfg.stopBreakout.entryOffsetPips   = 50.0;
+      g_cfg.stopBreakout.gridStepPips      = 30.0;
+      g_cfg.stopBreakout.trailStartPips    = 80.0;
+      g_cfg.stopBreakout.beLockPips        = 20.0;
+      g_cfg.stopBreakout.trailStepPips     = 40.0;
       g_cfg.limitBounce.entryOffsetPips    = 150.0;
       g_cfg.limitBounce.stopLossPips       = 200.0;
       g_cfg.limitBounce.takeProfitPips     = 350.0;
@@ -635,7 +638,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v7.00 aktif pada %s (Modul: %s) | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v7.10 aktif pada %s (Modul: %s) | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }

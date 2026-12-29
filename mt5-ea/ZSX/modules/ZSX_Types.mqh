@@ -41,21 +41,23 @@ enum ENUM_ZSX_GUARD_ACTION
    GUARD_HARD_LOCK_ONLY = 1  // Hapus pending & kunci tanpa close posisi
 };
 
-// Engine Utama v6.00: BUY STOP & SELL STOP Breakout Straddle
+// Engine v7.10: BUY/SELL STOP GRID STRADDLE (10+10 Pyramid Breakout Grid)
 struct ZSXStopBreakoutParams
 {
-   double lotSize;          // Fixed lot per order (default 0.01)
-   double entryOffsetPips;  // Jarak Buy Stop / Sell Stop dari harga (XAU 15p | BTC 150p)
-   double stopLossPips;     // Hard Stop Loss wajib (XAU 20p | BTC 200p)
-   double takeProfitPips;   // Take Profit target (XAU 35p | BTC 350p)
-   bool   ocoEnabled;       // ON = 1 sisi terpicu, sisi lawan otomatis dihapus
-   bool   followPrice;      // ON = Pending bergeser mendekati harga saat market melambat
-   double trailStartPips;   // Mulai aktifkan Breakeven + Trail SL+ saat profit X pips
-   double beLockPips;       // Kunci SL+ minimal di atas entry (pips)
+   double lotSize;          // Lot per order (default 0.01)
+   int    layersPerSide;    // Jumlah Buy Stop & Sell Stop per sisi (default 10)
+   double entryOffsetPips;  // Jarak Stop #1 dari harga (XAU 5p | BTC 50p)
+   double gridStepPips;     // Jarak antar layer Stop (XAU 3p=0.30 USD | BTC 30p)
+   double stopLossPips;     // Hard SL per order (pips, 0 = OFF)
+   double takeProfitPips;   // Hard TP per order (pips, 0 = OFF)
+   double basketTpMoney;    // Target profit gabungan tutup semua (0 = OFF)
+   double basketSlMoney;    // Stop loss gabungan tutup semua (0 = OFF)
+   bool   ocoEnabled;       // ON = 1 sisi terpicu, grid lawan otomatis dihapus
+   double trailStartPips;   // Profit pemicu Trailing SL+ dari BEP (XAU 8p | BTC 80p)
+   double beLockPips;       // Kunci SL+ minimal di atas/bawah BEP (pips)
    double trailStepPips;    // Jarak Trailing SL+ di belakang harga (pips)
-   int    cooldownSec;      // Jeda detik setelah close sebelum pasang straddle baru
-   int    maxTradesPerDay;  // Batas maksimal trade harian (0 = tanpa batas)
-   int    maxPendingAgeSec; // Auto-refresh pending jika diam terlalu lama (detik, 0 = OFF)
+   int    cooldownSec;      // Jeda detik setelah semua posisi close
+   int    maxPendingAgeSec; // Auto-refresh grid pending jika diam terlalu lama (0 = OFF)
 };
 
 // Engine v6.10: BUY LIMIT & SELL LIMIT Bounce
@@ -265,7 +267,7 @@ string ModuleToId(ENUM_ZSX_MODULE m)
 
 string ModuleToLabel(ENUM_ZSX_MODULE m)
 {
-   if(m == MOD_STOP_BREAKOUT) return "BUY/SELL STOP";
+   if(m == MOD_STOP_BREAKOUT) return "BUY/SELL STOP GRID";
    if(m == MOD_LIMIT_BOUNCE)  return "BUY/SELL LIMIT";
    if(m == MOD_RSI_99_9)      return "RSI 99-9";
    if(m == MOD_OB_STAR)       return "OB STAR (SMC)";

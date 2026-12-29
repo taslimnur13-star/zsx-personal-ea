@@ -357,7 +357,7 @@ function renderDashboard(data) {
   const isZnMod = activeMod === 'MOD_RSI_ZONE';
   const isMcMod = activeMod === 'MOD_MACD_ZONE';
   $('engine-title').textContent = isStopMod
-    ? 'MESIN ORDER · BUY/SELL STOP'
+    ? 'MESIN ORDER · STOP GRID'
     : (isLimitMod ? 'MESIN ORDER · BUY/SELL LIMIT'
       : (isR9Mod ? 'MESIN ORDER · RSI 99-9'
         : (isObMod ? 'MESIN ORDER · OB STAR (SMC)'
@@ -543,23 +543,28 @@ function openSettingsModal(initialTab = 'engine') {
       bodyHtml = `
         <form id="f-engine" class="modal-body" style="padding:0">
           <label class="toggle-row">
-            <span>Jadikan BUY/SELL STOP Mesin Utama</span>
+            <span>Jadikan STOP GRID Mesin Utama</span>
             <input type="checkbox" name="useStop" ${cfg.targetModule === 'MOD_STOP_BREAKOUT' ? 'checked' : ''} />
           </label>
           <div class="form-grid-2">
-            <div><label class="field-label">LOT TETAP</label><input type="number" step="any" min="0.01" class="input-hud" name="lotSize" value="${sb.lotSize}" required /></div>
-            <div><label class="field-label">JARAK ORDER (PIPS)</label><input type="number" step="any" min="1" class="input-hud" name="entryOffsetPips" value="${sb.entryOffsetPips}" required /></div>
-            <div><label class="field-label">STOP LOSS (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="stopLossPips" value="${sb.stopLossPips}" required /></div>
-            <div><label class="field-label">TAKE PROFIT (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="takeProfitPips" value="${sb.takeProfitPips}" required /></div>
-            <div><label class="field-label">MULAI TRAIL (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="trailStartPips" value="${sb.trailStartPips}" required /></div>
-            <div><label class="field-label">KUNCI BE (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="beLockPips" value="${sb.beLockPips}" required /></div>
-            <div><label class="field-label">JARAK TRAIL (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="trailStepPips" value="${sb.trailStepPips}" required /></div>
-            <div><label class="field-label">JEDA ORDER (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="cooldownSec" value="${sb.cooldownSec}" required /></div>
-            <div><label class="field-label">MAKS ORDER/HARI (0=∞)</label><input type="number" step="1" min="0" class="input-hud" name="maxTradesPerDay" value="${sb.maxTradesPerDay}" required /></div>
-            <div><label class="field-label">EXPIRE PENDING (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="maxPendingAgeSec" value="${sb.maxPendingAgeSec}" required /></div>
+            <div><label class="field-label">LOT PER ORDER</label><input type="number" step="any" min="0.01" class="input-hud" name="lotSize" value="${sb.lotSize ?? 0.01}" required /></div>
+            <div><label class="field-label">LAYER PER SISI</label><input type="number" step="1" min="1" max="30" class="input-hud" name="layersPerSide" value="${sb.layersPerSide ?? 10}" required /></div>
+            <div><label class="field-label">OFFSET #1 (PIPS)</label><input type="number" step="any" min="0.5" class="input-hud" name="entryOffsetPips" value="${sb.entryOffsetPips ?? 5}" required /></div>
+            <div><label class="field-label">STEP GRID (PIPS)</label><input type="number" step="any" min="0.5" class="input-hud" name="gridStepPips" value="${sb.gridStepPips ?? 3}" required /></div>
+            <div><label class="field-label">SL / ORDER (PIPS, 0=OFF)</label><input type="number" step="any" min="0" class="input-hud" name="stopLossPips" value="${sb.stopLossPips ?? 0}" required /></div>
+            <div><label class="field-label">TP / ORDER (PIPS, 0=OFF)</label><input type="number" step="any" min="0" class="input-hud" name="takeProfitPips" value="${sb.takeProfitPips ?? 0}" required /></div>
+            <div><label class="field-label">BASKET TP (${cur.code}, 0=OFF)</label><input type="number" step="any" min="0" class="input-hud" name="basketTpMoney" value="${sb.basketTpMoney ?? 0}" required /></div>
+            <div><label class="field-label">BASKET SL (${cur.code}, 0=OFF)</label><input type="number" step="any" min="0" class="input-hud" name="basketSlMoney" value="${sb.basketSlMoney ?? 0}" required /></div>
+            <div><label class="field-label">MULAI TRAIL (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="trailStartPips" value="${sb.trailStartPips ?? 8}" required /></div>
+            <div><label class="field-label">KUNCI BE (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="beLockPips" value="${sb.beLockPips ?? 2}" required /></div>
+            <div><label class="field-label">JARAK TRAIL (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="trailStepPips" value="${sb.trailStepPips ?? 4}" required /></div>
+            <div><label class="field-label">JEDA CLOSE (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="cooldownSec" value="${sb.cooldownSec ?? 10}" required /></div>
+            <div><label class="field-label">EXPIRE GRID (DTK, 0=OFF)</label><input type="number" step="1" min="0" class="input-hud" name="maxPendingAgeSec" value="${sb.maxPendingAgeSec ?? 180}" required /></div>
           </div>
-          <label class="toggle-row"><span>OCO (Hapus Pending Lawan Otomatis)</span><input type="checkbox" name="ocoEnabled" ${sb.ocoEnabled ? 'checked' : ''} /></label>
-          <label class="toggle-row"><span>Pending Ikuti Harga Otomatis</span><input type="checkbox" name="followPrice" ${sb.followPrice ? 'checked' : ''} /></label>
+          <label class="toggle-row"><span>OCO (1 Sisi Aktif, Grid Lawan Dihapus)</span><input type="checkbox" name="ocoEnabled" ${sb.ocoEnabled !== false ? 'checked' : ''} /></label>
+          <p class="helper-note">
+            <strong>Sesuai Gambar:</strong> Pasang <strong>${sb.layersPerSide ?? 10} BUY STOP</strong> di atas &amp; <strong>${sb.layersPerSide ?? 10} SELL STOP</strong> di bawah (jarak <strong>${sb.gridStepPips ?? 3}p</strong> = 0,30 USD di XAU). Saat 1 sisi terpicu, OCO hapus grid lawan &amp; grid aktif terus pyramid.
+          </p>
           <div class="modal-actions">
             <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
             <button type="submit" class="btn-hud primary">SIMPAN</button>
@@ -794,23 +799,25 @@ function openSettingsModal(initialTab = 'engine') {
           const patch = {
             params: {
               MOD_STOP_BREAKOUT: {
-                lotSize: parseNum(f.get('lotSize'), sb.lotSize),
-                entryOffsetPips: parseNum(f.get('entryOffsetPips'), sb.entryOffsetPips),
-                stopLossPips: parseNum(f.get('stopLossPips'), sb.stopLossPips),
-                takeProfitPips: parseNum(f.get('takeProfitPips'), sb.takeProfitPips),
-                trailStartPips: parseNum(f.get('trailStartPips'), sb.trailStartPips),
-                beLockPips: parseNum(f.get('beLockPips'), sb.beLockPips),
-                trailStepPips: parseNum(f.get('trailStepPips'), sb.trailStepPips),
-                cooldownSec: Math.round(parseNum(f.get('cooldownSec'), sb.cooldownSec)),
-                maxTradesPerDay: Math.round(parseNum(f.get('maxTradesPerDay'), sb.maxTradesPerDay)),
-                maxPendingAgeSec: Math.round(parseNum(f.get('maxPendingAgeSec'), sb.maxPendingAgeSec)),
-                ocoEnabled: Boolean(f.get('ocoEnabled')),
-                followPrice: Boolean(f.get('followPrice'))
+                lotSize: parseNum(f.get('lotSize'), sb.lotSize ?? 0.01),
+                layersPerSide: Math.round(parseNum(f.get('layersPerSide'), sb.layersPerSide ?? 10)),
+                entryOffsetPips: parseNum(f.get('entryOffsetPips'), sb.entryOffsetPips ?? 5),
+                gridStepPips: parseNum(f.get('gridStepPips'), sb.gridStepPips ?? 3),
+                stopLossPips: parseNum(f.get('stopLossPips'), sb.stopLossPips ?? 0),
+                takeProfitPips: parseNum(f.get('takeProfitPips'), sb.takeProfitPips ?? 0),
+                basketTpMoney: parseNum(f.get('basketTpMoney'), sb.basketTpMoney ?? 0),
+                basketSlMoney: parseNum(f.get('basketSlMoney'), sb.basketSlMoney ?? 0),
+                trailStartPips: parseNum(f.get('trailStartPips'), sb.trailStartPips ?? 8),
+                beLockPips: parseNum(f.get('beLockPips'), sb.beLockPips ?? 2),
+                trailStepPips: parseNum(f.get('trailStepPips'), sb.trailStepPips ?? 4),
+                cooldownSec: Math.round(parseNum(f.get('cooldownSec'), sb.cooldownSec ?? 10)),
+                maxPendingAgeSec: Math.round(parseNum(f.get('maxPendingAgeSec'), sb.maxPendingAgeSec ?? 180)),
+                ocoEnabled: Boolean(f.get('ocoEnabled'))
               }
             }
           };
           if (f.get('useStop')) patch.targetModule = 'MOD_STOP_BREAKOUT';
-          await patchConfig(patch, `[${pairId}] Pengaturan BUY/SELL STOP disimpan!`);
+          await patchConfig(patch, `[${pairId}] Pengaturan STOP GRID disimpan!`);
           closeModal();
         };
       }
@@ -1033,7 +1040,7 @@ function openConnectModal() {
   openModal('PENGATURAN SINKRON MT5', `
     <div><label class="field-label">InpServerUrl</label><div class="code-block">${info.serverUrl}</div></div>
     <div><label class="field-label">InpApiKey</label><div class="code-block">${info.maskedApiKey}</div></div>
-    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v7.00</strong>.</p>
+    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v7.10</strong>.</p>
     <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
   `, (b) => { b.querySelector('#m-cancel').onclick = closeModal; });
 }
