@@ -13,7 +13,8 @@ enum ENUM_ZSX_MODULE
    MOD_STOP_BREAKOUT     = 12, // Order Engine: BUY STOP & SELL STOP Straddle
    MOD_LIMIT_BOUNCE      = 13, // Order Engine: BUY LIMIT & SELL LIMIT Bounce
    MOD_RSI_99_9          = 14, // RSI 99-9: Entry+Limit di RSI 9/99, TP di sisi lawan
-   MOD_OB_STAR           = 15  // OB Star: SMC Order Block + BOS/CHoCH + FVG + Sweep
+   MOD_OB_STAR           = 15, // OB Star: SMC Order Block + BOS/CHoCH + FVG + Sweep
+   MOD_RSI_ZONE          = 16  // RSI Zone 15/85: BUY/FULL BUY, SELL/FULL SELL -> TP RSI 50
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -133,6 +134,25 @@ struct ZSXObStarParams
    bool   rrFallback;       // ON = pakai TP entry +/- minRR jika tak ada likuiditas
 };
 
+// Engine v6.90: RSI Zone 15/85 (BUY/FULL BUY, SELL/FULL SELL -> TP RSI 50)
+struct ZSXRsiZoneParams
+{
+   double baseLot;          // Lot per layer (default 0.01)
+   int    timeframeMinutes; // Timeframe RSI (default 1 = M1)
+   int    rsiPeriod;        // Periode RSI (default 14)
+   double buyLevel;         // Zona BUY cicil (default 15.0)
+   double fullBuyLevel;     // Zona FULL BUY (default 10.0)
+   double sellLevel;        // Zona SELL cicil (default 85.0)
+   double fullSellLevel;    // Zona FULL SELL (default 90.0)
+   double tpLevel;          // Level TP di garis tengah (default 50.0)
+   int    maxNormalLayers;  // Maks layer di zona normal (default 4)
+   int    maxTotalLayers;   // Maks total layer saat FULL (default 8)
+   double layerStepUSD;     // Jarak minimal antar layer USD (XAU 1.0 | BTC 100)
+   int    layerCooldownSec; // Jeda detik minimal antar layer (default 15)
+   double minProfitMoney;   // Minimal profit basket saat TP RSI 50 (default 0)
+   int    cooldownSec;      // Jeda detik setelah semua posisi close (default 5)
+};
+
 struct ZSXScheduleConfig
 {
    bool   enabled;
@@ -162,6 +182,7 @@ struct ZSXRemoteConfig
    ZSXRsi999Params       rsi999;
    ZSXGilingRecParams    gilingRec;
    ZSXObStarParams       obStar;
+   ZSXRsiZoneParams      rsiZone;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
 };
@@ -214,6 +235,7 @@ string ModuleToId(ENUM_ZSX_MODULE m)
    if(m == MOD_LIMIT_BOUNCE)  return "MOD_LIMIT_BOUNCE";
    if(m == MOD_RSI_99_9)      return "MOD_RSI_99_9";
    if(m == MOD_OB_STAR)       return "MOD_OB_STAR";
+   if(m == MOD_RSI_ZONE)      return "MOD_RSI_ZONE";
    return "MOD_GILINGAN_RECOVERY";
 }
 
@@ -223,6 +245,7 @@ string ModuleToLabel(ENUM_ZSX_MODULE m)
    if(m == MOD_LIMIT_BOUNCE)  return "BUY/SELL LIMIT";
    if(m == MOD_RSI_99_9)      return "RSI 99-9";
    if(m == MOD_OB_STAR)       return "OB STAR (SMC)";
+   if(m == MOD_RSI_ZONE)      return "RSI ZONE 15/85";
    return "GILINGAN RECOVERY";
 }
 
@@ -232,6 +255,7 @@ ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
    if(id == "MOD_LIMIT_BOUNCE")      return MOD_LIMIT_BOUNCE;
    if(id == "MOD_RSI_99_9")          return MOD_RSI_99_9;
    if(id == "MOD_OB_STAR")           return MOD_OB_STAR;
+   if(id == "MOD_RSI_ZONE")          return MOD_RSI_ZONE;
    if(id == "MOD_GILINGAN_RECOVERY") return MOD_GILINGAN_RECOVERY;
    return fallback;
 }

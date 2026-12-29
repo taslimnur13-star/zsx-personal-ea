@@ -74,6 +74,13 @@ const MODULE_META = [
     name: 'OB STAR (SMC)',
     shortTag: 'BOS/CHoCH • FVG • SWEEP',
     description: 'Order Block limit entry dengan skor bintang (1-3), target likuiditas PDH/PDL/Swing, dan risk % balance.'
+  },
+  {
+    id: 'MOD_RSI_ZONE',
+    code: '06',
+    name: 'RSI ZONE 15/85',
+    shortTag: 'BUY/FULL BUY • TP RSI 50',
+    description: 'Cicil BUY di RSI <= 15 (FULL <= 10), cicil SELL di RSI >= 85 (FULL >= 90), tutup semua saat kembali ke RSI 50 & profit.'
   }
 ];
 
@@ -182,6 +189,22 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         expiryBars: 32,
         beAtRR: 1.0,
         rrFallback: true
+      },
+      MOD_RSI_ZONE: {
+        baseLot: 0.01,
+        timeframeMinutes: 1,
+        rsiPeriod: 14,
+        buyLevel: 15.0,
+        fullBuyLevel: 10.0,
+        sellLevel: 85.0,
+        fullSellLevel: 90.0,
+        tpLevel: 50.0,
+        maxNormalLayers: 4,
+        maxTotalLayers: 8,
+        layerStepUSD: isBtc ? 100.0 : 1.0,
+        layerCooldownSec: 15,
+        minProfitMoney: 0.0,
+        cooldownSec: 5
       }
     }
   };
@@ -598,6 +621,28 @@ class StateStore {
         ob.beAtRR = clampNum(inc.beAtRR, 0.0, 10.0, ob.beAtRR);
         if (typeof inc.rrFallback === 'boolean') ob.rrFallback = inc.rrFallback;
         changes.push(`[${pairId}] OB STAR disimpan (M${ob.timeframeMinutes}, *>=${ob.minStars}, RR>=${ob.minRR}, ${ob.fixedLot > 0 ? `Lot ${ob.fixedLot}` : `Risk ${ob.riskPct}%`})`);
+      }
+
+      if (patch.params.MOD_RSI_ZONE && typeof patch.params.MOD_RSI_ZONE === 'object') {
+        const zn = cfg.params.MOD_RSI_ZONE;
+        const inc = patch.params.MOD_RSI_ZONE;
+        zn.baseLot = clampNum(inc.baseLot, 0.01, 50.0, zn.baseLot);
+        if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
+          zn.timeframeMinutes = Number(inc.timeframeMinutes);
+        }
+        zn.rsiPeriod = clampInt(inc.rsiPeriod, 2, 100, zn.rsiPeriod);
+        zn.buyLevel = clampNum(inc.buyLevel, 1.0, 49.0, zn.buyLevel);
+        zn.fullBuyLevel = clampNum(inc.fullBuyLevel, 0.5, zn.buyLevel, zn.fullBuyLevel);
+        zn.sellLevel = clampNum(inc.sellLevel, 51.0, 99.0, zn.sellLevel);
+        zn.fullSellLevel = clampNum(inc.fullSellLevel, zn.sellLevel, 99.5, zn.fullSellLevel);
+        zn.tpLevel = clampNum(inc.tpLevel, 20.0, 80.0, zn.tpLevel);
+        zn.maxNormalLayers = clampInt(inc.maxNormalLayers, 1, 30, zn.maxNormalLayers);
+        zn.maxTotalLayers = clampInt(inc.maxTotalLayers, zn.maxNormalLayers, 30, zn.maxTotalLayers);
+        zn.layerStepUSD = clampNum(inc.layerStepUSD, 0.05, 10000.0, zn.layerStepUSD);
+        zn.layerCooldownSec = clampInt(inc.layerCooldownSec, 0, 600, zn.layerCooldownSec);
+        zn.minProfitMoney = clampNum(inc.minProfitMoney, 0.0, 100000000.0, zn.minProfitMoney);
+        zn.cooldownSec = clampInt(inc.cooldownSec, 0, 300, zn.cooldownSec);
+        changes.push(`[${pairId}] RSI ZONE disimpan (BUY ${zn.buyLevel}/${zn.fullBuyLevel}, SELL ${zn.sellLevel}/${zn.fullSellLevel}, TP ${zn.tpLevel}, ${zn.maxNormalLayers}/${zn.maxTotalLayers}L)`);
       }
     }
 

@@ -212,6 +212,25 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.obStar.beAtRR           = ZSX_JsonGetDouble(obObj, "beAtRR", cfg.obStar.beAtRR);
          cfg.obStar.rrFallback       = ZSX_JsonGetBool(obObj, "rrFallback", cfg.obStar.rrFallback);
       }
+
+      string znObj = ZSX_JsonGetObject(paramsObj, "MOD_RSI_ZONE");
+      if(znObj != "")
+      {
+         cfg.rsiZone.baseLot          = ZSX_JsonGetDouble(znObj, "baseLot", cfg.rsiZone.baseLot);
+         cfg.rsiZone.timeframeMinutes = ZSX_JsonGetInt(znObj, "timeframeMinutes", cfg.rsiZone.timeframeMinutes);
+         cfg.rsiZone.rsiPeriod        = ZSX_JsonGetInt(znObj, "rsiPeriod", cfg.rsiZone.rsiPeriod);
+         cfg.rsiZone.buyLevel         = ZSX_JsonGetDouble(znObj, "buyLevel", cfg.rsiZone.buyLevel);
+         cfg.rsiZone.fullBuyLevel     = ZSX_JsonGetDouble(znObj, "fullBuyLevel", cfg.rsiZone.fullBuyLevel);
+         cfg.rsiZone.sellLevel        = ZSX_JsonGetDouble(znObj, "sellLevel", cfg.rsiZone.sellLevel);
+         cfg.rsiZone.fullSellLevel    = ZSX_JsonGetDouble(znObj, "fullSellLevel", cfg.rsiZone.fullSellLevel);
+         cfg.rsiZone.tpLevel          = ZSX_JsonGetDouble(znObj, "tpLevel", cfg.rsiZone.tpLevel);
+         cfg.rsiZone.maxNormalLayers  = ZSX_JsonGetInt(znObj, "maxNormalLayers", cfg.rsiZone.maxNormalLayers);
+         cfg.rsiZone.maxTotalLayers   = ZSX_JsonGetInt(znObj, "maxTotalLayers", cfg.rsiZone.maxTotalLayers);
+         cfg.rsiZone.layerStepUSD     = ZSX_JsonGetDouble(znObj, "layerStepUSD", cfg.rsiZone.layerStepUSD);
+         cfg.rsiZone.layerCooldownSec = ZSX_JsonGetInt(znObj, "layerCooldownSec", cfg.rsiZone.layerCooldownSec);
+         cfg.rsiZone.minProfitMoney   = ZSX_JsonGetDouble(znObj, "minProfitMoney", cfg.rsiZone.minProfitMoney);
+         cfg.rsiZone.cooldownSec      = ZSX_JsonGetInt(znObj, "cooldownSec", cfg.rsiZone.cooldownSec);
+      }
    }
 
    // Pending emergency command
