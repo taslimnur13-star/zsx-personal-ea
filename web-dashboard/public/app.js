@@ -269,7 +269,8 @@ function renderDashboard(data) {
         : (cfg.targetModule === 'MOD_LIMIT_BOUNCE' ? 'BUY/SELL LIMIT'
           : (cfg.targetModule === 'MOD_RSI_99_9' ? 'RSI 99-9'
             : (cfg.targetModule === 'MOD_OB_STAR' ? 'OB STAR (SMC)'
-              : (cfg.targetModule === 'MOD_RSI_ZONE' ? 'RSI ZONE 15/85' : 'GILINGAN RECOVERY'))));
+              : (cfg.targetModule === 'MOD_RSI_ZONE' ? 'RSI ZONE 15/85'
+                : (cfg.targetModule === 'MOD_MACD_ZONE' ? 'MACD 5/10/85/90' : 'GILINGAN RECOVERY')))));
       diagTxt.textContent = `MENUNGGU PINDAH KE ${targetName}`;
     } else {
       diagEl.className = 'diag-banner hidden';
@@ -315,6 +316,7 @@ function renderDashboard(data) {
   }
   const obCfg = cfg.params.MOD_OB_STAR || {};
   const znCfg = cfg.params.MOD_RSI_ZONE || {};
+  const mcCfg = cfg.params.MOD_MACD_ZONE || {};
   const lotLabel = activeMod === 'MOD_STOP_BREAKOUT'
     ? `Tetap · ${fmt(cfg.params.MOD_STOP_BREAKOUT.lotSize, 2)} lot`
     : (activeMod === 'MOD_LIMIT_BOUNCE'
@@ -325,7 +327,9 @@ function renderDashboard(data) {
           ? (Number(obCfg.fixedLot || 0) > 0 ? `OB · ${fmt(obCfg.fixedLot, 2)} lot` : `OB · Risk ${fmt(obCfg.riskPct ?? 1, 1)}%`)
           : (activeMod === 'MOD_RSI_ZONE'
             ? `Zone · ${fmt(znCfg.baseLot ?? 0.01, 2)} lot`
-            : `Bagi · ${fmt(cfg.params.MOD_GILINGAN_RECOVERY.baseLot, 2)} lot`))));
+            : (activeMod === 'MOD_MACD_ZONE'
+              ? `MACD · ${fmt(mcCfg.baseLot ?? 0.01, 2)} lot`
+              : `Bagi · ${fmt(cfg.params.MOD_GILINGAN_RECOVERY.baseLot, 2)} lot`)))));
   $('val-risk-trade').textContent = lotLabel;
 
   // Total Profit
@@ -351,18 +355,20 @@ function renderDashboard(data) {
   const isR9Mod = activeMod === 'MOD_RSI_99_9';
   const isObMod = activeMod === 'MOD_OB_STAR';
   const isZnMod = activeMod === 'MOD_RSI_ZONE';
+  const isMcMod = activeMod === 'MOD_MACD_ZONE';
   $('engine-title').textContent = isStopMod
     ? 'MESIN ORDER · BUY/SELL STOP'
     : (isLimitMod ? 'MESIN ORDER · BUY/SELL LIMIT'
       : (isR9Mod ? 'MESIN ORDER · RSI 99-9'
         : (isObMod ? 'MESIN ORDER · OB STAR (SMC)'
-          : (isZnMod ? 'MESIN ORDER · RSI ZONE 15/85' : 'MESIN ORDER · GILINGAN SPLIT'))));
-  $('pending-grid').classList.toggle('hidden', !isStopMod && !isLimitMod && !isObMod);
-  if (isStopMod || isLimitMod || isObMod) {
-    if ($('lbl-pending-buy')) $('lbl-pending-buy').textContent = (isLimitMod || isObMod) ? 'BUY LIMIT' : 'BUY STOP';
-    if ($('lbl-pending-sell')) $('lbl-pending-sell').textContent = (isLimitMod || isObMod) ? 'SELL LIMIT' : 'SELL STOP';
-    const bp = Number((isLimitMod || isObMod) ? (tel?.buyLimitPrice || 0) : (tel?.buyStopPrice || 0));
-    const sp = Number((isLimitMod || isObMod) ? (tel?.sellLimitPrice || 0) : (tel?.sellStopPrice || 0));
+          : (isZnMod ? 'MESIN ORDER · RSI ZONE 15/85'
+            : (isMcMod ? 'MESIN ORDER · MACD 5/10/85/90' : 'MESIN ORDER · GILINGAN SPLIT')))));
+  $('pending-grid').classList.toggle('hidden', !isStopMod && !isLimitMod && !isObMod && !isMcMod);
+  if (isStopMod || isLimitMod || isObMod || isMcMod) {
+    if ($('lbl-pending-buy')) $('lbl-pending-buy').textContent = (isLimitMod || isObMod || isMcMod) ? 'BUY LIMIT' : 'BUY STOP';
+    if ($('lbl-pending-sell')) $('lbl-pending-sell').textContent = (isLimitMod || isObMod || isMcMod) ? 'SELL LIMIT' : 'SELL STOP';
+    const bp = Number((isLimitMod || isObMod || isMcMod) ? (tel?.buyLimitPrice || 0) : (tel?.buyStopPrice || 0));
+    const sp = Number((isLimitMod || isObMod || isMcMod) ? (tel?.sellLimitPrice || 0) : (tel?.sellStopPrice || 0));
     const bsEl = $('val-buy-stop');
     const ssEl = $('val-sell-stop');
     bsEl.textContent = bp > 0 ? fmt(bp, 2) : '-';
@@ -511,6 +517,11 @@ function openSettingsModal(initialTab = 'engine') {
     maxNormalLayers: 4, maxTotalLayers: 8, layerStepUSD: 1.0, layerCooldownSec: 15,
     minProfitMoney: 0, cooldownSec: 5
   };
+  const mc = cfg.params.MOD_MACD_ZONE || {
+    baseLot: 0.01, timeframeMinutes: 15, fastEMA: 12, slowEMA: 26, signalSMA: 9, normBars: 120,
+    buyLevel: 10, deepBuyLevel: 5, sellLevel: 85, deepSellLevel: 90, tpLevel: 50,
+    limitLayers: 4, limitStepUSD: 1.0, maxTotalLayers: 10, minProfitMoney: 0, cooldownSec: 5
+  };
   const cur = getCurrencyInfo(currentState.telemetry?.accountCurrency);
 
   const renderTab = (tab) => {
@@ -520,6 +531,7 @@ function openSettingsModal(initialTab = 'engine') {
         <button type="button" class="m-tab ${tab === 'limit' ? 'active' : ''}" data-t="limit">LIMIT</button>
         <button type="button" class="m-tab ${tab === 'r9' ? 'active' : ''}" data-t="r9">99-9</button>
         <button type="button" class="m-tab ${tab === 'zone' ? 'active' : ''}" data-t="zone">ZONE</button>
+        <button type="button" class="m-tab ${tab === 'macd' ? 'active' : ''}" data-t="macd">MACD</button>
         <button type="button" class="m-tab ${tab === 'ob' ? 'active' : ''}" data-t="ob">OB</button>
         <button type="button" class="m-tab ${tab === 'giling' ? 'active' : ''}" data-t="giling">REC</button>
         <button type="button" class="m-tab ${tab === 'guard' ? 'active' : ''}" data-t="guard">RISIKO</button>
@@ -641,6 +653,40 @@ function openSettingsModal(initialTab = 'engine') {
           </div>
           <p class="helper-note">
             <strong>Sesuai Gambar:</strong> RSI &le; ${zn.buyLevel ?? 15} cicil BUY (maks ${zn.maxNormalLayers ?? 4}L), RSI &le; ${zn.fullBuyLevel ?? 10} <strong>FULL BUY</strong> (maks ${zn.maxTotalLayers ?? 8}L). Cermin untuk SELL (${zn.sellLevel ?? 85}/${zn.fullSellLevel ?? 90}). Saat RSI kembali ke <strong>${zn.tpLevel ?? 50}</strong> &amp; basket untung &gt; ${zn.minProfitMoney ?? 0} ${cur.code}, semua posisi langsung close!
+          </p>
+          <div class="modal-actions">
+            <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
+            <button type="submit" class="btn-hud primary">SIMPAN</button>
+          </div>
+        </form>
+      `;
+    } else if (tab === 'macd') {
+      bodyHtml = `
+        <form id="f-macd" class="modal-body" style="padding:0">
+          <label class="toggle-row">
+            <span>Jadikan MACD 5/10/85/90 Mesin Utama</span>
+            <input type="checkbox" name="useMacd" ${cfg.targetModule === 'MOD_MACD_ZONE' ? 'checked' : ''} />
+          </label>
+          <div class="form-grid-2">
+            <div><label class="field-label">LOT PER ORDER</label><input type="number" step="any" min="0.01" class="input-hud" name="baseLot" value="${mc.baseLot ?? 0.01}" required /></div>
+            <div><label class="field-label">TF MACD (MENIT)</label><select class="select-hud" name="timeframeMinutes">${[1, 5, 15, 30, 60, 240].map((tf) => `<option value="${tf}" ${mc.timeframeMinutes === tf ? 'selected' : ''}>M${tf}</option>`).join('')}</select></div>
+            <div><label class="field-label">FAST EMA</label><input type="number" step="1" min="2" max="100" class="input-hud" name="fastEMA" value="${mc.fastEMA ?? 12}" required /></div>
+            <div><label class="field-label">SLOW EMA</label><input type="number" step="1" min="3" max="200" class="input-hud" name="slowEMA" value="${mc.slowEMA ?? 26}" required /></div>
+            <div><label class="field-label">SIGNAL SMA</label><input type="number" step="1" min="2" max="100" class="input-hud" name="signalSMA" value="${mc.signalSMA ?? 9}" required /></div>
+            <div><label class="field-label">LOOKBACK SKALA</label><input type="number" step="1" min="20" max="500" class="input-hud" name="normBars" value="${mc.normBars ?? 120}" required /></div>
+            <div><label class="field-label">GARIS BUY (&le; 10)</label><input type="number" step="any" min="1" max="49" class="input-hud" name="buyLevel" value="${mc.buyLevel ?? 10}" required /></div>
+            <div><label class="field-label">BUY DALAM (&le; 5)</label><input type="number" step="any" min="0.5" max="49" class="input-hud" name="deepBuyLevel" value="${mc.deepBuyLevel ?? 5}" required /></div>
+            <div><label class="field-label">GARIS SELL (&ge; 85)</label><input type="number" step="any" min="51" max="99" class="input-hud" name="sellLevel" value="${mc.sellLevel ?? 85}" required /></div>
+            <div><label class="field-label">SELL DALAM (&ge; 90)</label><input type="number" step="any" min="51" max="99.5" class="input-hud" name="deepSellLevel" value="${mc.deepSellLevel ?? 90}" required /></div>
+            <div><label class="field-label">GARIS TP (50)</label><input type="number" step="any" min="20" max="80" class="input-hud" name="tpLevel" value="${mc.tpLevel ?? 50}" required /></div>
+            <div><label class="field-label">JML LIMIT / SINYAL</label><input type="number" step="1" min="0" max="15" class="input-hud" name="limitLayers" value="${mc.limitLayers ?? 4}" required /></div>
+            <div><label class="field-label">STEP LIMIT (USD)</label><input type="number" step="any" min="0.05" class="input-hud" name="limitStepUSD" value="${mc.limitStepUSD ?? 1}" required /></div>
+            <div><label class="field-label">MAKS TOTAL LAYER</label><input type="number" step="1" min="1" max="30" class="input-hud" name="maxTotalLayers" value="${mc.maxTotalLayers ?? 10}" required /></div>
+            <div><label class="field-label">MIN PROFIT TP (${cur.code})</label><input type="number" step="any" min="0" class="input-hud" name="minProfitMoney" value="${mc.minProfitMoney ?? 0}" required /></div>
+            <div><label class="field-label">JEDA CLOSE (DTK)</label><input type="number" step="1" min="0" max="300" class="input-hud" name="cooldownSec" value="${mc.cooldownSec ?? 5}" required /></div>
+          </div>
+          <p class="helper-note">
+            <strong>Sesuai Gambar:</strong> MACD(${mc.fastEMA ?? 12},${mc.slowEMA ?? 26},${mc.signalSMA ?? 9}) diskala simetris 0&ndash;100 (0 = garis <strong>50</strong>) dari ${mc.normBars ?? 120} bar. Menyentuh <strong>${mc.buyLevel ?? 10}</strong> &amp; <strong>${mc.deepBuyLevel ?? 5}</strong> &rarr; Market BUY + ${mc.limitLayers ?? 4} Buy Limit. Menyentuh <strong>${mc.sellLevel ?? 85}</strong> &amp; <strong>${mc.deepSellLevel ?? 90}</strong> &rarr; Market SELL + ${mc.limitLayers ?? 4} Sell Limit. TP di garis <strong>${mc.tpLevel ?? 50}</strong> saat profit &gt; ${mc.minProfitMoney ?? 0} ${cur.code}.
           </p>
           <div class="modal-actions">
             <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
@@ -891,6 +937,39 @@ function openSettingsModal(initialTab = 'engine') {
         };
       }
 
+      const fmc = body.querySelector('#f-macd');
+      if (fmc) {
+        fmc.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const f = new FormData(fmc);
+          const patch = {
+            params: {
+              MOD_MACD_ZONE: {
+                baseLot: parseNum(f.get('baseLot'), mc.baseLot ?? 0.01),
+                timeframeMinutes: Math.round(parseNum(f.get('timeframeMinutes'), mc.timeframeMinutes ?? 15)),
+                fastEMA: Math.round(parseNum(f.get('fastEMA'), mc.fastEMA ?? 12)),
+                slowEMA: Math.round(parseNum(f.get('slowEMA'), mc.slowEMA ?? 26)),
+                signalSMA: Math.round(parseNum(f.get('signalSMA'), mc.signalSMA ?? 9)),
+                normBars: Math.round(parseNum(f.get('normBars'), mc.normBars ?? 120)),
+                buyLevel: parseNum(f.get('buyLevel'), mc.buyLevel ?? 10),
+                deepBuyLevel: parseNum(f.get('deepBuyLevel'), mc.deepBuyLevel ?? 5),
+                sellLevel: parseNum(f.get('sellLevel'), mc.sellLevel ?? 85),
+                deepSellLevel: parseNum(f.get('deepSellLevel'), mc.deepSellLevel ?? 90),
+                tpLevel: parseNum(f.get('tpLevel'), mc.tpLevel ?? 50),
+                limitLayers: Math.round(parseNum(f.get('limitLayers'), mc.limitLayers ?? 4)),
+                limitStepUSD: parseNum(f.get('limitStepUSD'), mc.limitStepUSD ?? 1),
+                maxTotalLayers: Math.round(parseNum(f.get('maxTotalLayers'), mc.maxTotalLayers ?? 10)),
+                minProfitMoney: parseNum(f.get('minProfitMoney'), mc.minProfitMoney ?? 0),
+                cooldownSec: Math.round(parseNum(f.get('cooldownSec'), mc.cooldownSec ?? 5))
+              }
+            }
+          };
+          if (f.get('useMacd')) patch.targetModule = 'MOD_MACD_ZONE';
+          await patchConfig(patch, `[${pairId}] Pengaturan MACD 5/10/85/90 disimpan!`);
+          closeModal();
+        };
+      }
+
       const fg = body.querySelector('#f-giling');
       if (fg) {
         fg.onsubmit = async (ev) => {
@@ -954,7 +1033,7 @@ function openConnectModal() {
   openModal('PENGATURAN SINKRON MT5', `
     <div><label class="field-label">InpServerUrl</label><div class="code-block">${info.serverUrl}</div></div>
     <div><label class="field-label">InpApiKey</label><div class="code-block">${info.maskedApiKey}</div></div>
-    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v6.90</strong>.</p>
+    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v7.00</strong>.</p>
     <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
   `, (b) => { b.querySelector('#m-cancel').onclick = closeModal; });
 }

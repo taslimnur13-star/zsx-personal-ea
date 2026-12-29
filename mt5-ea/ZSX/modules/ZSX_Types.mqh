@@ -14,7 +14,8 @@ enum ENUM_ZSX_MODULE
    MOD_LIMIT_BOUNCE      = 13, // Order Engine: BUY LIMIT & SELL LIMIT Bounce
    MOD_RSI_99_9          = 14, // RSI 99-9: Entry+Limit di RSI 9/99, TP di sisi lawan
    MOD_OB_STAR           = 15, // OB Star: SMC Order Block + BOS/CHoCH + FVG + Sweep
-   MOD_RSI_ZONE          = 16  // RSI Zone 15/85: BUY/FULL BUY, SELL/FULL SELL -> TP RSI 50
+   MOD_RSI_ZONE          = 16, // RSI Zone 15/85: BUY/FULL BUY, SELL/FULL SELL -> TP RSI 50
+   MOD_MACD_ZONE         = 17  // MACD Zone 5/10/85/90: Market + Limit -> TP 50
 };
 
 enum ENUM_ZSX_STOP_MODE
@@ -153,6 +154,27 @@ struct ZSXRsiZoneParams
    int    cooldownSec;      // Jeda detik setelah semua posisi close (default 5)
 };
 
+// Engine v7.00: MACD Zone 5/10/85/90 (Normalized 0-100: Market + Limit -> TP 50)
+struct ZSXMacdZoneParams
+{
+   double baseLot;          // Lot per market & limit order (default 0.01)
+   int    timeframeMinutes; // Timeframe MACD (default 15 = M15)
+   int    fastEMA;          // MACD Fast EMA (default 12)
+   int    slowEMA;          // MACD Slow EMA (default 26)
+   int    signalSMA;        // MACD Signal SMA (default 9)
+   int    normBars;         // Jumlah bar normalisasi simetris 0-100 (default 120)
+   double buyLevel;         // Garis BUY + Buy Limit (default 10.0)
+   double deepBuyLevel;     // Garis BUY + Buy Limit dalam (default 5.0)
+   double sellLevel;        // Garis SELL + Sell Limit (default 85.0)
+   double deepSellLevel;    // Garis SELL + Sell Limit dalam (default 90.0)
+   double tpLevel;          // Garis TP tengah (default 50.0)
+   int    limitLayers;      // Jumlah pending Limit per sinyal (default 4, 0=hanya market)
+   double limitStepUSD;     // Jarak antar layer Limit USD (XAU 1.0 | BTC 100)
+   int    maxTotalLayers;   // Maks total posisi + limit per sisi (default 10)
+   double minProfitMoney;   // Minimal profit basket saat TP di 50 (default 0)
+   int    cooldownSec;      // Jeda detik setelah semua posisi close (default 5)
+};
+
 struct ZSXScheduleConfig
 {
    bool   enabled;
@@ -183,6 +205,7 @@ struct ZSXRemoteConfig
    ZSXGilingRecParams    gilingRec;
    ZSXObStarParams       obStar;
    ZSXRsiZoneParams      rsiZone;
+   ZSXMacdZoneParams     macdZone;
    long                  pendingCommandId;
    string                pendingCommandType; // "", "CLOSE_ALL", "RESET_GUARD"
 };
@@ -236,6 +259,7 @@ string ModuleToId(ENUM_ZSX_MODULE m)
    if(m == MOD_RSI_99_9)      return "MOD_RSI_99_9";
    if(m == MOD_OB_STAR)       return "MOD_OB_STAR";
    if(m == MOD_RSI_ZONE)      return "MOD_RSI_ZONE";
+   if(m == MOD_MACD_ZONE)     return "MOD_MACD_ZONE";
    return "MOD_GILINGAN_RECOVERY";
 }
 
@@ -246,6 +270,7 @@ string ModuleToLabel(ENUM_ZSX_MODULE m)
    if(m == MOD_RSI_99_9)      return "RSI 99-9";
    if(m == MOD_OB_STAR)       return "OB STAR (SMC)";
    if(m == MOD_RSI_ZONE)      return "RSI ZONE 15/85";
+   if(m == MOD_MACD_ZONE)     return "MACD 5/10/85/90";
    return "GILINGAN RECOVERY";
 }
 
@@ -256,6 +281,7 @@ ENUM_ZSX_MODULE IdToModule(const string id, ENUM_ZSX_MODULE fallback)
    if(id == "MOD_RSI_99_9")          return MOD_RSI_99_9;
    if(id == "MOD_OB_STAR")           return MOD_OB_STAR;
    if(id == "MOD_RSI_ZONE")          return MOD_RSI_ZONE;
+   if(id == "MOD_MACD_ZONE")         return MOD_MACD_ZONE;
    if(id == "MOD_GILINGAN_RECOVERY") return MOD_GILINGAN_RECOVERY;
    return fallback;
 }

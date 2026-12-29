@@ -231,6 +231,27 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.rsiZone.minProfitMoney   = ZSX_JsonGetDouble(znObj, "minProfitMoney", cfg.rsiZone.minProfitMoney);
          cfg.rsiZone.cooldownSec      = ZSX_JsonGetInt(znObj, "cooldownSec", cfg.rsiZone.cooldownSec);
       }
+
+      string mcObj = ZSX_JsonGetObject(paramsObj, "MOD_MACD_ZONE");
+      if(mcObj != "")
+      {
+         cfg.macdZone.baseLot          = ZSX_JsonGetDouble(mcObj, "baseLot", cfg.macdZone.baseLot);
+         cfg.macdZone.timeframeMinutes = ZSX_JsonGetInt(mcObj, "timeframeMinutes", cfg.macdZone.timeframeMinutes);
+         cfg.macdZone.fastEMA          = ZSX_JsonGetInt(mcObj, "fastEMA", cfg.macdZone.fastEMA);
+         cfg.macdZone.slowEMA          = ZSX_JsonGetInt(mcObj, "slowEMA", cfg.macdZone.slowEMA);
+         cfg.macdZone.signalSMA        = ZSX_JsonGetInt(mcObj, "signalSMA", cfg.macdZone.signalSMA);
+         cfg.macdZone.normBars         = ZSX_JsonGetInt(mcObj, "normBars", cfg.macdZone.normBars);
+         cfg.macdZone.buyLevel         = ZSX_JsonGetDouble(mcObj, "buyLevel", cfg.macdZone.buyLevel);
+         cfg.macdZone.deepBuyLevel     = ZSX_JsonGetDouble(mcObj, "deepBuyLevel", cfg.macdZone.deepBuyLevel);
+         cfg.macdZone.sellLevel        = ZSX_JsonGetDouble(mcObj, "sellLevel", cfg.macdZone.sellLevel);
+         cfg.macdZone.deepSellLevel    = ZSX_JsonGetDouble(mcObj, "deepSellLevel", cfg.macdZone.deepSellLevel);
+         cfg.macdZone.tpLevel          = ZSX_JsonGetDouble(mcObj, "tpLevel", cfg.macdZone.tpLevel);
+         cfg.macdZone.limitLayers      = ZSX_JsonGetInt(mcObj, "limitLayers", cfg.macdZone.limitLayers);
+         cfg.macdZone.limitStepUSD     = ZSX_JsonGetDouble(mcObj, "limitStepUSD", cfg.macdZone.limitStepUSD);
+         cfg.macdZone.maxTotalLayers   = ZSX_JsonGetInt(mcObj, "maxTotalLayers", cfg.macdZone.maxTotalLayers);
+         cfg.macdZone.minProfitMoney   = ZSX_JsonGetDouble(mcObj, "minProfitMoney", cfg.macdZone.minProfitMoney);
+         cfg.macdZone.cooldownSec      = ZSX_JsonGetInt(mcObj, "cooldownSec", cfg.macdZone.cooldownSec);
+      }
    }
 
    // Pending emergency command

@@ -81,6 +81,13 @@ const MODULE_META = [
     name: 'RSI ZONE 15/85',
     shortTag: 'BUY/FULL BUY • TP RSI 50',
     description: 'Cicil BUY di RSI <= 15 (FULL <= 10), cicil SELL di RSI >= 85 (FULL >= 90), tutup semua saat kembali ke RSI 50 & profit.'
+  },
+  {
+    id: 'MOD_MACD_ZONE',
+    code: '07',
+    name: 'MACD 5/10/85/90',
+    shortTag: 'MACD 12/26/9 • MARKET+LIMIT',
+    description: 'MACD skala 0-100: entry BUY + Buy Limit di 10 & 5, entry SELL + Sell Limit di 85 & 90, TP di garis tengah 50.'
   }
 ];
 
@@ -203,6 +210,24 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         maxTotalLayers: 8,
         layerStepUSD: isBtc ? 100.0 : 1.0,
         layerCooldownSec: 15,
+        minProfitMoney: 0.0,
+        cooldownSec: 5
+      },
+      MOD_MACD_ZONE: {
+        baseLot: 0.01,
+        timeframeMinutes: 15,
+        fastEMA: 12,
+        slowEMA: 26,
+        signalSMA: 9,
+        normBars: 120,
+        buyLevel: 10.0,
+        deepBuyLevel: 5.0,
+        sellLevel: 85.0,
+        deepSellLevel: 90.0,
+        tpLevel: 50.0,
+        limitLayers: 4,
+        limitStepUSD: isBtc ? 100.0 : 1.0,
+        maxTotalLayers: 10,
         minProfitMoney: 0.0,
         cooldownSec: 5
       }
@@ -643,6 +668,30 @@ class StateStore {
         zn.minProfitMoney = clampNum(inc.minProfitMoney, 0.0, 100000000.0, zn.minProfitMoney);
         zn.cooldownSec = clampInt(inc.cooldownSec, 0, 300, zn.cooldownSec);
         changes.push(`[${pairId}] RSI ZONE disimpan (BUY ${zn.buyLevel}/${zn.fullBuyLevel}, SELL ${zn.sellLevel}/${zn.fullSellLevel}, TP ${zn.tpLevel}, ${zn.maxNormalLayers}/${zn.maxTotalLayers}L)`);
+      }
+
+      if (patch.params.MOD_MACD_ZONE && typeof patch.params.MOD_MACD_ZONE === 'object') {
+        const mc = cfg.params.MOD_MACD_ZONE;
+        const inc = patch.params.MOD_MACD_ZONE;
+        mc.baseLot = clampNum(inc.baseLot, 0.01, 50.0, mc.baseLot);
+        if ([1, 5, 15, 30, 60, 240].includes(Number(inc.timeframeMinutes))) {
+          mc.timeframeMinutes = Number(inc.timeframeMinutes);
+        }
+        mc.fastEMA = clampInt(inc.fastEMA, 2, 100, mc.fastEMA);
+        mc.slowEMA = clampInt(inc.slowEMA, mc.fastEMA + 1, 200, mc.slowEMA);
+        mc.signalSMA = clampInt(inc.signalSMA, 2, 100, mc.signalSMA);
+        mc.normBars = clampInt(inc.normBars, 20, 500, mc.normBars);
+        mc.buyLevel = clampNum(inc.buyLevel, 1.0, 49.0, mc.buyLevel);
+        mc.deepBuyLevel = clampNum(inc.deepBuyLevel, 0.5, mc.buyLevel, mc.deepBuyLevel);
+        mc.sellLevel = clampNum(inc.sellLevel, 51.0, 99.0, mc.sellLevel);
+        mc.deepSellLevel = clampNum(inc.deepSellLevel, mc.sellLevel, 99.5, mc.deepSellLevel);
+        mc.tpLevel = clampNum(inc.tpLevel, 20.0, 80.0, mc.tpLevel);
+        mc.limitLayers = clampInt(inc.limitLayers, 0, 15, mc.limitLayers);
+        mc.limitStepUSD = clampNum(inc.limitStepUSD, 0.05, 10000.0, mc.limitStepUSD);
+        mc.maxTotalLayers = clampInt(inc.maxTotalLayers, 1, 30, mc.maxTotalLayers);
+        mc.minProfitMoney = clampNum(inc.minProfitMoney, 0.0, 100000000.0, mc.minProfitMoney);
+        mc.cooldownSec = clampInt(inc.cooldownSec, 0, 300, mc.cooldownSec);
+        changes.push(`[${pairId}] MACD ZONE disimpan (M${mc.timeframeMinutes}, BUY ${mc.buyLevel}/${mc.deepBuyLevel}, SELL ${mc.sellLevel}/${mc.deepSellLevel}, TP ${mc.tpLevel}, +${mc.limitLayers} LM)`);
       }
     }
 
