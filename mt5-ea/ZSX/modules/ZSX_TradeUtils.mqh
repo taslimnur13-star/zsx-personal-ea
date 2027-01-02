@@ -195,17 +195,29 @@ int ZSX_DeleteAllPending(CTrade &trade, const string sym, const long magic)
 int ZSX_CloseAllPositions(CTrade &trade, const string sym, const long magic)
 {
    int closed = 0;
-   int total = PositionsTotal();
-   for(int i = total - 1; i >= 0; i--)
+   for(int attempt = 0; attempt < 3; attempt++)
    {
-      ulong ticket = PositionGetTicket(i);
-      if(ticket == 0) continue;
-      if(!PositionSelectByTicket(ticket)) continue;
-      if(PositionGetString(POSITION_SYMBOL) != sym) continue;
-      if(PositionGetInteger(POSITION_MAGIC) != magic) continue;
+      int failed = 0;
+      int total  = PositionsTotal();
+      for(int i = total - 1; i >= 0; i--)
+      {
+         ulong ticket = PositionGetTicket(i);
+         if(ticket == 0) continue;
+         if(!PositionSelectByTicket(ticket)) continue;
+         if(PositionGetString(POSITION_SYMBOL) != sym) continue;
+         if(PositionGetInteger(POSITION_MAGIC) != magic) continue;
 
-      if(trade.PositionClose(ticket))
-         closed++;
+         if(trade.PositionClose(ticket))
+            closed++;
+         else
+         {
+            failed++;
+            PrintFormat("[ZS-X CLOSE ERR] Gagal close #%I64u (try %d): %u %s",
+                        ticket, attempt + 1, trade.ResultRetcode(), trade.ResultRetcodeDescription());
+         }
+      }
+      if(failed == 0)
+         break;
    }
    return closed;
 }

@@ -58,6 +58,9 @@ struct ZSXStopBreakoutParams
    double trailStepPips;    // Jarak Trailing SL+ di belakang harga (pips)
    int    cooldownSec;      // Jeda detik setelah semua posisi close
    int    maxPendingAgeSec; // Auto-refresh grid pending jika diam terlalu lama (0 = OFF)
+   bool   h1CycleEnabled;   // ON = Siklus H1 (close di menit 49, open baru di menit 1)
+   int    h1CloseMinute;    // Menit tutup & hapus semua order di H1 (default 49)
+   int    h1OpenMinute;     // Menit buka grid baru di H1 (default 1)
 };
 
 // Engine v6.10: BUY LIMIT & SELL LIMIT Bounce

@@ -1,9 +1,10 @@
 //+------------------------------------------------------------------+
 //|                                          ZSX_ModStopBreakout.mqh |
-//|   ZS-X BUY/SELL STOP GRID STRADDLE ENGINE v7.10 (Pyramid Grid)   |
+//|   ZS-X BUY/SELL STOP GRID STRADDLE ENGINE v7.20 (Pyramid + H1)   |
 //|  - Pasang N BUY STOP di atas Ask & N SELL STOP di bawah Bid      |
 //|    berjarak rata gridStepPips (sesuai gambar: 10+10 @ 0.30 USD)  |
 //|  - OCO: saat 1 sisi terpicu, grid lawan otomatis dihapus         |
+//|  - Siklus H1 (ON/OFF): hapus/tutup semua di menit 49, buka di 1  |
 //|  - Basket TP/SL (uang akun) + Basket BE/Trailing SL+ dari BEP    |
 //|  - Auto-expire refresh pending & Cooldown disiplin               |
 //+------------------------------------------------------------------+
@@ -21,6 +22,7 @@ private:
    long     m_magic;
    datetime m_lastCloseTime;
    datetime m_pendingPlacedTime;
+   datetime m_lastH1PlacedBar;
    double   m_buyStopPrice;
    double   m_sellStopPrice;
    int      m_buyStopCount;
@@ -188,7 +190,7 @@ private:
 
 public:
    CModStopBreakout()
-      : m_symbol(""), m_magic(0), m_lastCloseTime(0), m_pendingPlacedTime(0),
+      : m_symbol(""), m_magic(0), m_lastCloseTime(0), m_pendingPlacedTime(0), m_lastH1PlacedBar(0),
         m_buyStopPrice(0.0), m_sellStopPrice(0.0), m_buyStopCount(0), m_sellStopCount(0),
         m_cooldownLeftSec(0), m_hudPhase("STANDBY")
    {
@@ -200,6 +202,7 @@ public:
       m_magic             = magic;
       m_lastCloseTime     = 0;
       m_pendingPlacedTime = 0;
+      m_lastH1PlacedBar   = 0;
       m_buyStopPrice      = 0.0;
       m_sellStopPrice     = 0.0;
       m_buyStopCount      = 0;
@@ -220,6 +223,7 @@ public:
       m_buyStopCount      = 0;
       m_sellStopCount     = 0;
       m_pendingPlacedTime = 0;
+      m_lastH1PlacedBar   = 0;
       m_cooldownLeftSec   = 0;
       m_hudPhase          = "RESET";
    }
@@ -253,6 +257,26 @@ public:
       double netPL   = bPL + sPL;
 
       datetime now = TimeCurrent();
+      MqlDateTime dtNow;
+      TimeToStruct(now, dtNow);
+      datetime h1Bar    = iTime(m_symbol, PERIOD_H1, 0);
+      int      h1CloseM = MathMax(1, MathMin(59, p.h1CloseMinute));
+      int      h1OpenM  = MathMax(0, MathMin(h1CloseM - 1, p.h1OpenMinute));
+
+      // 0. SIKLUS H1 (ON/OFF): Di menit >= 49 (default) hapus semua pending & tutup semua posisi!
+      if(p.h1CycleEnabled && dtNow.min >= h1CloseM)
+      {
+         if(openPos > 0 || m_buyStopCount > 0 || m_sellStopCount > 0)
+         {
+            CloseAllAndClean(trade, now);
+            PrintFormat("[ZS-X Stop Grid] SIKLUS H1 M:%02d >= %02d -> Tutup semua posisi & hapus semua pending.",
+                        dtNow.min, h1CloseM);
+         }
+         m_lastH1PlacedBar = 0;
+         m_hudPhase = StringFormat("H1 CLOSE (M:%02d >= %02d)", dtNow.min, h1CloseM);
+         return;
+      }
+
       int cdRemain = (int)((long)m_lastCloseTime + MathMax(0, p.cooldownSec) - (long)now);
       m_cooldownLeftSec = (cdRemain > 0 && openPos == 0) ? cdRemain : 0;
 
@@ -332,6 +356,21 @@ public:
          return;
       }
 
+      // 4b. SIKLUS H1: Tunggu menit >= h1OpenMinute (default 1) & hanya 1x grid baru per candle H1
+      if(p.h1CycleEnabled)
+      {
+         if(dtNow.min < h1OpenM)
+         {
+            m_hudPhase = StringFormat("H1 TUNGGU M:%02d", h1OpenM);
+            return;
+         }
+         if(h1Bar > 0 && h1Bar == m_lastH1PlacedBar)
+         {
+            m_hudPhase = StringFormat("H1 SELESAI (TUNGGU H1 BARU)");
+            return;
+         }
+      }
+
       // 5. Cek Cooldown & Spread sebelum pasang grid baru
       if(m_cooldownLeftSec > 0)
       {
@@ -380,10 +419,12 @@ public:
       if(okBuy > 0 || okSell > 0)
       {
          m_pendingPlacedTime = now;
+         if(p.h1CycleEnabled && h1Bar > 0)
+            m_lastH1PlacedBar = h1Bar;
          ScanPendings();
          m_hudPhase = StringFormat("GRID SIAP (%dBS/%dSS)", okBuy, okSell);
-         PrintFormat("[ZS-X Stop Grid] Pasang %d BUY STOP & %d SELL STOP (Lot %.2f, Offset %.1fp, Step %.1fp)",
-                     okBuy, okSell, lot, p.entryOffsetPips, p.gridStepPips);
+         PrintFormat("[ZS-X Stop Grid] Pasang %d BUY STOP & %d SELL STOP (Lot %.2f, Offset %.1fp, Step %.1fp | H1:%s)",
+                     okBuy, okSell, lot, p.entryOffsetPips, p.gridStepPips, p.h1CycleEnabled ? "ON" : "OFF");
       }
    }
 };

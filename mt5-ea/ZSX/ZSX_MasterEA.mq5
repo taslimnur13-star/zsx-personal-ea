@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                                 ZSX_MasterEA.mq5 |
-//|   ZS-X MASTER EA v7.10 — 7 Modul Trading Terpadu                 |
+//|   ZS-X MASTER EA v7.20 — 7 Modul Trading Terpadu                 |
 //| STOP GRID | LIMIT | GILINGAN | RSI 99-9 | OB | ZONE | MACD       |
 //+------------------------------------------------------------------+
 #property copyright "ZS-X Personal EA System"
-#property version   "7.10"
-#property description "ZS-X v7.10: Modul BUY/SELL STOP diganti Pyramid Grid Straddle (10+10 layer @ 0.30 USD, OCO lawan, Basket TP/SL & BE/Trail)."
+#property version   "7.20"
+#property description "ZS-X v7.20: Stop Grid Siklus H1 (ON/OFF, close menit 49, open menit 1) + Retry CloseAll & Fix Target Harian."
 
 #include <Trade\Trade.mqh>
 #include "modules/ZSX_Types.mqh"
@@ -64,6 +64,9 @@ input double InpSbBeLockPips       = 2.0;   // Kunci SL+ minimal di atas/bawah B
 input double InpSbTrailStepPips    = 4.0;   // Jarak Trailing SL+ di belakang harga (pips)
 input int    InpSbCooldownSec      = 10;    // Cooldown detik setelah semua posisi close
 input int    InpSbMaxPendingAgeSec = 180;   // Auto-refresh grid pending jika diam X detik (0 = OFF)
+input bool   InpSbH1CycleEnabled   = true;  // Siklus H1 (ON/OFF): close menit 49, open menit 1
+input int    InpSbH1CloseMinute    = 49;    // Menit close & hapus semua order di H1 (default 49)
+input int    InpSbH1OpenMinute     = 1;     // Menit open grid baru di H1 (default 1)
 
 //--- 4. Order Engine: BUY LIMIT & SELL LIMIT Bounce
 input group "=== 4. ORDER ENGINE (BUY LIMIT & SELL LIMIT) ==="
@@ -326,6 +329,9 @@ void LoadDefaultConfigFromInputs()
    g_cfg.stopBreakout.trailStepPips    = InpSbTrailStepPips;
    g_cfg.stopBreakout.cooldownSec      = InpSbCooldownSec;
    g_cfg.stopBreakout.maxPendingAgeSec = InpSbMaxPendingAgeSec;
+   g_cfg.stopBreakout.h1CycleEnabled   = InpSbH1CycleEnabled;
+   g_cfg.stopBreakout.h1CloseMinute    = InpSbH1CloseMinute;
+   g_cfg.stopBreakout.h1OpenMinute     = InpSbH1OpenMinute;
 
    g_cfg.limitBounce.lotSize          = InpLbLotSize;
    g_cfg.limitBounce.entryOffsetPips  = InpLbEntryOffsetPips;
@@ -638,7 +644,7 @@ int OnInit()
    }
 
    RenderHud();
-   PrintFormat("[ZS-X] Master EA v7.10 aktif pada %s (Modul: %s) | Magic: %I64d",
+   PrintFormat("[ZS-X] Master EA v7.20 aktif pada %s (Modul: %s) | Magic: %I64d",
                _Symbol, ModuleToLabel(g_activeModule), InpMagicNumber);
    return(INIT_SUCCEEDED);
 }
@@ -791,21 +797,42 @@ void OnTick()
 
       if(hitNow && g_dailyTargetReachedDay != todayKey)
       {
-         g_dailyTargetReachedDay = todayKey;
-         g_dailyTargetHitAmount  = g_cfg.dailyTargetUSC;
-         g_modStop.ResetState();
-         g_modLimit.ResetState();
-         g_modRsi999.ResetState();
-         g_modObStar.ResetState();
-         g_modRsiZone.ResetState();
-         g_modMacdZone.ResetState();
-         g_modGilingRec.ResetRecoveryState();
-         if(!MQLInfoInteger(MQL_TESTER))
+         if(g_tel.pendingCount > 0)
+            ZSX_DeleteAllPending(g_trade, _Symbol, InpMagicNumber);
+         if(openPos > 0)
          {
-            GlobalVariableSet(g_gvTargetDayKey, (double)g_dailyTargetReachedDay);
-            GlobalVariableSet(g_gvTargetValKey, g_dailyTargetHitAmount);
+            ZSX_CloseAllPositions(g_trade, _Symbol, InpMagicNumber);
+            RefreshTelemetry();
+            openPos = g_tel.openBuyCount + g_tel.openSellCount;
          }
-         PrintFormat("[ZS-X TARGET HARIAN] Target %.2f tercapai! -> Auto Close All & Stop.", g_cfg.dailyTargetUSC);
+
+         if(openPos == 0)
+         {
+            g_dailyTargetReachedDay = todayKey;
+            g_dailyTargetHitAmount  = g_cfg.dailyTargetUSC;
+            g_modStop.ResetState();
+            g_modLimit.ResetState();
+            g_modRsi999.ResetState();
+            g_modObStar.ResetState();
+            g_modRsiZone.ResetState();
+            g_modMacdZone.ResetState();
+            g_modGilingRec.ResetRecoveryState();
+            if(!MQLInfoInteger(MQL_TESTER))
+            {
+               GlobalVariableSet(g_gvTargetDayKey, (double)g_dailyTargetReachedDay);
+               GlobalVariableSet(g_gvTargetValKey, g_dailyTargetHitAmount);
+            }
+            PrintFormat("[ZS-X TARGET HARIAN] Target %.2f tercapai! -> Auto Close All & Stop (Net %.2f).",
+                        g_cfg.dailyTargetUSC, g_tel.todayProfit);
+         }
+         else
+         {
+            g_state       = STATE_TARGET_HIT;
+            g_stateReason = StringFormat("Target %.0f -> RETRY CLOSE (%d pos sisa!)", g_cfg.dailyTargetUSC, openPos);
+            PrintFormat("[ZS-X TARGET HARIAN] Masih %d posisi belum tertutup, akan retry tick berikutnya!", openPos);
+            RenderHud();
+            return;
+         }
       }
 
       if(g_dailyTargetReachedDay == todayKey)

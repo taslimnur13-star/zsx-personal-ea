@@ -31,7 +31,7 @@ void ZSX_UpdateHud(const ZSXTelemetry &t, const ZSXRemoteConfig &cfg, const stri
 
    string hud = "";
    hud += "========================================\n";
-   hud += StringFormat("  ZS-X V6.0 | %s  \n", ModuleToLabel(t.activeModule));
+   hud += StringFormat("  ZS-X V7.2 | %s  \n", ModuleToLabel(t.activeModule));
    hud += "========================================\n";
    hud += StringFormat("Status     : %s\n", StateToLabel(t.state));
    if(t.stateReason != "")

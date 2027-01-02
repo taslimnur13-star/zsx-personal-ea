@@ -560,10 +560,13 @@ function openSettingsModal(initialTab = 'engine') {
             <div><label class="field-label">JARAK TRAIL (PIPS)</label><input type="number" step="any" min="0" class="input-hud" name="trailStepPips" value="${sb.trailStepPips ?? 4}" required /></div>
             <div><label class="field-label">JEDA CLOSE (DTK)</label><input type="number" step="1" min="0" class="input-hud" name="cooldownSec" value="${sb.cooldownSec ?? 10}" required /></div>
             <div><label class="field-label">EXPIRE GRID (DTK, 0=OFF)</label><input type="number" step="1" min="0" class="input-hud" name="maxPendingAgeSec" value="${sb.maxPendingAgeSec ?? 180}" required /></div>
+            <div><label class="field-label">H1 OPEN (MENIT)</label><input type="number" step="1" min="0" max="58" class="input-hud" name="h1OpenMinute" value="${sb.h1OpenMinute ?? 1}" required /></div>
+            <div><label class="field-label">H1 CLOSE (MENIT)</label><input type="number" step="1" min="1" max="59" class="input-hud" name="h1CloseMinute" value="${sb.h1CloseMinute ?? 49}" required /></div>
           </div>
           <label class="toggle-row"><span>OCO (1 Sisi Aktif, Grid Lawan Dihapus)</span><input type="checkbox" name="ocoEnabled" ${sb.ocoEnabled !== false ? 'checked' : ''} /></label>
+          <label class="toggle-row"><span>Siklus H1 (Tutup M${sb.h1CloseMinute ?? 49} &bull; Buka Baru M${sb.h1OpenMinute ?? 1})</span><input type="checkbox" name="h1CycleEnabled" ${sb.h1CycleEnabled !== false ? 'checked' : ''} /></label>
           <p class="helper-note">
-            <strong>Sesuai Gambar:</strong> Pasang <strong>${sb.layersPerSide ?? 10} BUY STOP</strong> di atas &amp; <strong>${sb.layersPerSide ?? 10} SELL STOP</strong> di bawah (jarak <strong>${sb.gridStepPips ?? 3}p</strong> = 0,30 USD di XAU). Saat 1 sisi terpicu, OCO hapus grid lawan &amp; grid aktif terus pyramid.
+            <strong>Sesuai Gambar:</strong> Pasang <strong>${sb.layersPerSide ?? 10} BUY STOP</strong> &amp; <strong>${sb.layersPerSide ?? 10} SELL STOP</strong> (step <strong>${sb.gridStepPips ?? 3}p</strong>). Jika Siklus H1 ON: semua posisi &amp; pending dihapus di menit <strong>${sb.h1CloseMinute ?? 49}</strong>, grid baru dibuka sekali di menit <strong>${sb.h1OpenMinute ?? 1}</strong> tiap candle H1.
           </p>
           <div class="modal-actions">
             <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
@@ -812,6 +815,9 @@ function openSettingsModal(initialTab = 'engine') {
                 trailStepPips: parseNum(f.get('trailStepPips'), sb.trailStepPips ?? 4),
                 cooldownSec: Math.round(parseNum(f.get('cooldownSec'), sb.cooldownSec ?? 10)),
                 maxPendingAgeSec: Math.round(parseNum(f.get('maxPendingAgeSec'), sb.maxPendingAgeSec ?? 180)),
+                h1CycleEnabled: Boolean(f.get('h1CycleEnabled')),
+                h1CloseMinute: Math.round(parseNum(f.get('h1CloseMinute'), sb.h1CloseMinute ?? 49)),
+                h1OpenMinute: Math.round(parseNum(f.get('h1OpenMinute'), sb.h1OpenMinute ?? 1)),
                 ocoEnabled: Boolean(f.get('ocoEnabled'))
               }
             }
@@ -1040,7 +1046,7 @@ function openConnectModal() {
   openModal('PENGATURAN SINKRON MT5', `
     <div><label class="field-label">InpServerUrl</label><div class="code-block">${info.serverUrl}</div></div>
     <div><label class="field-label">InpApiKey</label><div class="code-block">${info.maskedApiKey}</div></div>
-    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v7.10</strong>.</p>
+    <p class="helper-note">Pastikan URL di atas sudah ditambahkan ke <strong>Tools → Options → Expert Advisors → Allow WebRequest</strong> di MT5. Gunakan EA <strong>ZSX_MasterEA.ex5 v7.20</strong>.</p>
     <button type="button" class="btn-hud" id="m-cancel">TUTUP</button>
   `, (b) => { b.querySelector('#m-cancel').onclick = closeModal; });
 }

@@ -137,6 +137,9 @@ bool ZSX_ApplyConfigJson(const string responseJson, ZSXRemoteConfig &cfg)
          cfg.stopBreakout.trailStepPips    = ZSX_JsonGetDouble(sbObj, "trailStepPips", cfg.stopBreakout.trailStepPips);
          cfg.stopBreakout.cooldownSec      = ZSX_JsonGetInt(sbObj, "cooldownSec", cfg.stopBreakout.cooldownSec);
          cfg.stopBreakout.maxPendingAgeSec = ZSX_JsonGetInt(sbObj, "maxPendingAgeSec", cfg.stopBreakout.maxPendingAgeSec);
+         cfg.stopBreakout.h1CycleEnabled   = ZSX_JsonGetBool(sbObj, "h1CycleEnabled", cfg.stopBreakout.h1CycleEnabled);
+         cfg.stopBreakout.h1CloseMinute    = ZSX_JsonGetInt(sbObj, "h1CloseMinute", cfg.stopBreakout.h1CloseMinute);
+         cfg.stopBreakout.h1OpenMinute     = ZSX_JsonGetInt(sbObj, "h1OpenMinute", cfg.stopBreakout.h1OpenMinute);
       }
 
       string lbObj = ZSX_JsonGetObject(paramsObj, "MOD_LIMIT_BOUNCE");

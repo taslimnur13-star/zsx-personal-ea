@@ -133,7 +133,10 @@ function createDefaultConfig(pairId = DEFAULT_PAIR_ID) {
         beLockPips: isBtc ? 20.0 : 2.0,
         trailStepPips: isBtc ? 40.0 : 4.0,
         cooldownSec: 10,
-        maxPendingAgeSec: 180
+        maxPendingAgeSec: 180,
+        h1CycleEnabled: true,
+        h1CloseMinute: 49,
+        h1OpenMinute: 1
       },
       MOD_LIMIT_BOUNCE: {
         lotSize: 0.01,
@@ -567,7 +570,10 @@ class StateStore {
         sb.trailStepPips = clampNum(inc.trailStepPips, 0.0, 5000.0, sb.trailStepPips);
         sb.cooldownSec = clampInt(inc.cooldownSec, 0, 3600, sb.cooldownSec);
         sb.maxPendingAgeSec = clampInt(inc.maxPendingAgeSec, 0, 7200, sb.maxPendingAgeSec);
-        changes.push(`[${pairId}] STOP GRID disimpan (${sb.layersPerSide}+${sb.layersPerSide}L, Lot ${sb.lotSize}, Offset ${sb.entryOffsetPips}p, Step ${sb.gridStepPips}p)`);
+        if (typeof inc.h1CycleEnabled === 'boolean') sb.h1CycleEnabled = inc.h1CycleEnabled;
+        sb.h1CloseMinute = clampInt(inc.h1CloseMinute, 1, 59, sb.h1CloseMinute);
+        sb.h1OpenMinute = clampInt(inc.h1OpenMinute, 0, Math.max(0, sb.h1CloseMinute - 1), sb.h1OpenMinute);
+        changes.push(`[${pairId}] STOP GRID disimpan (${sb.layersPerSide}+${sb.layersPerSide}L, Lot ${sb.lotSize}, Offset ${sb.entryOffsetPips}p, Step ${sb.gridStepPips}p, H1:${sb.h1CycleEnabled ? `ON M${sb.h1OpenMinute}->M${sb.h1CloseMinute}` : 'OFF'})`);
       }
 
       if (patch.params.MOD_LIMIT_BOUNCE && typeof patch.params.MOD_LIMIT_BOUNCE === 'object') {
