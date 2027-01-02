@@ -366,8 +366,7 @@ public:
          }
          if(h1Bar > 0 && h1Bar == m_lastH1PlacedBar)
          {
-            m_hudPhase = StringFormat("H1 SELESAI (TUNGGU H1 BARU)");
-            return;
+            m_hudPhase = "H1 SELESAI (TUNGGU H1 BARU)";
          }
       }
 
